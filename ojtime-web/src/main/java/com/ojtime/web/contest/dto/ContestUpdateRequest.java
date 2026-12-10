@@ -1,0 +1,61 @@
+package com.ojtime.web.contest.dto;
+
+import lombok.Data;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+
+/**
+ * 更新比赛/作业请求体。字段可选，仅更新传入的非 null 字段。
+ */
+@Data
+public class ContestUpdateRequest {
+
+    private String title;
+
+    /** 比赛说明 / 详情正文（Markdown，阶段177） */
+    private String content;
+
+    private String kind;
+
+    private String rule;
+
+    private OffsetDateTime beginAt;
+
+    private OffsetDateTime endAt;
+
+    private OffsetDateTime lockAt;
+
+    /** 封榜开关：false 表示关闭封榜（清空 lockAt）；true 时按 lockAt / lockMinutesBeforeEnd 启用 */
+    private Boolean freezeEnabled;
+
+    /** 相对封榜：比赛结束前 N 分钟开始封榜（与 lockAt 二选一，优先） */
+    private Integer lockMinutesBeforeEnd;
+
+    private Boolean isPublic;
+
+    private Boolean allowRegister;
+
+    private Boolean problemPublic;
+
+    /** 比赛期间隐藏题目（阶段181） */
+    private Boolean hideProblems;
+
+    /** 比赛结束后允许补交（阶段191）；传入则更新，null 不改。 */
+    private Boolean allowLateSubmit;
+
+    /** 班级范围参与：指定班级 id（兼容单值） */
+    private Long clazzId;
+
+    /** 关联班级 id 列表（多班；传入则全量覆盖；与 clazzId 合并去重）。 */
+    private List<Long> clazzIds;
+
+    /** 是否计入天梯（Elo 积分）；传入则更新。 */
+    private Boolean ladderEnabled;
+
+    /** 横幅图片 URL；传入则更新（传空字符串表示清除 → 使用默认样式）。 */
+    private String bannerUrl;
+
+    /** 若传入则全量覆盖题目列表（格式同创建） */
+    private List<ContestCreateRequest.ProblemItem> problems;
+}

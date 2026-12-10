@@ -1,0 +1,644 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import type { FormInstance, FormRules } from 'element-plus'
+import { Delete, Edit, Plus, Refresh, Search, User } from '@element-plus/icons-vue'
+import {
+  addClazzMembers,
+  addClazzTeachers,
+  createClazz,
+  deleteClazz,
+  getClazz,
+  getClazzFeatures,
+  listClazz,
+  removeClazzMember,
+  updateClazz,
+  updateClazzFeatures,
+} from '@/api/clazz'
+import ClazzGroupDialog from './ClazzGroupDialog.vue'
+import { listEnabledGrades } from '@/api/grade'
+import type { ClazzDetailVO, ClazzListItemVO, ClazzMemberVO, GradeVO } from '@/types/api'
+import { formatDateTime, parseIdList } from '@/utils/format'
+import { limitOf } from '@/composables/useContentLimits'
+import { useUserStore } from '@/stores/user'
+import { ownedAllowed } from '@/utils/perm'
+// 2026-11-11 旧教学计划下线：ClazzTeachPlanDialog import 已移除（视图文件保留磁盘）
+// 2026-11-18 plan 模块未整体上线，上课勾选讲授入口摘除（后端部署齐后恢复）
+// import TaughtCheckDialog from '@/views/admin/plan/components/TaughtCheckDialog.vue'
+// import { PLAN_PERMS } from '@/constants/plan'
+
+const userStore = useUserStore()
+
+// 行操作按钮显隐（复刻后端 assertCanWrite：任意 / 自己的）
+const canCreateRow = () => userStore.can('clazz.create')
+const rowWritable = (row: ClazzListItemVO) =>
+  ownedAllowed(userStore.permissions, row.ownerId, userStore.userInfo?.id, 'clazz.edit.own', 'clazz.edit.any')
+const canEditRow = (row: ClazzListItemVO) => rowWritable(row)
+const canMemberRow = (row: ClazzListItemVO) => userStore.can('clazz.member') && rowWritable(row)
+const canDeleteRow = (row: ClazzListItemVO) => userStore.can('clazz.delete') && rowWritable(row)
+// // 个性化学习规划 · 上课勾选讲授（plan.teach.manage；与班级写权限一致，后端二次校验）
+// const canTeachRow = (row: ClazzListItemVO) => userStore.can(PLAN_PERMS.teachManage) && rowWritable(row)
+// const taughtDialog = ref<InstanceType<typeof TaughtCheckDialog> | null>(null)
+// const taughtContext = ref<{ id: number; name: string } | null>(null)
+
+// function openTaught(row: ClazzListItemVO) {
+//   taughtContext.value = { id: row.id, name: row.name }
+//   taughtDialog.value?.open(row.id)
+// }
+
+// 2026-11-11 旧教学计划下线：ClazzTeachPlanDialog 入口与引用已摘除（视图文件保留磁盘）
+
+/** 当前编辑弹窗可写（用于功能开关显隐）：clazz.edit.any 或 本人为 owner */
+const canEditCurrent = computed(() =>
+  ownedAllowed(
+    userStore.permissions,
+    editOwnerId.value,
+    userStore.userInfo?.id,
+    'clazz.edit.own',
+    'clazz.edit.any',
+  ),
+)
+
+const loading = ref(false)
+const items = ref<ClazzListItemVO[]>([])
+const total = ref(0)
+
+const query = reactive({
+  page: 1,
+  size: 20,
+  keyword: '',
+})
+
+async function load() {
+  loading.value = true
+  try {
+    const data = await listClazz({
+      page: query.page,
+      size: query.size,
+      keyword: query.keyword || undefined,
+    })
+    items.value = data.items
+    total.value = data.total
+  } catch {
+    // 错误提示由 request 拦截器统一弹出
+  } finally {
+    loading.value = false
+  }
+}
+
+function handleSearch() {
+  query.page = 1
+  load()
+}
+
+function handleReset() {
+  query.keyword = ''
+  query.page = 1
+  load()
+}
+
+// ---------------------------------------------------------------------------
+// 新建 / 编辑 dialog
+// ---------------------------------------------------------------------------
+
+const dialogVisible = ref(false)
+const dialogMode = ref<'create' | 'edit'>('create')
+const editingId = ref<number | null>(null)
+/** 当前编辑弹窗对应班级的 owner id（用于功能开关的写权限判定） */
+const editOwnerId = ref<number | null>(null)
+const saving = ref(false)
+const formRef = ref<FormInstance>()
+
+/** 班级功能开关：商城（阶段68） */
+const featureShop = ref(true)
+const savingFeatures = ref(false)
+
+const form = reactive({
+  name: '',
+  description: '',
+  gradeId: undefined as number | undefined,
+})
+
+// 字数限制（阶段143）
+const clazzNameMax = computed(() => limitOf('limit.clazz.name'))
+const clazzDescMax = computed(() => limitOf('limit.clazz.description'))
+
+/** 年级下拉选项（阶段49） */
+const grades = ref<GradeVO[]>([])
+
+async function loadGrades() {
+  try {
+    grades.value = await listEnabledGrades()
+  } catch {
+    grades.value = []
+  }
+}
+
+const rules: FormRules = {
+  name: [{ required: true, message: '请填写班级名称', trigger: 'blur' }],
+}
+
+function resetForm() {
+  form.name = ''
+  form.description = ''
+  form.gradeId = undefined
+  featureShop.value = true
+  formRef.value?.clearValidate()
+}
+
+function openCreate() {
+  dialogMode.value = 'create'
+  editingId.value = null
+  editOwnerId.value = userStore.userInfo?.id ?? null
+  resetForm()
+  dialogVisible.value = true
+}
+
+async function openEdit(row: ClazzListItemVO) {
+  dialogMode.value = 'edit'
+  editingId.value = row.id
+  editOwnerId.value = row.ownerId ?? null
+  resetForm()
+  form.name = row.name
+  form.description = row.description
+  form.gradeId = row.gradeId ?? undefined
+  dialogVisible.value = true
+  try {
+    const d = await getClazz(row.id)
+    if (editingId.value !== d.id) return
+    form.description = d.description ?? ''
+    form.gradeId = d.gradeId ?? undefined
+  } catch {
+    // 忽略
+  }
+  // 功能开关（阶段68）：仅教师/管理员可读
+  try {
+    const f = await getClazzFeatures(row.id)
+    if (editingId.value !== row.id) return
+    featureShop.value = f.shop !== false
+  } catch {
+    // 忽略（无权限或未取到）
+  }
+}
+
+async function handleSave() {
+  if (!formRef.value) return
+  try {
+    await formRef.value.validate()
+  } catch {
+    return
+  }
+  saving.value = true
+  try {
+    const payload = {
+      name: form.name,
+      description: form.description,
+    }
+    if (dialogMode.value === 'create') {
+      // 新建：未选年级传 null（不绑定）
+      const created = await createClazz({ ...payload, gradeId: form.gradeId ?? null })
+      editingId.value = created.id
+      dialogMode.value = 'edit'
+      ElMessage.success('创建成功')
+    } else if (editingId.value != null) {
+      // 编辑：未选年级传 0（后端语义 = 清空年级）
+      await updateClazz(editingId.value, { ...payload, gradeId: form.gradeId ?? 0 })
+      ElMessage.success('保存成功')
+    }
+    dialogVisible.value = false
+    load()
+  } catch {
+    // 错误提示由 request 拦截器统一弹出
+  } finally {
+    saving.value = false
+  }
+}
+
+/** 保存班级功能开关（班主任/管理员） */
+async function handleSaveFeatures() {
+  if (editingId.value == null) return
+  savingFeatures.value = true
+  try {
+    const f = await updateClazzFeatures(editingId.value, { shop: featureShop.value })
+    featureShop.value = f.shop !== false
+    ElMessage.success('功能开关已保存')
+  } catch {
+    // 错误提示由 request 拦截器统一弹出
+  } finally {
+    savingFeatures.value = false
+  }
+}
+
+async function handleDelete(row: ClazzListItemVO) {
+  try {
+    await ElMessageBox.confirm(`确定删除班级「${row.name}」吗？`, '提示', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+  } catch {
+    return
+  }
+  try {
+    await deleteClazz(row.id)
+    ElMessage.success('已删除')
+    load()
+  } catch {
+    // 错误提示由 request 拦截器统一弹出
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 成员管理 dialog
+// ---------------------------------------------------------------------------
+
+const memberDialogVisible = ref(false)
+const groupDialogVisible = ref(false)
+const memberClazzId = ref<number | null>(null)
+/** 当前成员管理弹窗对应班级的 owner id（用于显隐添加/移除按钮） */
+const memberOwnerId = ref<number | null>(null)
+const memberLoading = ref(false)
+const members = ref<ClazzMemberVO[]>([])
+/** 加学生（唯一班限制） */
+const addIdsText = ref('')
+const addingMembers = ref(false)
+/** 加教师/管理员（须持身份标识点） */
+const addTeacherIdsText = ref('')
+const addingTeachers = ref(false)
+
+/** 是否可管理该班成员：clazz.member 且（任意 / 本人） */
+const canManageMembers = computed(
+  () =>
+    userStore.can('clazz.member') &&
+    (userStore.can('clazz.edit.any') || memberOwnerId.value === userStore.userInfo?.id),
+)
+
+/** 成员身份文案（阶段68：按身份权限点判定，不再读 clazz_member.role） */
+function memberRoleText(teacher: boolean) {
+  return teacher ? '教师/管理员' : '学生'
+}
+
+async function openMembers(row: ClazzListItemVO) {
+  memberClazzId.value = row.id
+  memberOwnerId.value = row.ownerId ?? null
+  addIdsText.value = ''
+  addTeacherIdsText.value = ''
+  memberDialogVisible.value = true
+  await loadMembers()
+}
+
+async function loadMembers() {
+  if (memberClazzId.value == null) return
+  memberLoading.value = true
+  try {
+    const d: ClazzDetailVO = await getClazz(memberClazzId.value)
+    members.value = d.members
+  } catch {
+    members.value = []
+  } finally {
+    memberLoading.value = false
+  }
+}
+
+async function doAddMembers() {
+  if (memberClazzId.value == null) return
+  const ids = parseIdList(addIdsText.value)
+  if (ids.length === 0) {
+    ElMessage.warning('请输入有效的用户 ID（多个可用逗号/换行分隔）')
+    return
+  }
+  addingMembers.value = true
+  try {
+    const d = await addClazzMembers(memberClazzId.value, ids)
+    members.value = d.members
+    ElMessage.success('添加成功')
+    addIdsText.value = ''
+  } catch {
+    // 错误提示由 request 拦截器统一弹出（含「已在某班 / 已在本班」等后端校验原因）
+  } finally {
+    addingMembers.value = false
+  }
+}
+
+async function doAddTeachers() {
+  if (memberClazzId.value == null) return
+  const ids = parseIdList(addTeacherIdsText.value)
+  if (ids.length === 0) {
+    ElMessage.warning('请输入有效的教师用户 ID（多个可用逗号/换行分隔）')
+    return
+  }
+  addingTeachers.value = true
+  try {
+    const d = await addClazzTeachers(memberClazzId.value, ids)
+    members.value = d.members
+    ElMessage.success('已添加任课教师')
+    addTeacherIdsText.value = ''
+  } catch {
+    // 错误提示由 request 拦截器统一弹出（如「不是教师/管理员」）
+  } finally {
+    addingTeachers.value = false
+  }
+}
+
+async function doRemoveMember(member: ClazzMemberVO) {
+  if (memberClazzId.value == null) return
+  try {
+    await ElMessageBox.confirm(`确定将「${member.realname || member.username}」移出班级吗？`, '提示', {
+      confirmButtonText: '移除',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+  } catch {
+    return
+  }
+  try {
+    await removeClazzMember(memberClazzId.value, member.userId)
+    ElMessage.success('已移除')
+    await loadMembers()
+  } catch {
+    // 错误提示由 request 拦截器统一弹出
+  }
+}
+
+onMounted(() => {
+  load()
+  loadGrades()
+})
+</script>
+
+<template>
+  <div class="clazz-manage">
+    <el-card shadow="never">
+      <div class="toolbar">
+        <div class="filter-bar">
+          <el-input
+            v-model="query.keyword"
+            placeholder="搜索班级名称"
+            clearable
+            class="filter-keyword"
+            @keyup.enter="handleSearch"
+          />
+          <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
+          <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+        </div>
+        <el-button v-if="canCreateRow()" type="primary" :icon="Plus" @click="openCreate">新建班级</el-button>
+      </div>
+
+      <el-table v-loading="loading" :data="items" stripe>
+        <el-table-column label="名称" min-width="180">
+          <template #default="{ row }">{{ row.name }}</template>
+        </el-table-column>
+        <el-table-column label="简介" min-width="220">
+          <template #default="{ row }">
+            <span class="desc">{{ row.description || '-' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="年级" width="120">
+          <template #default="{ row }">
+            <span v-if="row.gradeName">{{ row.gradeName }}</span>
+            <span v-else class="desc">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="memberCount" label="人数" width="80" align="right" />
+        <el-table-column prop="ownerUsername" label="创建者" width="130" />
+        <el-table-column label="任课教师" min-width="160">
+          <template #default="{ row }">
+            <span v-if="(row.teacherUsernames || []).length">{{ (row.teacherUsernames || []).join('、') }}</span>
+            <span v-else class="desc">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="160">
+          <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="300" fixed="right">
+          <template #default="{ row }">
+            <el-button v-if="canEditRow(row)" size="small" :icon="Edit" @click="openEdit(row)">编辑</el-button>
+            <el-button v-if="canMemberRow(row)" size="small" :icon="User" @click="openMembers(row)">成员</el-button>
+            <!-- 2026-11-18 plan 未上线，勾选讲授按钮摘除：<el-button v-if="canTeachRow(row as ClazzListItemVO)" size="small" type="success" plain @click="openTaught(row as ClazzListItemVO)">勾选讲授</el-button> -->
+            <el-button
+              v-if="canDeleteRow(row)"
+              size="small"
+              type="danger"
+              :icon="Delete"
+              @click="handleDelete(row)"
+            >
+              删除
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="pager">
+        <el-pagination
+          v-model:current-page="query.page"
+          v-model:page-size="query.size"
+          :total="total"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next, jumper"
+          @current-change="load"
+          @size-change="handleSearch"
+        />
+      </div>
+    </el-card>
+
+    <!-- 新建 / 编辑 dialog -->
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogMode === 'create' ? '新建班级' : '编辑班级'"
+      width="520px"
+      destroy-on-close
+    >
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
+        <el-form-item label="名称" prop="name">
+          <el-input v-model="form.name" placeholder="班级名称" :maxlength="clazzNameMax" show-word-limit />
+        </el-form-item>
+        <el-form-item label="简介">
+          <el-input v-model="form.description" type="textarea" :rows="3" placeholder="班级简介" :maxlength="clazzDescMax" show-word-limit />
+        </el-form-item>
+        <el-form-item label="所属年级">
+          <el-select v-model="form.gradeId" placeholder="选择年级（可选）" clearable class="w-full">
+            <el-option v-for="g in grades" :key="g.id" :label="g.name" :value="g.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <div v-if="dialogMode === 'edit'" class="feature-box">
+        <div class="feature-title">功能开关</div>
+        <div class="feature-row">
+          <span class="feature-label">商城 / 兑换</span>
+          <el-switch v-model="featureShop" :disabled="!canEditCurrent" />
+          <el-button
+            size="small"
+            :loading="savingFeatures"
+            :disabled="!canEditCurrent"
+            @click="handleSaveFeatures"
+          >
+            保存开关
+          </el-button>
+        </div>
+        <div class="feature-hint">关闭后，本班学生将看不到商城入口（/shop 路由也被挡回）；教师/管理员不受影响。</div>
+      </div>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="handleSave">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 成员管理 dialog -->
+    <el-dialog v-model="memberDialogVisible" title="成员管理" width="640px" destroy-on-close>
+      <div v-if="canManageMembers" class="add-blocks">
+        <el-button :disabled="memberLoading" @click="groupDialogVisible = true">小组管理</el-button>
+        <div class="add-row">
+          <el-input
+            v-model="addIdsText"
+            type="textarea"
+            :rows="2"
+            placeholder="加学生：粘贴用户 ID，多个用逗号/换行/空格分隔（学生仅能在一个班）"
+          />
+          <el-button type="primary" :loading="addingMembers" class="add-btn" @click="doAddMembers">
+            加学生
+          </el-button>
+        </div>
+        <div class="add-row">
+          <el-input
+            v-model="addTeacherIdsText"
+            type="textarea"
+            :rows="2"
+            placeholder="加教师/管理员：粘贴用户 ID（须持教师/管理员身份，可多班）"
+          />
+          <el-button type="warning" :loading="addingTeachers" class="add-btn" @click="doAddTeachers">
+            加教师
+          </el-button>
+        </div>
+      </div>
+
+      <el-table v-loading="memberLoading" :data="members" size="small" class="member-table">
+        <el-table-column prop="userId" label="ID" width="80" />
+        <el-table-column prop="username" label="用户名" min-width="130" />
+        <el-table-column prop="realname" label="姓名" min-width="110">
+          <template #default="{ row }">{{ row.realname || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="角色" width="110" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.teacher ? 'warning' : 'info'" effect="plain">
+              {{ memberRoleText(row.teacher) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="90" align="center">
+          <template #default="{ row }">
+            <el-button
+              v-if="canManageMembers"
+              size="small"
+              type="danger"
+              text
+              :icon="Delete"
+              @click="doRemoveMember(row)"
+            >
+              移除
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
+
+    <ClazzGroupDialog v-if="groupDialogVisible && memberClazzId != null" :clazz-id="memberClazzId"
+      :members="members" @close="groupDialogVisible = false" />
+
+    <!-- 2026-11-18 plan 未上线，上课勾选弹窗摘除（后端部署齐后恢复）
+    <TaughtCheckDialog
+      v-if="taughtContext"
+      ref="taughtDialog"
+      :class-id="taughtContext.id"
+      :class-name="taughtContext.name"
+    />
+    -->
+
+  </div>
+</template>
+
+<style scoped>
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.filter-keyword {
+  width: 240px;
+}
+
+.desc {
+  color: #606266;
+}
+
+.pager {
+  margin-top: 16px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.w-full {
+  width: 100%;
+}
+
+.add-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+
+.add-btn {
+  flex-shrink: 0;
+}
+
+.member-table {
+  width: 100%;
+}
+
+.feature-box {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+
+.feature-title {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.feature-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.feature-label {
+  min-width: 80px;
+  color: #606266;
+}
+
+.feature-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.5;
+}
+
+.add-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+</style>

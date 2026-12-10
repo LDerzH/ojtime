@@ -1,0 +1,1 @@
+import{n as e}from"./request-BcOdWHr6.js";function t(t={}){return e.get(`/ranking`,{params:t})}export{t};

@@ -1,0 +1,1 @@
+import{D as e,G as t,y as n}from"./_plugin-vue_export-helper-DJRnWYTL.js";import{t as r}from"./GradeSection-CXbJyU1a.js";var i=e({__name:`GradeManage`,setup(e){return(e,i)=>(t(),n(r))}});export{i as default};

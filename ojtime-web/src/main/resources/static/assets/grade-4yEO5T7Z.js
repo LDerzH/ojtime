@@ -1,0 +1,1 @@
+import{n as e}from"./request-BcOdWHr6.js";function t(){return e.get(`/grades`)}function n(t){return e.get(`/grades/${t}/classes`)}function r(){return e.get(`/admin/grades`)}function i(t){return e.post(`/admin/grades`,t)}function a(t,n){return e.put(`/admin/grades/${t}`,n)}function o(t){return e.delete(`/admin/grades/${t}`)}export{t as a,n as i,o as n,a as o,r,i as t};

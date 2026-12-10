@@ -1,0 +1,57 @@
+server:
+  port: 8080
+  # 默认仅本机回环监听（公网不可裸连）。如需公网访问，启动前 export SERVER_ADDRESS=0.0.0.0
+  address: ${SERVER_ADDRESS:127.0.0.1}
+
+spring:
+  application:
+    name: ojtime-web
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:5432/ojtime
+    username: ojtime
+    password: ${OJTIME_DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 4
+  servlet:
+    multipart:
+      # 测试数据 zip 上传：单次上传包上限 50MB（单文件内容上限 20MB 由 DataPackageParser 强制）
+      max-file-size: 50MB
+      max-request-size: 55MB
+
+mybatis-plus:
+  configuration:
+    # 驼峰 ↔ 下划线自动映射（time_ms ↔ timeMs）
+    map-underscore-to-camel-case: true
+
+ojtime:
+  storage:
+    # 存储根目录（题目数据 / 提交源码）
+    root: /home/ubuntu/ojtime/data
+  judge:
+    # 判题调度器轮询间隔（毫秒）
+    poll-interval-ms: 2000
+    # 判题超时阈值（毫秒）：JUDGING 持续超过该时长即视为卡死，回收为 WAITING 重判。
+    # 必须远大于最长正常判题时间（默认 10 分钟）。见 JudgeDispatcher.recycleTimedOutJobs()
+    judging-timeout-ms: 600000
+    # 超时回收检查周期（毫秒，默认 60 秒一次）
+    timeout-check-interval-ms: 60000
+  selfrun:
+    # 自测运行全局并发槽位（同时最多几个自测在跑；越界按 [1,8] 截取）。
+    # 同一用户始终只允许 1 个自测在跑（不受此配置影响）。
+    max-concurrent: 1
+  jwt:
+    # JWT 密钥（必须 >= 32 字节）。生产用环境变量 OJTIME_JWT_SECRET 注入，
+    # 由启动脚本生成 jwt.env 提供；缺省时代码回退到 dev-only 常量（见 JwtService）。
+    secret: ${OJTIME_JWT_SECRET:}
+    # token 有效期（天）
+    expiration-days: 7
+  # 旧训练模块（train 训练系统 + teachplan 教学计划）总开关。
+  # 2026-11-11 起软下线，被「个性化学习规划」替代；题单（/api/training/**）不在此列，继续可用。
+  # enabled=false（默认）：/api/train/**、/api/teacher-ai-config/**、/api/admin/teacher-ai/**、
+  #   /api/teach-plans/**、/api/clazz/*/teach-plan/** 统一返回 HTTP 410。
+  # 一键恢复：置 true 并重启服务，旧接口全部恢复（代码与数据表均保留，未物理删除）。
+  legacy-train:
+    enabled: ${OJTIME_LEGACY_TRAIN_ENABLED:false}
+  journey:
+    enabled: ${OJTIME_JOURNEY_ENABLED:false}

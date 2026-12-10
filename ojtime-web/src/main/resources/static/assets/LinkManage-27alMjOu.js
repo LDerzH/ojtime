@@ -1,0 +1,1 @@
+import{D as e,G as t,H as n,T as r,gt as i,x as a}from"./_plugin-vue_export-helper-DJRnWYTL.js";import{t as o}from"./FriendLinkManageDialog-DvI5vmUM.js";var s={class:`link-manage`},c=e({__name:`LinkManage`,setup(e){let c=i(null);return n(()=>{c.value?.open()}),(e,n)=>(t(),a(`div`,s,[r(o,{ref_key:`dialogRef`,ref:c},null,512)]))}});export{c as default};

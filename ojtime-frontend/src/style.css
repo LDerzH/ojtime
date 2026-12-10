@@ -1,0 +1,476 @@
+/* ========================================================================
+ * OJTime 全局主题底座（两套主题：判题单版「亮色」 / 赛场版「暗色」）
+ *
+ * 设计规范（站长定稿）：
+ * - 亮色「判题单版」：复古编辑部/纸张质感
+ * - 暗色「赛场版」：深夜赛场/直播记分屏
+ * - 共同语言：直角硬朗（圆角 2~4px）、票据/记分牌质感、大留白
+ *
+ * 实现：`:root` 定义亮色默认，`html.dark` 覆盖为暗色。
+ * 同时覆盖 Element Plus 关键 CSS 变量，让全部 EP 组件自动跟随主题。
+ * ======================================================================== */
+
+/* ---------------------------- 字体 ---------------------------- */
+:root {
+  --oj-font-serif: 'Songti SC', 'STSong', 'SimSun', 'Noto Serif CJK SC', serif;
+  --oj-font-mono: 'JetBrains Mono', 'Fira Code', Consolas, 'Courier New', monospace;
+  --oj-font-sans:
+    'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', Arial, sans-serif;
+}
+
+/* ============================ 亮色主题 ============================ */
+/* .oj-theme-light：把亮色变量限定到子树（在线 IDE「强制亮色」用，见 CodeEditor 184） */
+:root,
+.oj-theme-light {
+  color-scheme: light;
+
+  /* ---- 自定义品牌 token ---- */
+  --oj-bg: #f7f3e7;
+  --oj-card-bg: #fcfaf3;
+  --oj-text: #1b1814;
+  --oj-text-secondary: #4a443b;
+  --oj-text-muted: #746a57;
+  --oj-accent: #b03a2e;
+  --oj-success: #2f6d4f;
+  --oj-danger: #b03a2e;
+  --oj-warning: #c77b2e;
+  --oj-info: #746a57;
+  --oj-border: #ddd3b8;
+  --oj-border-dashed: #c9be9e;
+  --oj-border-strong: #b3a786;
+
+  /* OJ 积分档位色（亮色：沿用 ratingTier.ts 经典配色，画布/图例仍取 hex） */
+  --oj-tier-red: #fe4c61;
+  --oj-tier-orange: #f39c11;
+  --oj-tier-yellow: #ffc116;
+  --oj-tier-green: #52c41a;
+  --oj-tier-cyan: #00c4b4;
+  --oj-tier-blue: #3498db;
+  --oj-tier-purple: #9d3dcf;
+  --oj-tier-black: #0e1d69;
+
+  /* 侧栏 / 顶栏 */
+  --oj-sidebar-bg: #1b1814;
+  --oj-sidebar-text: rgba(247, 243, 231, 0.6);
+  --oj-sidebar-text-hover: #fcfaf3;
+  --oj-sidebar-active-bg: #b03a2e;
+  --oj-sidebar-active-text: #fcfaf3;
+  --oj-header-bg: #fcfaf3;
+
+  /* 顶部导航栏（亮色：纸张白底 + 深色文字，与暗色区分） */
+  --oj-nav-bg: #fcfaf3;
+  --oj-nav-text: #1b1814;
+  --oj-nav-text-hover: #b03a2e;
+
+  /* ---- Element Plus 品牌色 ---- */
+  --el-color-primary: #b03a2e;
+  --el-color-primary-light-3: #c8756d;
+  --el-color-primary-light-5: #d89d97;
+  --el-color-primary-light-7: #e7c4c0;
+  --el-color-primary-light-8: #efd8d5;
+  --el-color-primary-light-9: #f7ebea;
+  --el-color-primary-dark-2: #c06158;
+  --el-color-primary-rgb: 176, 58, 46;
+
+  --el-color-success: #2f6d4f;
+  --el-color-success-light-3: #6d9984;
+  --el-color-success-light-5: #97b6a7;
+  --el-color-success-light-7: #c1d3ca;
+  --el-color-success-light-8: #d5e2dc;
+  --el-color-success-light-9: #eaf0ed;
+  --el-color-success-dark-2: #598a72;
+  --el-color-success-rgb: 47, 109, 79;
+
+  --el-color-warning: #c77b2e;
+  --el-color-warning-light-3: #d8a36d;
+  --el-color-warning-light-5: #e3bd97;
+  --el-color-warning-light-7: #eed7c0;
+  --el-color-warning-light-8: #f4e5d5;
+  --el-color-warning-light-9: #f9f2ea;
+  --el-color-warning-dark-2: #d29558;
+  --el-color-warning-rgb: 199, 123, 46;
+
+  --el-color-danger: #b03a2e;
+  --el-color-danger-light-3: #c8756d;
+  --el-color-danger-light-5: #d89d97;
+  --el-color-danger-light-7: #e7c4c0;
+  --el-color-danger-light-8: #efd8d5;
+  --el-color-danger-light-9: #f7ebea;
+  --el-color-danger-dark-2: #c06158;
+  --el-color-danger-rgb: 176, 58, 46;
+
+  --el-color-error: #b03a2e;
+  --el-color-error-light-3: #c8756d;
+  --el-color-error-light-5: #d89d97;
+  --el-color-error-light-7: #e7c4c0;
+  --el-color-error-light-8: #efd8d5;
+  --el-color-error-light-9: #f7ebea;
+  --el-color-error-dark-2: #c06158;
+  --el-color-error-rgb: 176, 58, 46;
+
+  --el-color-info: #746a57;
+  --el-color-info-light-3: #9e9789;
+  --el-color-info-light-5: #bab5ab;
+  --el-color-info-light-7: #d5d2cd;
+  --el-color-info-light-8: #e3e1dd;
+  --el-color-info-light-9: #f1f0ee;
+  --el-color-info-dark-2: #908879;
+  --el-color-info-rgb: 116, 106, 87;
+
+  /* ---- Element Plus 背景 ---- */
+  --el-bg-color: #fcfaf3;
+  --el-bg-color-page: #f7f3e7;
+  --el-bg-color-overlay: #ffffff;
+
+  /* ---- Element Plus 文字 ---- */
+  --el-text-color-primary: #1b1814;
+  --el-text-color-regular: #4a443b;
+  --el-text-color-secondary: #746a57;
+  --el-text-color-placeholder: #a39a85;
+  --el-text-color-disabled: #c0b8a5;
+
+  /* ---- Element Plus 边框 ---- */
+  --el-border-color: #ddd3b8;
+  --el-border-color-light: #e5dcc3;
+  --el-border-color-lighter: #ede6d2;
+  --el-border-color-extra-light: #f3eede;
+  --el-border-color-dark: #c9be9e;
+  --el-border-color-darker: #b3a786;
+
+  /* ---- Element Plus 填充 ---- */
+  --el-fill-color: #ede7d5;
+  --el-fill-color-light: #f3eede;
+  --el-fill-color-lighter: #f8f3e6;
+  --el-fill-color-extra-light: #fbf8ef;
+  --el-fill-color-blank: #fcfaf3;
+  --el-fill-color-dark: #e2dac2;
+  --el-fill-color-darker: #d5ccb2;
+
+  /* ---- Element Plus 禁用 ---- */
+  --el-disabled-bg-color: #f3eede;
+  --el-disabled-border-color: #ede6d2;
+  --el-disabled-text-color: #c0b8a5;
+
+  /* ---- Element Plus 阴影（纸张质感，柔和） ---- */
+  --el-box-shadow: 0 1px 4px rgba(27, 24, 20, 0.08), 0 2px 8px rgba(27, 24, 20, 0.06);
+  --el-box-shadow-light: 0 1px 3px rgba(27, 24, 20, 0.07);
+  --el-box-shadow-lighter: 0 1px 2px rgba(27, 24, 20, 0.05);
+  --el-box-shadow-dark: 0 6px 18px rgba(27, 24, 20, 0.16);
+  --el-mask-color: rgba(27, 24, 20, 0.6);
+  --el-mask-color-extra-light: rgba(27, 24, 20, 0.25);
+
+  /* ---- 圆角（直角硬朗） ---- */
+  --el-border-radius-base: 3px;
+  --el-border-radius-small: 2px;
+  --el-border-radius-round: 999px;
+  --el-card-border-radius: 3px;
+  --el-tag-border-radius: 2px;
+  --el-input-border-radius: 2px;
+  --el-dialog-border-radius: 3px;
+  --el-popper-border-radius: 3px;
+  --el-messagebox-border-radius: 3px;
+
+  /* ---- 字体 ---- */
+  --el-font-family: var(--oj-font-sans);
+}
+
+/* ============================ 暗色主题 ============================ */
+/* .oj-theme-dark：把暗色变量限定到子树（在线 IDE「强制暗色」用，见 CodeEditor 184） */
+html.dark,
+.oj-theme-dark {
+  color-scheme: dark;
+
+  /* ---- 自定义品牌 token ---- */
+  --oj-bg: #15181b;
+  --oj-card-bg: #1c2024;
+  --oj-text: #f1efe8;
+  --oj-text-secondary: #9aa0a6;
+  --oj-text-muted: #6c7278;
+  --oj-accent: #e3a857;
+  --oj-success: #e3a857;
+  --oj-danger: #e06050;
+  --oj-warning: #d98e4a;
+  --oj-info: #9aa0a6;
+  --oj-border: #2b2f34;
+  --oj-border-dashed: #2b2f34;
+  --oj-border-strong: #3f444a;
+
+  /* OJ 积分档位色（深色：深底上提亮，保证对比度；黑档由深藏青改为亮靛蓝） */
+  --oj-tier-red: #fe4c61;
+  --oj-tier-orange: #f39c11;
+  --oj-tier-yellow: #ffc116;
+  --oj-tier-green: #5fd94a;
+  --oj-tier-cyan: #2fd8c8;
+  --oj-tier-blue: #5aa9ec;
+  --oj-tier-purple: #c084ed;
+  --oj-tier-black: #9db4ff;
+
+  /* 侧栏 / 顶栏 */
+  --oj-sidebar-bg: #111417;
+  --oj-sidebar-text: rgba(241, 239, 232, 0.55);
+  --oj-sidebar-text-hover: #f1efe8;
+  --oj-sidebar-active-bg: #e3a857;
+  --oj-sidebar-active-text: #15181b;
+  --oj-header-bg: #1c2024;
+
+  /* 顶部导航栏（暗色：深色底 + 浅色文字） */
+  --oj-nav-bg: #111417;
+  --oj-nav-text: rgba(241, 239, 232, 0.85);
+  --oj-nav-text-hover: #e3a857;
+
+  /* ---- Element Plus 品牌色 ---- */
+  --el-color-primary: #e3a857;
+  --el-color-primary-light-3: #9f763d;
+  --el-color-primary-light-5: #72542c;
+  --el-color-primary-light-7: #44321a;
+  --el-color-primary-light-8: #2d2211;
+  --el-color-primary-light-9: #171109;
+  --el-color-primary-dark-2: #e9b979;
+  --el-color-primary-rgb: 227, 168, 87;
+
+  --el-color-success: #e3a857;
+  --el-color-success-light-3: #9f763d;
+  --el-color-success-light-5: #72542c;
+  --el-color-success-light-7: #44321a;
+  --el-color-success-light-8: #2d2211;
+  --el-color-success-light-9: #171109;
+  --el-color-success-dark-2: #e9b979;
+  --el-color-success-rgb: 227, 168, 87;
+
+  --el-color-warning: #d98e4a;
+  --el-color-warning-light-3: #986334;
+  --el-color-warning-light-5: #6d4725;
+  --el-color-warning-light-7: #412b16;
+  --el-color-warning-light-8: #2b1c0f;
+  --el-color-warning-light-9: #160e07;
+  --el-color-warning-dark-2: #e1a56e;
+  --el-color-warning-rgb: 217, 142, 74;
+
+  --el-color-danger: #e06050;
+  --el-color-danger-light-3: #9d4338;
+  --el-color-danger-light-5: #703028;
+  --el-color-danger-light-7: #431d18;
+  --el-color-danger-light-8: #2d1310;
+  --el-color-danger-light-9: #160a08;
+  --el-color-danger-dark-2: #e68073;
+  --el-color-danger-rgb: 224, 96, 80;
+
+  --el-color-error: #e06050;
+  --el-color-error-light-3: #9d4338;
+  --el-color-error-light-5: #703028;
+  --el-color-error-light-7: #431d18;
+  --el-color-error-light-8: #2d1310;
+  --el-color-error-light-9: #160a08;
+  --el-color-error-dark-2: #e68073;
+  --el-color-error-rgb: 224, 96, 80;
+
+  --el-color-info: #9aa0a6;
+  --el-color-info-light-3: #6c7074;
+  --el-color-info-light-5: #4d5053;
+  --el-color-info-light-7: #2e3032;
+  --el-color-info-light-8: #1f2021;
+  --el-color-info-light-9: #0f1011;
+  --el-color-info-dark-2: #aeb3b8;
+  --el-color-info-rgb: 154, 160, 166;
+
+  /* ---- Element Plus 背景 ---- */
+  --el-bg-color: #1c2024;
+  --el-bg-color-page: #15181b;
+  --el-bg-color-overlay: #23282d;
+
+  /* ---- Element Plus 文字 ---- */
+  --el-text-color-primary: #f1efe8;
+  --el-text-color-regular: #bfc4c9;
+  --el-text-color-secondary: #9aa0a6;
+  --el-text-color-placeholder: #6c7278;
+  --el-text-color-disabled: #565b60;
+
+  /* ---- Element Plus 边框 ---- */
+  --el-border-color: #2b2f34;
+  --el-border-color-light: #262a2e;
+  --el-border-color-lighter: #23272b;
+  --el-border-color-extra-light: #1f2327;
+  --el-border-color-dark: #35393e;
+  --el-border-color-darker: #3f444a;
+
+  /* ---- Element Plus 填充 ---- */
+  --el-fill-color: #2b2f34;
+  --el-fill-color-light: #262a2e;
+  --el-fill-color-lighter: #22262a;
+  --el-fill-color-extra-light: #1e2226;
+  --el-fill-color-blank: #1c2024;
+  --el-fill-color-dark: #33373c;
+  --el-fill-color-darker: #3a3f44;
+
+  /* ---- Element Plus 禁用 ---- */
+  --el-disabled-bg-color: #22262a;
+  --el-disabled-border-color: #2b2f34;
+  --el-disabled-text-color: #565b60;
+
+  /* ---- Element Plus 阴影 ---- */
+  --el-box-shadow: 0 12px 32px 4px rgba(0, 0, 0, 0.36), 0 8px 20px rgba(0, 0, 0, 0.7);
+  --el-box-shadow-light: 0 0 12px rgba(0, 0, 0, 0.7);
+  --el-box-shadow-lighter: 0 0 6px rgba(0, 0, 0, 0.7);
+  --el-box-shadow-dark: 0 16px 48px 16px rgba(0, 0, 0, 0.7);
+  --el-mask-color: rgba(0, 0, 0, 0.8);
+  --el-mask-color-extra-light: rgba(0, 0, 0, 0.3);
+}
+
+/* ========================================================================
+ * 全局基础样式
+ * ======================================================================== */
+/* 全局盒模型 reset —— 根治「div 型卡片 + width:100% + padding → 撑出容器」类溢出。
+ * 背景：全站此前无任何全局 box-sizing，默认 content-box，任何 `width:100%` 或
+ * 定宽元素再叠加 padding/border 都会「外扩」，AdminHome 训练工作台三卡片溢出即此根因。
+ * 统一为 border-box 后，width/height 即最终占位尺寸，padding/border 向内收。
+ * 说明：Element Plus 未提供全局 reset（其 `*` 规则仅作用于 .el-drawer__body>* /
+ * .el-table-v2 *），故此处为全站唯一 reset，放在基础样式段首以保证尽早生效。 */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--oj-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: var(--oj-text);
+  background-color: var(--oj-bg);
+  /* 纸张质感：极淡的网格 + 顶部渐变，营造编辑部纸张 */
+  background-image:
+    radial-gradient(circle at 1px 1px, var(--oj-border-dashed) 1px, transparent 0);
+  background-size: 26px 26px;
+}
+
+/* 数字 / 代码 / 标签统一等宽字体 */
+code,
+pre,
+kbd,
+samp,
+.oj-mono {
+  font-family: var(--oj-font-mono);
+}
+
+/* 关闭编程连字（ligatures）：JetBrains Mono / Fira Code / Cascadia Code 等会默认
+ * 把 `!=` 合成为 `≠`、`>=` 合成为 `≥`、`->` 合成为 `→` 等。代码场景需要原样显示
+ * ASCII 符号，故全局关掉连字替代特性（不改字体字形，仅禁用合成）。
+ * 覆盖所有等宽元素（含 CodeMirror/.cm-content、题面代码块 .markdown-body pre code）。 */
+code,
+pre,
+kbd,
+samp,
+textarea,
+input,
+.oj-mono,
+.cm-editor,
+.cm-content,
+.cm-scroller,
+.markdown-body pre code,
+.markdown-body code {
+  font-variant-ligatures: none;
+  font-feature-settings: "calt" 0, "liga" 0, "clig" 0, "dlig" 0;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+/* 衬线标题（站点级语义类，供页面/组件使用） */
+.oj-serif {
+  font-family: var(--oj-font-serif);
+}
+
+/* ========================================================================
+ * 排版 landing 化 —— 全局设计语言注入
+ * ======================================================================== */
+
+/* 标题统一衬线（站长的衬线大标题语言） */
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--oj-font-serif);
+  letter-spacing: 0.5px;
+}
+
+/* 卡片内边距放宽（直角纸张卡片更有呼吸感） */
+.el-card {
+  --el-card-padding: 24px;
+}
+
+/* 等宽装饰小标签（eyebrow）—— 大 letter-spacing 的品牌色小字 */
+.oj-eyebrow {
+  font-family: var(--oj-font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: var(--oj-accent);
+  line-height: 1;
+}
+
+/* 网格纸纹理块（Hero / 装饰背景用） */
+.oj-grid-bg {
+  background-image: radial-gradient(circle at 1px 1px, var(--oj-border-dashed) 1px, transparent 0);
+  background-size: 26px 26px;
+}
+
+/* 数字等宽（大数字 / 表格数字列统一） */
+.oj-num {
+  font-family: var(--oj-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 全局滚动条跟随主题 */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background-color: var(--oj-border-strong);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-track {
+  background-color: transparent;
+}
+
+/* ========================================================================
+ * 阶段167 · 窄屏（≤960 / 683 / 420）全站适配兜底
+ * ======================================================================== */
+/* 弹窗宽度兜底：任何写死宽度的 el-dialog（如 1200/1000/960/900px…）
+ * 在窄屏都不允许超出视口，否则右侧关闭/操作按钮会被裁掉不可点。
+ * 宽屏（视口 ≥ 弹窗宽度）时该规则不生效，零影响。 */
+.el-dialog {
+  max-width: 94vw;
+}
+
+/* 分页器窄屏兜底（阶段167 批③）：
+ * el-pagination 默认单行 nowrap，列宽合计常 > 420 视口 → 被裁切。
+ * 窄屏下允许换行、居中，并隐藏 sizes/jumper 以减少宽度；页码在内部自然换行。 */
+@media (max-width: 640px) {
+  .el-pagination {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 6px;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .el-pagination .el-pagination__sizes,
+  .el-pagination .el-pagination__jump {
+    display: none;
+  }
+  .el-pagination .el-pagination__total {
+    margin-right: 0;
+  }
+}

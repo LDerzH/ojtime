@@ -1,0 +1,216 @@
+<script setup lang="ts">
+import { onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Search, Refresh, Setting, Plus } from '@element-plus/icons-vue'
+import { listTraining } from '@/api/training'
+import type { TrainingListItemVO } from '@/types/api'
+import { formatDateTime } from '@/utils/format'
+import { TRAINING_VISIBILITY_META, trainingVisibilityOf } from '@/utils/trainingVisibility'
+import { useUserStore } from '@/stores/user'
+import TrainingEditDialog from '@/components/admin/TrainingEditDialog.vue'
+import RLink from '@/components/RLink.vue'
+import { useListQuery } from '@/composables/useListQuery'
+
+defineOptions({ name: 'TrainingList' })
+
+
+const route = useRoute()
+const router = useRouter()
+const userStore = useUserStore()
+
+const loading = ref(false)
+const items = ref<TrainingListItemVO[]>([])
+const total = ref(0)
+
+const { state, reset: resetQuery } = useListQuery({
+  defaults: { page: 1, size: 20, kw: '' },
+  debounceKeys: ['kw'],
+})
+
+async function load() {
+  loading.value = true
+  try {
+    const data = await listTraining({
+      page: state.page,
+      size: state.size,
+      keyword: state.kw || undefined,
+    })
+    items.value = data.items
+    total.value = data.total
+  } catch {
+    // 错误提示由 request 拦截器统一弹出
+  } finally {
+    loading.value = false
+  }
+}
+
+function handleSearch() {
+  state.page = 1
+  load()
+}
+
+function handleReset() {
+  resetQuery()
+}
+
+function goDetail(row: TrainingListItemVO) {
+  router.push(`/training/${row.id}`)
+}
+
+// ---------------------------------------------------------------------------
+// 新建题单 dialog（就地弹窗，复用题单管理页组件）
+// ---------------------------------------------------------------------------
+
+const editDialogRef = ref<InstanceType<typeof TrainingEditDialog> | null>(null)
+
+function openCreate() {
+  editDialogRef.value?.openCreate()
+}
+
+watch(() => route.query, load, { deep: true })
+
+onMounted(load)
+</script>
+
+<template>
+  <div class="training-list">
+    <div class="page-head">
+      <div class="oj-eyebrow">training.list</div>
+      <div class="head-row">
+        <h1 class="page-title">题单</h1>
+        <div class="head-actions">
+          <el-button
+            v-if="userStore.can('training.create')"
+            type="primary"
+            :icon="Plus"
+            @click="openCreate"
+          >
+            创建题单
+          </el-button>
+          <RLink v-if="userStore.can('training.create')" to="/admin/training" class="nav-btn">
+            <el-button plain :icon="Setting">题单管理</el-button>
+          </RLink>
+        </div>
+      </div>
+    </div>
+
+    <el-card shadow="never">
+      <div class="filter-bar">
+        <el-input
+          v-model="state.kw"
+          placeholder="搜索题单标题"
+          clearable
+          class="filter-keyword"
+          @keyup.enter="handleSearch"
+        />
+        <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
+        <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+      </div>
+
+      <el-table v-loading="loading" :data="items" stripe @row-click="goDetail">
+        <el-table-column label="标题" min-width="240">
+          <template #default="{ row }">
+            <RLink :to="`/training/${row.id}`" stop>
+              {{ row.title }}
+            </RLink>
+          </template>
+        </el-table-column>
+        <el-table-column prop="description" label="描述" min-width="220">
+          <template #default="{ row }">
+            <span class="desc">{{ row.description || '-' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="可见范围" width="110" align="center">
+          <template #default="{ row }">
+            <el-tag
+              size="small"
+              :type="TRAINING_VISIBILITY_META[trainingVisibilityOf(row)].type"
+              effect="plain"
+            >
+              {{ TRAINING_VISIBILITY_META[trainingVisibilityOf(row)].label }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="problemCount" label="题数" width="90" align="right" class-name="oj-num" />
+        <el-table-column prop="ownerUsername" label="创建者" width="130" />
+        <el-table-column label="创建时间" width="160">
+          <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
+        </el-table-column>
+      </el-table>
+
+      <div class="pager">
+        <el-pagination
+          v-model:current-page="state.page"
+          v-model:page-size="state.size"
+          :total="total"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next, jumper"
+          @current-change="load"
+          @size-change="handleSearch"
+        />
+      </div>
+    </el-card>
+
+    <!-- 就地创建题单（复用题单管理页弹窗） -->
+    <TrainingEditDialog ref="editDialogRef" @saved="load" />
+  </div>
+</template>
+
+<style scoped>
+.filter-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.filter-keyword {
+  width: 260px;
+}
+
+.desc {
+  color: var(--oj-text-secondary);
+}
+
+.page-head {
+  margin-bottom: 20px;
+}
+
+.head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.nav-btn {
+  display: inline-flex;
+  text-decoration: none;
+}
+.nav-btn :deep(.el-button) {
+  margin: 0;
+}
+
+.page-title {
+  margin: 10px 0 0;
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--oj-text);
+}
+
+.pager {
+  margin-top: 16px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+:deep(.el-table__row) {
+  cursor: pointer;
+}
+</style>

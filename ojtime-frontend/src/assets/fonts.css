@@ -1,0 +1,109 @@
+/* ==========================================================================
+ * OJTime 自托管等宽编程字体（185）
+ *
+ * 目的：IDE 字体切换不再依赖用户本机安装字体。全部走站内静态资源
+ *       `/fonts/*.woff2`（构建时由 public/fonts 原样拷进 dist 根），
+ *       用 @font-face 暴露，任何设备都能真正切换。
+ *
+ * - 只含 **latin 子集**（~10~30KB/字重），中文不打包，交回系统字体回落（正常做法）。
+ * - `font-display: swap`：字体未下载完时先用回落字体，避免空白闪烁。
+ * - 400 常规 + 700 粗体（部分主题的注释/关键字会用粗体）。
+ * - 字体名与 `stores/idePref.ts` 的 FONT_FAMILY_OPTIONS / style.css 的
+ *   `--oj-font-mono` 保持一致，避免出现两份命名。
+ * ========================================================================== */
+
+/* ------------------------------ JetBrains Mono ------------------------------ */
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono-700.woff2') format('woff2');
+}
+
+/* ------------------------------- Fira Code ---------------------------------- */
+@font-face {
+  font-family: 'Fira Code';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/fira-code-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Fira Code';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/fira-code-700.woff2') format('woff2');
+}
+
+/* ------------------------------ Cascadia Code ------------------------------- */
+@font-face {
+  font-family: 'Cascadia Code';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/cascadia-code-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Cascadia Code';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/cascadia-code-700.woff2') format('woff2');
+}
+
+/* ----------------------------- Source Code Pro ------------------------------ */
+@font-face {
+  font-family: 'Source Code Pro';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/source-code-pro-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Source Code Pro';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/source-code-pro-700.woff2') format('woff2');
+}
+
+/* ------------------------------ IBM Plex Mono ------------------------------- */
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-mono-700.woff2') format('woff2');
+}
+
+/* ------------------------------- Ubuntu Mono -------------------------------- */
+@font-face {
+  font-family: 'Ubuntu Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/ubuntu-mono-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Ubuntu Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/ubuntu-mono-700.woff2') format('woff2');
+}

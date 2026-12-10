@@ -1,0 +1,21 @@
+import request from './request'
+import type { ReportCreateRequest, ReportHandleRequest, ReportVO } from '@/types/api'
+
+/**
+ * 内容审核 / 举报模块接口（/api/reports、/api/admin/reports）。
+ */
+
+/** 举报讨论/回复（登录即可，重复举报幂等） */
+export function createReport(data: ReportCreateRequest) {
+  return request.post<unknown, ReportVO>('/reports', data)
+}
+
+/** 举报列表（content.moderate）；status 可选（pending/resolved/ignored），userId 可选=按被举报对象作者过滤 */
+export function adminListReports(params: { status?: string; userId?: number } = {}) {
+  return request.get<unknown, ReportVO[]>('/admin/reports', { params })
+}
+
+/** 处理举报（content.moderate）：delete 删除内容 / ignore 忽略 */
+export function handleReport(id: number, data: ReportHandleRequest) {
+  return request.post<unknown, ReportVO>(`/admin/reports/${id}/handle`, data)
+}

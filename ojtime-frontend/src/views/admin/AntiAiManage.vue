@@ -1,0 +1,573 @@
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { Search, Refresh, Plus, View, Close, CircleCheck } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  listAntiAiViolations,
+  revokeAntiAiViolation,
+  markCheater,
+  unmarkCheater,
+} from '@/api/adminAntiAi'
+import type { AntiAiViolationVO } from '@/types/api'
+import { formatDateTime } from '@/utils/format'
+
+const loading = ref(false)
+const items = ref<AntiAiViolationVO[]>([])
+const total = ref(0)
+
+const query = reactive({
+  page: 1,
+  size: 20,
+  userId: '' as string,
+  problemId: '' as string,
+  status: 'all' as 'all' | 'active' | 'revoked',
+  source: 'all' as 'all' | 'auto' | 'manual',
+})
+
+// 手动标记弹框
+const markDialogVisible = ref(false)
+const markForm = reactive({
+  userId: '',
+  reason: '',
+})
+
+// 代码详情弹框
+const codeDialogVisible = ref(false)
+const currentCode = ref('')
+const currentVar = ref('')
+
+async function load() {
+  loading.value = true
+  try {
+    const data = await listAntiAiViolations({
+      page: query.page,
+      size: query.size,
+      userId: query.userId ? Number(query.userId) : undefined,
+      problemId: query.problemId ? Number(query.problemId) : undefined,
+      status: query.status,
+      source: query.source,
+    })
+    items.value = data.items
+    total.value = data.total
+  } catch {
+    // 错误由拦截器统一提示
+  } finally {
+    loading.value = false
+  }
+}
+
+function onSearch() {
+  query.page = 1
+  load()
+}
+
+function handlePageChange(p: number) {
+  query.page = p
+  load()
+}
+
+function handleSizeChange(s: number) {
+  query.size = s
+  query.page = 1
+  load()
+}
+
+// 查看代码全文
+function viewCode(row: AntiAiViolationVO) {
+  currentCode.value = row.codeSnippet || ''
+  currentVar.value = row.matchedVar || ''
+  codeDialogVisible.value = true
+}
+
+// 撤销处罚
+async function handleRevoke(row: AntiAiViolationVO) {
+  try {
+    const { value: reason } = await ElMessageBox.prompt(
+      `确定要撤销用户「${row.username || '#' + row.userId}」的这条作弊处罚吗？`,
+      '撤销处罚',
+      {
+        confirmButtonText: '确认撤销',
+        cancelButtonText: '取消',
+        inputPlaceholder: '撤销原因（可选）',
+        inputValue: '',
+        type: 'warning',
+      },
+    )
+    await revokeAntiAiViolation(row.id, reason || undefined)
+    ElMessage.success('已撤销处罚')
+    load()
+  } catch {
+    // 用户取消或失败
+  }
+}
+
+// 打开手动标记弹框
+function openMarkDialog() {
+  markForm.userId = ''
+  markForm.reason = ''
+  markDialogVisible.value = true
+}
+
+// 提交手动标记
+async function submitMark() {
+  if (!markForm.userId.trim()) {
+    ElMessage.warning('请输入用户 ID')
+    return
+  }
+  const uid = Number(markForm.userId.trim())
+  if (!uid || uid <= 0) {
+    ElMessage.warning('用户 ID 格式不正确')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `确定要手动标记用户 ID ${uid} 为作弊者吗？此操作将执行全套处罚（扣行为分、降角色、灰名）。`,
+      '手动标记作弊者',
+      {
+        confirmButtonText: '确认标记',
+        cancelButtonText: '取消',
+        type: 'warning',
+      },
+    )
+    await markCheater(uid, markForm.reason || undefined)
+    ElMessage.success('已标记为作弊者')
+    markDialogVisible.value = false
+    load()
+  } catch {
+    // 用户取消或失败
+  }
+}
+
+// 跳转到用户资料页
+function goToUser(userId: number) {
+  window.open(`/user/${userId}`, '_blank')
+}
+
+// ---- 解除作弊者标记 ----
+const unmarkDialogVisible = ref(false)
+const unmarkForm = reactive({ userId: '' })
+
+function openUnmarkDialog() {
+  unmarkForm.userId = ''
+  unmarkDialogVisible.value = true
+}
+
+async function submitUnmark() {
+  const raw = unmarkForm.userId.trim()
+  if (!raw) {
+    ElMessage.warning('请输入用户 ID')
+    return
+  }
+  const uid = Number(raw)
+  if (!uid || uid <= 0) {
+    ElMessage.warning('用户 ID 格式不正确')
+    return
+  }
+  await doUnmark(uid)
+}
+
+/** 列表行内直接解除某用户的作弊标记。 */
+async function handleUnmarkUser(uid: number) {
+  await doUnmark(uid)
+}
+
+async function doUnmark(uid: number) {
+  try {
+    await ElMessageBox.confirm(
+      `确定解除用户 ID ${uid} 的作弊者标记吗？将同时撤销其全部未撤销的违规处罚，并恢复行为分与角色。`,
+      '解除作弊标记',
+      { confirmButtonText: '确认解除', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await unmarkCheater(uid)
+    ElMessage.success('已解除作弊者标记')
+    unmarkDialogVisible.value = false
+    load()
+  } catch {
+    /* 拦截器已提示 */
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div class="admin-page anti-ai-page">
+    <div class="page-head">
+      <h2 class="page-title">AI 作弊记录</h2>
+      <p class="page-desc">
+        题面蜜罐变量检测命中记录。命中后系统自动执行处罚：取消成绩、扣行为分、标记作弊者、降为「作弊者」角色。
+      </p>
+    </div>
+
+    <!-- 操作栏 -->
+    <div class="action-bar">
+      <div class="filter-bar">
+        <el-input
+          v-model="query.userId"
+          placeholder="用户 ID"
+          clearable
+          style="width: 140px"
+          @keyup.enter="onSearch"
+        />
+        <el-input
+          v-model="query.problemId"
+          placeholder="题目 ID"
+          clearable
+          style="width: 140px"
+          @keyup.enter="onSearch"
+        />
+        <el-select v-model="query.status" style="width: 120px" @change="onSearch">
+          <el-option label="全部状态" value="all" />
+          <el-option label="生效中" value="active" />
+          <el-option label="已撤销" value="revoked" />
+        </el-select>
+        <el-select v-model="query.source" style="width: 120px" @change="onSearch">
+          <el-option label="全部来源" value="all" />
+          <el-option label="自动检测" value="auto" />
+          <el-option label="手动标记" value="manual" />
+        </el-select>
+        <el-button type="primary" :icon="Search" @click="onSearch">搜索</el-button>
+        <el-button :icon="Refresh" @click="load">刷新</el-button>
+      </div>
+      <div class="actions-right">
+        <el-button type="success" :icon="CircleCheck" @click="openUnmarkDialog">解除作弊标记</el-button>
+        <el-button type="danger" :icon="Plus" @click="openMarkDialog">手动标记</el-button>
+      </div>
+    </div>
+
+    <!-- 列表 -->
+    <el-table v-loading="loading" :data="items" stripe>
+      <el-table-column prop="id" label="ID" width="70" />
+      <el-table-column label="状态" width="90">
+        <template #default="{ row }">
+          <el-tag v-if="row.revoked" type="info" size="small">已撤销</el-tag>
+          <el-tag v-else type="danger" size="small">生效中</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="来源" width="90">
+        <template #default="{ row }">
+          <el-tag v-if="row.source === 'manual'" type="warning" size="small">手动</el-tag>
+          <el-tag v-else size="small">自动</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="createdAt" label="时间" width="170">
+        <template #default="{ row }">
+          {{ formatDateTime(row.createdAt) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="用户" width="160">
+        <template #default="{ row }">
+          <div
+            class="user-cell clickable"
+            @click="goToUser(row.userId)"
+            title="点击查看用户资料"
+          >
+            <span class="uname">{{ row.username || '#' + row.userId }}</span>
+            <span v-if="row.realname" class="rname">{{ row.realname }}</span>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="题目" min-width="180" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span v-if="row.problemPid" class="prob-pid">#{{ row.problemPid }}</span>
+          <span>{{ row.problemTitle || '-' }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="matchedVar" label="命中变量" width="160" show-overflow-tooltip>
+        <template #default="{ row }">
+          <code v-if="row.matchedVar" class="matched-var">{{ row.matchedVar }}</code>
+          <span v-else class="muted">-</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="actionTaken" label="执行处罚" min-width="200" show-overflow-tooltip />
+      <el-table-column label="代码片段" width="200">
+        <template #default="{ row }">
+          <div v-if="row.codeSnippet" class="code-cell">
+            <pre class="code-snippet">{{ row.codeSnippet }}</pre>
+            <el-button
+              link
+              type="primary"
+              size="small"
+              :icon="View"
+              @click.stop="viewCode(row)"
+            >
+              查看全文
+            </el-button>
+          </div>
+          <span v-else class="muted">-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="撤销信息" width="180" v-if="query.status === 'revoked' || query.status === 'all'">
+        <template #default="{ row }">
+          <div v-if="row.revoked" class="revoke-info">
+            <div class="revoke-by">{{ row.revokedByUsername || '管理员 #' + row.revokedBy }}</div>
+            <div class="revoke-time">{{ formatDateTime(row.revokedAt!) }}</div>
+            <div v-if="row.revokeReason" class="revoke-reason" :title="row.revokeReason">
+              {{ row.revokeReason }}
+            </div>
+          </div>
+          <span v-else class="muted">-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="190" fixed="right">
+        <template #default="{ row }">
+          <el-button
+            v-if="!row.revoked"
+            type="warning"
+            link
+            size="small"
+            :icon="Close"
+            @click="handleRevoke(row)"
+          >
+            撤销处罚
+          </el-button>
+          <el-button
+            type="success"
+            link
+            size="small"
+            :icon="CircleCheck"
+            @click="handleUnmarkUser(row.userId)"
+          >
+            解除标记
+          </el-button>
+          <span v-if="row.revoked" class="muted">已撤销</span>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <!-- 分页 -->
+    <div class="pagination-bar">
+      <el-pagination
+        v-model:current-page="query.page"
+        v-model:page-size="query.size"
+        :total="total"
+        :page-sizes="[20, 50, 100]"
+        layout="total, sizes, prev, pager, next, jumper"
+        background
+        @size-change="handleSizeChange"
+        @current-change="handlePageChange"
+      />
+    </div>
+
+    <!-- 解除作弊标记弹框 -->
+    <el-dialog v-model="unmarkDialogVisible" title="解除作弊者标记" width="460px">
+      <el-form label-width="90px">
+        <el-form-item label="用户 ID">
+          <el-input v-model="unmarkForm.userId" placeholder="请输入要解除标记的用户 ID" clearable />
+        </el-form-item>
+      </el-form>
+      <div class="dialog-hint">
+        解除后将：移除作弊者标记（名字不再变灰）、撤销该用户全部未撤销的违规处罚、
+        恢复被扣的行为分与角色。
+      </div>
+      <template #footer>
+        <el-button @click="unmarkDialogVisible = false">取消</el-button>
+        <el-button type="success" @click="submitUnmark">确认解除</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 手动标记弹框 -->
+    <el-dialog v-model="markDialogVisible" title="手动标记作弊者" width="480px">
+      <el-form label-width="100px">
+        <el-form-item label="用户 ID">
+          <el-input v-model="markForm.userId" placeholder="请输入用户 ID" />
+        </el-form-item>
+        <el-form-item label="标记原因">
+          <el-input
+            v-model="markForm.reason"
+            type="textarea"
+            :rows="3"
+            placeholder="请输入标记原因（可选）"
+            maxlength="500"
+            show-word-limit
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="markDialogVisible = false">取消</el-button>
+        <el-button type="danger" @click="submitMark">确认标记</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 代码详情弹框 -->
+    <el-dialog v-model="codeDialogVisible" title="代码片段" width="680px">
+      <div v-if="currentVar" class="code-var-hint">
+        命中变量：<code class="matched-var">{{ currentVar }}</code>
+      </div>
+      <pre class="code-full">{{ currentCode }}</pre>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.anti-ai-page {
+  padding: 20px 24px;
+}
+
+.page-head {
+  margin-bottom: 16px;
+}
+
+.page-title {
+  margin: 0 0 4px 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.page-desc {
+  margin: 0;
+  color: var(--oj-text-muted);
+  font-size: 13px;
+}
+
+.action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  gap: 12px;
+}
+
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.actions-right {
+  display: flex;
+  gap: 8px;
+}
+
+.user-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.user-cell.clickable {
+  cursor: pointer;
+}
+
+.user-cell.clickable:hover .uname {
+  color: var(--el-color-primary);
+}
+
+.uname {
+  font-weight: 500;
+}
+
+.rname {
+  font-size: 12px;
+  color: var(--oj-text-muted);
+}
+
+.prob-pid {
+  color: var(--oj-text-muted);
+  font-family: var(--oj-mono-font);
+  font-size: 13px;
+  margin-right: 4px;
+}
+
+.matched-var {
+  background-color: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 12px;
+  font-family: var(--oj-mono-font);
+}
+
+.code-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.code-snippet {
+  margin: 0;
+  padding: 6px 8px;
+  background-color: var(--oj-bg-soft);
+  border-radius: 3px;
+  font-family: var(--oj-mono-font);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--oj-text);
+  max-height: 48px;
+  overflow: hidden;
+}
+
+.code-full {
+  margin: 0;
+  padding: 12px;
+  background-color: var(--oj-bg-soft);
+  border-radius: 6px;
+  font-family: var(--oj-mono-font);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--oj-text);
+  max-height: 400px;
+  overflow: auto;
+}
+
+.code-var-hint {
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--oj-text-muted);
+}
+
+.revoke-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.revoke-by {
+  font-weight: 500;
+  color: var(--oj-text);
+}
+
+.revoke-time {
+  color: var(--oj-text-muted);
+  font-size: 11px;
+}
+
+.revoke-reason {
+  color: var(--oj-text-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--oj-text-muted);
+  font-size: 13px;
+}
+
+.pagination-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.dialog-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.7;
+  background: var(--el-fill-color-lighter);
+  padding: 10px 12px;
+  border-radius: 6px;
+  margin-top: 4px;
+}
+</style>

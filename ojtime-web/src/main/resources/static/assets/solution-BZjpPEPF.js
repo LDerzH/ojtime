@@ -1,0 +1,1 @@
+import{n as e}from"./request-BcOdWHr6.js";function t(t={}){return e.get(`/solutions`,{params:t})}function n(t){return e.get(`/solutions/${t}`)}function r(t){return e.post(`/solutions`,t)}function i(t,n){return e.put(`/solutions/${t}`,n)}function a(t){return e.delete(`/solutions/${t}`)}export{i as a,t as i,a as n,n as r,r as t};

@@ -1,0 +1,1 @@
+import{n as e}from"./request-BcOdWHr6.js";function t(t){return e.post(`/reports`,t)}function n(t={}){return e.get(`/admin/reports`,{params:t})}function r(t,n){return e.post(`/admin/reports/${t}/handle`,n)}export{t as n,r,n as t};

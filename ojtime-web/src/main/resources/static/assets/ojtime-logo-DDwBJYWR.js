@@ -1,0 +1,1 @@
+var e=`/assets/ojtime-logo-white-9Lg1FWm1.png`,t=`/assets/ojtime-logo-BxY_L93B.png`;export{e as n,t};

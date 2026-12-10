@@ -1,0 +1,83 @@
+/* ==========================================================================
+ * 围栏代码块「按需显示行号」（```cpp ln / ```cpp showLineNumbers / ```cpp ln=10）
+ *
+ * 结构（两套渲染链一致，见 src/utils/codeLineNumbers.ts）：
+ *   <pre><code class="hljs language-cpp md-code-ln" style="--md-code-ln-reset:0;--md-code-ln-width:2.5ch">
+ *     <span class="md-code-ln-row">
+ *       <span class="md-code-ln-num"></span>          ← 行号由 CSS counter + ::before 生成
+ *       <span class="md-code-ln-body">高亮 HTML</span>
+ *     </span>
+ *     ...
+ *   </code></pre>
+ *
+ * 为什么行号用伪元素而不是真实文本：
+ *   1. 伪元素不进 DOM 文本 → `code.textContent` 仍是纯代码，
+ *      MarkdownView 与 md-editor-v3 的「复制」按钮都读 textContent，不会带行号；
+ *   2. 行号槽同时 user-select:none，手动选择复制也不会选到行号。
+ *
+ * 行结构：每行一个 grid（行号列宽固定 + 代码列 minmax(0,1fr)，align-items:start），
+ * 长行自动折行时行号始终贴在该行第一物理行的顶部，不会与代码错位。
+ *
+ * 行与行之间保留字面换行，textContent 因此等于「原代码 + 换行」；
+ * 容器为 flex column，纯空白文本节点不参与渲染 → 不会多出空行。
+ *
+ * 配色跟站点/编辑器既有体系走：亮暗双主题由 --oj-text-muted（站点）/ 
+ * --md-theme-code-line-number-color（编辑器预览深色代码块）分别适配。
+ * ========================================================================== */
+
+/* ---- 容器：两条上下文选择器，保证优先级压过站点 .markdown-body pre code 
+ *      与 md-editor-v3 的 .md-editor-preview .md-editor-code pre code ---- */
+.markdown-body pre > code.md-code-ln,
+.md-editor-preview .md-editor-code pre > code.md-code-ln {
+  display: flex;
+  flex-direction: column;
+  /* 行结构自己控制排版；不保留 pre 的 pre 空白语义（否则行间字面换行会多出空行） */
+  white-space: normal;
+  /* 起始行号由内联 CSS 变量下发（非法值在 JS 侧已 clamp 到 >=1） */
+  counter-reset: md-code-ln var(--md-code-ln-reset, 0);
+}
+
+/* ---- 单行：行号槽 + 代码列 ---- */
+code.md-code-ln .md-code-ln-row {
+  display: grid;
+  grid-template-columns: var(--md-code-ln-width, 2.5ch) minmax(0, 1fr);
+  column-gap: 0.85em;
+  /* 顶部对齐：长行折行时行号不与代码错位 */
+  align-items: start;
+  /* 空行也要占一行高度 */
+  min-height: 1.6em;
+  min-height: 1lh;
+}
+
+/* ---- 行号槽（弱化显示，不可选中） ---- */
+code.md-code-ln .md-code-ln-num {
+  counter-increment: md-code-ln;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--oj-text-muted);
+  opacity: 0.72;
+  /* 复制内容里不能带行号 */
+  user-select: none;
+  -webkit-user-select: none;
+  /* 行号不参与折行，随代码首行顶部对齐 */
+  align-self: start;
+  pointer-events: none;
+}
+
+code.md-code-ln .md-code-ln-num::before {
+  content: counter(md-code-ln);
+}
+
+/* ---- 代码正文：保留原始空白，长行折行而不是横向溢出 ---- */
+code.md-code-ln .md-code-ln-body {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* 编辑器预览里的代码块底色恒为深色，行号用其自带 palette，避免灰字压暗底 */
+.md-editor-preview .md-editor-code pre > code.md-code-ln .md-code-ln-num {
+  color: var(--md-theme-code-line-number-color, #999);
+  opacity: 1;
+}

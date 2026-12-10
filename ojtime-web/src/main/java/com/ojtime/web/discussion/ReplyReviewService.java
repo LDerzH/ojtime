@@ -1,0 +1,287 @@
+package com.ojtime.web.discussion;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.ojtime.web.auth.perm.PermKeys;
+import com.ojtime.web.auth.perm.PermissionService;
+import com.ojtime.web.discussion.entity.DiscussionReply;
+import com.ojtime.web.discussion.mapper.DiscussionReplyMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 回复审核队列（阶段211）。
+ *
+ * <p>流程：内容命中审核 → 存为 {@code pending}（默认不展示）→ 管理员在此复核。
+ * 无论 AI 复审结果如何，内容都会留在此队列中供最终确认。</p>
+ */
+@Service
+public class ReplyReviewService {
+
+    private static final Logger log = LoggerFactory.getLogger(ReplyReviewService.class);
+
+    private final DiscussionReplyMapper replyMapper;
+    private final com.ojtime.web.notify.ReplyNotifier notifier;
+    private final DiscussionSupport support;
+    private final com.ojtime.web.discussion.mapper.DiscussionMapper discussionMapper;
+
+    public ReplyReviewService(DiscussionReplyMapper replyMapper,
+                              com.ojtime.web.notify.ReplyNotifier notifier,
+                              DiscussionSupport support,
+                              com.ojtime.web.discussion.mapper.DiscussionMapper discussionMapper) {
+        this.replyMapper = replyMapper;
+        this.notifier = notifier;
+        this.support = support;
+        this.discussionMapper = discussionMapper;
+    }
+
+    /**
+     * 审核队列列表。
+     *
+     * @param status  pending / rejected / approved / all
+     */
+    public Map<String, Object> list(String status, long page, long size) {
+        PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可查看审核队列");
+        long p = Math.max(1, page);
+        long s = Math.min(Math.max(1, size), 100);
+
+        LambdaQueryWrapper<DiscussionReply> qw = new LambdaQueryWrapper<>();
+        qw.eq(DiscussionReply::getDeleted, false);
+        String st = status == null ? "pending" : status.trim().toLowerCase();
+        if ("aiApproved".equalsIgnoreCase(st)) {
+            // AI 复审放行的：已经 display，但仍需人工确认
+            qw.eq(DiscussionReply::getReviewStatus, "approved")
+                    .isNotNull(DiscussionReply::getAiReviewAllow);
+        } else if (!"all".equals(st)) {
+            qw.eq(DiscussionReply::getReviewStatus, st);
+        } else {
+            // 「全部」= 所有被审核过的内容（含 AI 放行、人工放行、驳回）
+            qw.isNotNull(DiscussionReply::getReviewLabel);
+        }
+        qw.orderByDesc(DiscussionReply::getId);
+
+        Page<DiscussionReply> result = replyMapper.selectPage(new Page<>(p, s), qw);
+        List<Map<String, Object>> items = new ArrayList<>();
+        List<Long> authorIds = result.getRecords().stream()
+                .map(DiscussionReply::getAuthorId).filter(java.util.Objects::nonNull).distinct().toList();
+        Map<Long, String> authorNames = authorIds.isEmpty()
+                ? Map.of() : support.loadAuthorNames(authorIds);
+        for (DiscussionReply r : result.getRecords()) {
+            Map<String, Object> it = new LinkedHashMap<>();
+            it.put("id", r.getId());
+            it.put("discussionId", r.getDiscussionId());
+            it.put("content", r.getContent());
+            it.put("authorId", r.getAuthorId());
+            it.put("authorName", authorNames.getOrDefault(r.getAuthorId(), "uid " + r.getAuthorId()));
+            it.put("reviewStatus", r.getReviewStatus());
+            it.put("reviewLabel", r.getReviewLabel());
+            it.put("reviewEngine", r.getReviewEngine());
+            it.put("createdAt", r.getCreatedAt());
+            it.put("reviewedAt", r.getReviewedAt());
+            it.put("aiReviewAllow", r.getAiReviewAllow());
+            it.put("aiReviewReason", r.getAiReviewReason());
+            it.put("aiReviewedAt", r.getAiReviewedAt());
+            items.add(it);
+        }
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("items", items);
+        res.put("total", result.getTotal());
+        res.put("page", p);
+        res.put("size", s);
+        res.put("pendingCount", countByStatus("pending"));
+        res.put("aiApprovedCount", countAiApproved());
+        return res;
+    }
+
+    /** AI 复审放行、待人工确认的数量。 */
+    public long countAiApproved() {
+        LambdaQueryWrapper<DiscussionReply> qw = new LambdaQueryWrapper<>();
+        qw.eq(DiscussionReply::getDeleted, false)
+                .eq(DiscussionReply::getReviewStatus, "approved")
+                .isNotNull(DiscussionReply::getAiReviewAllow);
+        Long n = replyMapper.selectCount(qw);
+        return n == null ? 0L : n;
+    }
+
+    /** 待审数量（后台角标）。 */
+    public long countByStatus(String status) {
+        LambdaQueryWrapper<DiscussionReply> qw = new LambdaQueryWrapper<>();
+        qw.eq(DiscussionReply::getDeleted, false).eq(DiscussionReply::getReviewStatus, status);
+        Long n = replyMapper.selectCount(qw);
+        return n == null ? 0L : n;
+    }
+
+    /**
+     * 作者是否已经发过同样内容的回复且被驳回（去空白后完全相同则视为同一内容）。
+     *
+     * <p>用于阻止用户把已被驳回的内容反复重发。</p>
+     */
+    public boolean hasRejectedSameContent(Long authorId, Long discussionId, String content) {
+        if (authorId == null || content == null || content.isBlank()) {
+            return false;
+        }
+        String norm = content.replaceAll("\\s+", "").trim();
+        if (norm.isEmpty()) {
+            return false;
+        }
+        LambdaQueryWrapper<DiscussionReply> qw = new LambdaQueryWrapper<>();
+        qw.eq(DiscussionReply::getAuthorId, authorId)
+                .eq(DiscussionReply::getDiscussionId, discussionId)
+                .eq(DiscussionReply::getReviewStatus, "rejected")
+                .orderByDesc(DiscussionReply::getId)
+                .last("limit 20");
+        List<DiscussionReply> rejected = replyMapper.selectList(qw);
+        for (DiscussionReply r : rejected) {
+            String old = r.getContent() == null ? "" : r.getContent().replaceAll("\\s+", "").trim();
+            if (!old.isEmpty() && old.equals(norm)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 通过：内容对外显示，并站内信告知作者。 */
+    @Transactional
+    public void approve(Long replyId) {
+        PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核内容");
+        DiscussionReply r = requireReply(replyId);
+        boolean wasPending = !"approved".equals(r.getReviewStatus());
+        updateStatus(replyId, "approved");
+        log.info("审核通过: replyId={}", replyId);
+        notifyAuthor(r, true);
+        // 如果原本是待审状态（当时未发回复通知），现在补发
+        if (wasPending) {
+            notifyReplyTargets(r);
+        }
+    }
+
+    /**
+     * 驳回：内容不再对外显示，并站内信告知作者。
+     *
+     * <p>软删保留楼层（与作者自行删除同一口径）：该楼显示「该回复已删除」，
+     * 其下子回复继续展示，不误伤别人的内容；正文置空，原文仍可从版本留档追溯。</p>
+     */
+    @Transactional
+    public void reject(Long replyId) {
+        PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核内容");
+        DiscussionReply r = requireReply(replyId);
+        replyMapper.update(null, new LambdaUpdateWrapper<DiscussionReply>()
+                .eq(DiscussionReply::getId, replyId)
+                .set(DiscussionReply::getReviewStatus, "rejected")
+                .set(DiscussionReply::getDeleted, true)
+                .set(DiscussionReply::getContent, null)
+                .set(DiscussionReply::getReviewedAt, OffsetDateTime.now()));
+        log.info("审核驳回并删除: replyId={}", replyId);
+        notifyAuthor(r, false);
+    }
+
+    /** 站内信告知作者审核结果。 */
+    private void notifyAuthor(DiscussionReply r, boolean passed) {
+        if (r == null || r.getAuthorId() == null) {
+            return;
+        }
+        String body = passed
+                ? "同学你好：\n\n"
+                + "你在讨论《#" + r.getDiscussionId() + "》下的回复已通过复核，现已正常展示，其他同学可以看到。\n\n"
+                + "这条回复最初被系统拦截，是因为其中包含个别不雅用词。经人工复核，确认你的表达本意是在交流解题思路，"
+                + "并不存在人身攻击或违规内容，因此予以放行。\n\n"
+                + "OJTime 是大家共同的学习空间，建议今后交流时尽量使用文明用语，这样你的思路也能被更多同学愉快地看到。\n\n"
+                + "查看：[点此进入讨论](/discussions/" + r.getDiscussionId() + ")\n\n"
+                + "—— OJTime 管理组"
+                : "同学你好：\n\n"
+                + "你在讨论《#" + r.getDiscussionId() + "》下发布的回复未通过复核，已被删除。\n\n"
+                + "社区规范要求交流保持友善：请避免发布辱骂、人身攻击、色情低俗、广告引流等内容。"
+                + "题目讨论、代码交流、学习心得都非常欢迎，也请用文明的方式表达。\n\n"
+                + "如果你认为此次处理有误，可以在讨论区「问题反馈」帖中说明情况，我们会重新核查。\n\n"
+                + "—— OJTime 管理组";
+        notifier.notifySystem(r.getAuthorId(), body);
+    }
+
+    private static String excerpt(String s) {
+        if (s == null) {
+            return "";
+        }
+        String t = s.replaceAll("\\s+", " ").trim();
+        return t.length() > 60 ? t.substring(0, 60) + "…" : t;
+    }
+
+    private DiscussionReply requireReply(Long replyId) {
+        DiscussionReply r = replyMapper.selectById(replyId);
+        if (r == null) {
+            throw new IllegalArgumentException("回复不存在：id=" + replyId);
+        }
+        return r;
+    }
+
+    /** 保存 AI 复审结论（不论通过与否都记，供后台查看）。 */
+    @Transactional
+    public void applyAiOpinion(Long replyId, Boolean allow, String reason) {
+        String r = reason == null ? null
+                : (reason.length() > 500 ? reason.substring(0, 500) : reason);
+        replyMapper.update(null, new LambdaUpdateWrapper<DiscussionReply>()
+                .eq(DiscussionReply::getId, replyId)
+                .set(DiscussionReply::getAiReviewAllow, allow)
+                .set(DiscussionReply::getAiReviewReason, r)
+                .set(DiscussionReply::getAiReviewedAt, OffsetDateTime.now()));
+    }
+
+    /** AI 复审通过时自动放出（内部调用，不校验权限），并站内信告知作者。 */
+    @Transactional
+    public void autoApprove(Long replyId, String label, String engine) {
+        replyMapper.update(null, new LambdaUpdateWrapper<DiscussionReply>()
+                .eq(DiscussionReply::getId, replyId)
+                .set(DiscussionReply::getReviewStatus, "approved")
+                .set(DiscussionReply::getReviewLabel, label)
+                .set(DiscussionReply::getReviewEngine, engine)
+                .set(DiscussionReply::getReviewedAt, OffsetDateTime.now()));
+        try {
+            DiscussionReply saved = replyMapper.selectById(replyId);
+            notifyAuthor(saved, true);
+            // 补发当初因待审而跳过的「有人回复了你」通知
+            notifyReplyTargets(saved);
+        } catch (Exception e) {
+            log.warn("AI 复审通过通知发送失败: {}", e.toString());
+        }
+    }
+
+    /** 补发回复通知：主帖作者 + 被回复者（去重、排除自己）。 */
+    private void notifyReplyTargets(DiscussionReply r) {
+        if (r == null) {
+            return;
+        }
+        try {
+            var d = discussionMapper.selectById(r.getDiscussionId());
+            if (d == null) {
+                return;
+            }
+            Long parentAuthorId = null;
+            if (r.getParentId() != null) {
+                DiscussionReply parent = replyMapper.selectById(r.getParentId());
+                if (parent != null) {
+                    parentAuthorId = parent.getAuthorId();
+                }
+            }
+            notifier.notifyReply("讨论", d.getTitle(), "/discussions/" + r.getDiscussionId(),
+                    r.getContent(), r.getAuthorId(), d.getAuthorId(), parentAuthorId);
+        } catch (Exception e) {
+            log.warn("补发回复通知失败: {}", e.toString());
+        }
+    }
+
+    private void updateStatus(Long replyId, String status) {
+        replyMapper.update(null, new LambdaUpdateWrapper<DiscussionReply>()
+                .eq(DiscussionReply::getId, replyId)
+                .set(DiscussionReply::getReviewStatus, status)
+                .set(DiscussionReply::getReviewedAt, OffsetDateTime.now()));
+    }
+}

@@ -1,0 +1,139 @@
+/* ==========================================================================
+ * 代码块语法高亮（highlight.js）配色
+ *
+ * 方案：不引入 hljs 官方主题 css（避免亮/暗主题 class 相互覆盖、以及
+ * 与站点 CSS 变量体系冲突），只在这里按 hljs 的 token class 写一套配色，
+ * 颜色用 CSS 变量按主题切换：
+ *   - 亮色（.markdown-body 代码块底 = --el-fill-color-light #f3eede）→ atom-one-light 系
+ *   - 暗色（html.dark 下代码块底 #262a2e）→ atom-one-dark 系
+ * 颜色分组与 atom-one 官方主题保持一致的映射关系，仅对注释色做可读性微调。
+ *
+ * md-editor-v3 的预览区（MarkdownEditor.vue）代码块底色恒为深色
+ * （--md-theme-code-block-bg-color：#282c34 亮色主题 / #1a1a1a 暗色主题），
+ * 因此在该作用域内固定使用暗色 token 配色，避免「深底 + 浅色 token 配色」
+ * 之外的「深底 + 深色文字」问题。
+ *
+ * 本文件在 main.ts 全局引入；MarkdownView.vue 里引入的 katex/DOMPurify 逻辑不变。
+ * ========================================================================== */
+
+/* ---- 亮色主题 token（atom-one-light，注释色加深以提升可读性） ---- */
+:root,
+.oj-theme-light {
+  --oj-hl-fg: #383a42;
+  --oj-hl-comment: #797d86;
+  --oj-hl-keyword: #a626a4;
+  --oj-hl-name: #e45649;
+  --oj-hl-literal: #0184bb;
+  --oj-hl-string: #50a14f;
+  --oj-hl-attr: #986801;
+  --oj-hl-title: #4078f2;
+  --oj-hl-builtin: #c18401;
+}
+
+/* ---- 暗色主题 token（atom-one-dark，注释色提亮以提升可读性） ---- */
+html.dark,
+.oj-theme-dark {
+  --oj-hl-fg: #abb2bf;
+  --oj-hl-comment: #6e7683;
+  --oj-hl-keyword: #c678dd;
+  --oj-hl-name: #e06c75;
+  --oj-hl-literal: #56b6c2;
+  --oj-hl-string: #98c379;
+  --oj-hl-attr: #d19a66;
+  --oj-hl-title: #61aeee;
+  --oj-hl-builtin: #e6c07b;
+}
+
+/* ---- Markdown 渲染区：代码块正文保持站点前景色，不额外设底色 ---- */
+.markdown-body pre code.hljs {
+  color: var(--oj-hl-fg);
+  background: transparent;
+}
+
+/* ---- token 映射（与 atom-one 主题一致） ---- */
+.hljs-comment,
+.hljs-quote {
+  color: var(--oj-hl-comment);
+  font-style: italic;
+}
+
+.hljs-doctag,
+.hljs-formula,
+.hljs-keyword {
+  color: var(--oj-hl-keyword);
+}
+
+.hljs-deletion,
+.hljs-name,
+.hljs-section,
+.hljs-selector-tag,
+.hljs-subst {
+  color: var(--oj-hl-name);
+}
+
+.hljs-literal {
+  color: var(--oj-hl-literal);
+}
+
+.hljs-addition,
+.hljs-attribute,
+.hljs-meta .hljs-string,
+.hljs-regexp,
+.hljs-string {
+  color: var(--oj-hl-string);
+}
+
+.hljs-attr,
+.hljs-number,
+.hljs-selector-attr,
+.hljs-selector-class,
+.hljs-selector-pseudo,
+.hljs-template-variable,
+.hljs-type,
+.hljs-variable {
+  color: var(--oj-hl-attr);
+}
+
+.hljs-bullet,
+.hljs-link,
+.hljs-meta,
+.hljs-selector-id,
+.hljs-symbol,
+.hljs-title {
+  color: var(--oj-hl-title);
+}
+
+.hljs-built_in,
+.hljs-class .hljs-title,
+.hljs-title.class_ {
+  color: var(--oj-hl-builtin);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 700;
+}
+
+.hljs-link {
+  text-decoration: underline;
+}
+
+/* ---- md-editor-v3 预览区：代码块底色恒为深色，固定用暗色 token 配色 ---- */
+.md-editor .md-editor-preview {
+  --oj-hl-fg: #abb2bf;
+  --oj-hl-comment: #6e7683;
+  --oj-hl-keyword: #c678dd;
+  --oj-hl-name: #e06c75;
+  --oj-hl-literal: #56b6c2;
+  --oj-hl-string: #98c379;
+  --oj-hl-attr: #d19a66;
+  --oj-hl-title: #61aeee;
+  --oj-hl-builtin: #e6c07b;
+}
+
+.md-editor .md-editor-preview pre code .md-editor-code-block {
+  color: var(--oj-hl-fg);
+}

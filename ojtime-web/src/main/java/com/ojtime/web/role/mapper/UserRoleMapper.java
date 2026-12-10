@@ -1,0 +1,40 @@
+package com.ojtime.web.role.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.ojtime.web.role.dto.RoleCountRow;
+import com.ojtime.web.role.entity.UserRole;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+
+import java.util.List;
+
+/**
+ * 用户-角色关联 Mapper（阶段31）。
+ */
+public interface UserRoleMapper extends BaseMapper<UserRole> {
+
+    /** 每个角色绑定的用户数（role_id → 人数）。 */
+    @Select("SELECT role_id AS roleId, count(*) AS cnt FROM user_role GROUP BY role_id")
+    List<RoleCountRow> countByRole();
+
+    /**
+     * 批量导入用：挂角色，重复则忽略（幂等）。
+     *
+     * @return 受影响行数（1=新增，0=已存在被忽略）
+     */
+    @Insert("INSERT INTO user_role(user_id, role_id) VALUES (#{userId}, #{roleId}) " +
+            "ON CONFLICT (user_id, role_id) DO NOTHING")
+    int insertIgnore(@Param("userId") Long userId, @Param("roleId") Long roleId);
+
+    /**
+     * 持有「身份标识」权限点（identity.teacher / identity.admin）的角色的全部用户 id（阶段55）。
+     *
+     * <p>供 {@code RealnameMasker} 判定「被查看者是否教师」（教师真名始终对学生可见）。
+     * 用 JSONB 包含运算在库内判定，避免逐个角色解析 JSON。</p>
+     */
+    @Select("SELECT DISTINCT ur.user_id FROM user_role ur " +
+            "JOIN role r ON r.id = ur.role_id " +
+            "WHERE jsonb_exists_any(r.permissions::jsonb, array['identity.teacher','identity.admin'])")
+    List<Long> selectStaffUserIds();
+}

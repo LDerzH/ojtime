@@ -1,0 +1,1 @@
+import{n as e}from"./request-BcOdWHr6.js";function t(){return e.get(`/banners`)}function n(){return e.get(`/admin/banners`)}function r(t){return e.post(`/admin/banners`,t)}function i(t,n){return e.put(`/admin/banners/${t}`,n)}function a(t){return e.delete(`/admin/banners/${t}`)}export{i as a,t as i,r as n,a as r,n as t};
