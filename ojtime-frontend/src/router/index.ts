@@ -310,13 +310,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/admin/ProblemManage.vue'),
         meta: { title: '题目管理', perm: 'problem.create' },
       },
-      {
-        // 信息架构重构二期 A 批：题目 360 档案（纯前端聚合页；页面内各模块独立加载、失败整块隐藏）
-        path: 'admin/problem-360/:id',
-        name: 'admin-problem-360',
-        component: () => import('@/views/admin/Problem360.vue'),
-        meta: { title: '题目360档案', perm: 'problem.create' },
-      },
+      { path: 'admin/problem-360/:id', redirect: '/admin/problems' },
       {
         path: 'admin/contests',
         name: 'admin-contests',
@@ -604,26 +598,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/admin/ReviewTodo.vue'),
         meta: { title: '待办工作台', perm: ['discuss.moderate', 'content.moderate', 'user.view'] },
       },
-      {
-        // 信息架构重构一期：用户 360 档案（纯前端聚合页；页面内各模块再按权限点独立显隐）
-        path: 'admin/user-360/:id',
-        name: 'admin-user-360',
-        component: () => import('@/views/admin/User360.vue'),
-        meta: {
-          title: '用户360档案',
-          perm: [
-            'user.view',
-            'user.manage',
-            'coin.overview',
-            'system.sensitive',
-            'mute.view',
-            'mute.apply',
-            'mute.lift',
-            'content.moderate',
-            'system.setting',
-          ],
-        },
-      },
+      { path: 'admin/user-360/:id', redirect: '/admin/users' },
       // —— 三大合并入口（Tab 聚合页） ——
       {
         // AI 管理：AI 造题 / 训练AI授权 / AI 答疑配置
