@@ -89,7 +89,7 @@ public class JourneyController {
             """,student,scope);
     }
     @GetMapping("/problems")
-    public ApiResult<?> search(@RequestParam(required=false, defaultValue="") String q) {
+    public ApiResult<?> search(@RequestParam String q) {
         teacher();
         return ApiResult.ok(db.queryForList("select p.id,p.pid,p.title from problem p where "+AVAILABLE+
             " and (p.pid=? or strpos(lower(p.title),lower(?))>0) order by p.id limit 50",q,q));

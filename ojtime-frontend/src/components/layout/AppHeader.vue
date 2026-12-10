@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
@@ -29,7 +29,7 @@ import UserRenameDialog from '@/components/UserRenameDialog.vue'
 import RLink from '@/components/RLink.vue'
 import { changePassword } from '@/api/auth'
 import { getCoinMe } from '@/api/coin'
-import { getMyLedClazzGroups } from '@/api/clazz'
+import { getMyLeaderStatus, getMyLedClazzGroups } from '@/api/clazz'
 import type { LedClazzGroup } from '@/api/clazz'
 import ClazzLedGroupsDialog from '@/components/ClazzLedGroupsDialog.vue'
 import { formatUnread, usePmUnread } from '@/composables/usePmUnread'
@@ -56,25 +56,48 @@ const showLedGroups = computed(() =>
   userStore.isLoggedIn && ledGroupsOwner.value !== null && ledGroupsOwner.value === userStore.userInfo?.id,
 )
 
-watch(
-  () => userStore.isLoggedIn ? userStore.userInfo?.id : undefined,
-  async (userId, _previous, onCleanup) => {
-    let cancelled = false
-    onCleanup(() => { cancelled = true })
-    ledGroupsOwner.value = null
-    ledGroupsOpen.value = false
-    ledGroups.value = []
-    ledGroupsLoading.value = false
-    if (userId == null) return
-    try {
-      const groups = await getMyLedClazzGroups()
-      if (!cancelled && groups.length) ledGroupsOwner.value = userId
-    } catch {
-      // 查询失败时不显示组长入口。
-    }
-  },
-  { immediate: true },
-)
+const activeUserId = computed(() => userStore.isLoggedIn ? userStore.userInfo?.id : undefined)
+let statusRequest = 0
+let rosterRequest = 0
+
+function clearLedGroups() {
+  rosterRequest++
+  ledGroupsOwner.value = null
+  ledGroupsOpen.value = false
+  ledGroups.value = []
+  ledGroupsLoading.value = false
+}
+
+async function refreshLeaderStatus() {
+  const request = ++statusRequest
+  const userId = activeUserId.value
+  if (userId == null || document.hidden) return
+  let leads = false
+  try {
+    leads = await getMyLeaderStatus()
+  } catch {
+    // 下次返回页面时重新检查。
+  }
+  if (request !== statusRequest || activeUserId.value !== userId) return
+  if (leads) ledGroupsOwner.value = userId
+  else clearLedGroups()
+}
+
+watch(activeUserId, () => {
+  clearLedGroups()
+  void refreshLeaderStatus()
+}, { immediate: true })
+
+onMounted(() => {
+  window.addEventListener('focus', refreshLeaderStatus)
+  document.addEventListener('visibilitychange', refreshLeaderStatus)
+})
+onUnmounted(() => {
+  statusRequest++
+  rosterRequest++
+  window.removeEventListener('focus', refreshLeaderStatus)
+  document.removeEventListener('visibilitychange', refreshLeaderStatus)
+})
 
 async function openLedGroups() {
   if (!showLedGroups.value) return
@@ -82,18 +105,19 @@ async function openLedGroups() {
   menuOpen.value = false
   ledGroupsOpen.value = true
   if (ledGroupsLoading.value) return
+  const request = ++rosterRequest
   ledGroupsLoading.value = true
   ledGroupsFailed.value = false
   ledGroups.value = []
   try {
     const groups = await getMyLedClazzGroups()
-    if (userStore.userInfo?.id !== userId) return
+    if (request !== rosterRequest || activeUserId.value !== userId) return
     ledGroups.value = groups
-    if (!groups.length) ledGroupsOwner.value = null
+    if (!groups.length) clearLedGroups()
   } catch {
-    if (userStore.userInfo?.id === userId) ledGroupsFailed.value = true
+    if (request === rosterRequest && activeUserId.value === userId) ledGroupsFailed.value = true
   } finally {
-    if (userStore.userInfo?.id === userId) ledGroupsLoading.value = false
+    if (request === rosterRequest && activeUserId.value === userId) ledGroupsLoading.value = false
   }
 }
 

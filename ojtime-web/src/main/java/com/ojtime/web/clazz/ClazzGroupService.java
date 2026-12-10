@@ -122,6 +122,21 @@ public class ClazzGroupService {
         return readGroups(clazzId);
     }
 
+    private static final String LED_GROUPS_FROM = """
+                FROM clazz_group_member m
+                JOIN clazz_group g ON g.clazz_id = m.clazz_id AND g.id = m.group_id
+                JOIN clazz c ON c.id = m.clazz_id
+                WHERE m.user_id = ? AND m.leader AND NOT c.deleted
+            """;
+
+    @Transactional(readOnly = true)
+    public boolean leadsAnyGroup() {
+        long userId = AuthUtils.requireUser().id();
+        boolean leads = Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 " + LED_GROUPS_FROM + ")", Boolean.class, userId));
+        return leads && !userRoleService.staffUserIds().contains(userId);
+    }
+
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<LedGroup> myGroups() {
         Long userId = AuthUtils.requireUser().id();
@@ -130,10 +145,7 @@ public class ClazzGroupService {
         }
         return jdbc.query("""
                 SELECT c.id AS clazz_id, c.name AS clazz_name, g.id AS group_id, g.name AS group_name
-                FROM clazz_group_member m
-                JOIN clazz_group g ON g.clazz_id = m.clazz_id AND g.id = m.group_id
-                JOIN clazz c ON c.id = m.clazz_id
-                WHERE m.user_id = ? AND m.leader AND NOT c.deleted
+                """ + LED_GROUPS_FROM + """
                 ORDER BY c.id, g.id
                 """, (rs, row) -> new LedGroup(rs.getLong("clazz_id"), rs.getString("clazz_name"),
                 rs.getLong("group_id"), rs.getString("group_name"), List.of()), userId)

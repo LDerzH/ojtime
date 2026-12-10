@@ -105,6 +105,10 @@ export function setClazzGroupLeader(clazzId: number, groupId: number, userId: nu
   return request.put<unknown, ClazzGroups>(`/clazz/${clazzId}/groups/${groupId}/leader`, { userId })
 }
 
+export function getMyLeaderStatus() {
+  return request.get<unknown, boolean>('/clazz/my-led-group-status')
+}
+
 export function getMyLedClazzGroups() {
   return request.get<unknown, LedClazzGroup[]>('/clazz/my-led-groups')
 }

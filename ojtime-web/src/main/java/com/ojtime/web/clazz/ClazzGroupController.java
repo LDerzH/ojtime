@@ -59,6 +59,11 @@ public class ClazzGroupController {
         return ApiResult.ok(groups.setLeader(clazzId, groupId, request.userId()));
     }
 
+    @GetMapping("/my-led-group-status")
+    public ApiResult<Boolean> myLeaderStatus() {
+        return ApiResult.ok(groups.leadsAnyGroup());
+    }
+
     @GetMapping("/my-led-groups")
     public ApiResult<List<ClazzGroupService.LedGroup>> myGroups() {
         return ApiResult.ok(groups.myGroups());
