@@ -900,9 +900,9 @@ onMounted(() => {
           </el-table-column>
           <el-table-column label="用户" width="150">
             <template #default="{ row }">
-              <RLink v-if="row.userId" :to="`/admin/user-360/${row.userId}?focus=timeline`" class="hit-user-link">
+              <span v-if="row.userId">
                 {{ row.username || ('#' + row.userId) }}
-              </RLink>
+              </span>
               <span v-else class="cell-muted">匿名</span>
             </template>
           </el-table-column>

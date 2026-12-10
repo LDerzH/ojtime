@@ -443,9 +443,9 @@ onMounted(async () => {
         <el-table v-loading="replyLoading" :data="replyItems" stripe>
           <el-table-column label="当事人" width="140">
             <template #default="{ row }">
-              <RLink v-if="row.authorId" :to="`/admin/user-360/${row.authorId}`" class="text-link">
+              <span v-if="row.authorId">
                 {{ row.authorName || `用户#${row.authorId}` }}
-              </RLink>
+              </span>
               <span v-else>—</span>
             </template>
           </el-table-column>
@@ -499,17 +499,17 @@ onMounted(async () => {
         <el-table v-loading="pmLoading" :data="pmItems" stripe>
           <el-table-column label="发件人" width="140">
             <template #default="{ row }">
-              <RLink v-if="row.fromId" :to="`/admin/user-360/${row.fromId}`" class="text-link">
+              <span v-if="row.fromId">
                 {{ row.fromName || `用户#${row.fromId}` }}
-              </RLink>
+              </span>
               <span v-else>—</span>
             </template>
           </el-table-column>
           <el-table-column label="收件人" width="140">
             <template #default="{ row }">
-              <RLink v-if="row.toId" :to="`/admin/user-360/${row.toId}`" class="text-link">
+              <span v-if="row.toId">
                 {{ row.toName || `用户#${row.toId}` }}
-              </RLink>
+              </span>
               <span v-else>—</span>
             </template>
           </el-table-column>
@@ -569,9 +569,9 @@ onMounted(async () => {
               {{ (row.username || '?').slice(0, 1) }}
             </el-avatar>
             <div class="avatar-meta">
-              <RLink :to="`/admin/user-360/${row.userId}`" class="text-link avatar-name">
+              <span>
                 {{ row.username }}
-              </RLink>
+              </span>
               <div class="avatar-realname">{{ row.realname || '—' }}</div>
               <el-tag v-if="row.rejected" size="small" type="danger">已下架{{ row.rejectReason ? `：${row.rejectReason}` : '' }}</el-tag>
             </div>
@@ -627,9 +627,9 @@ onMounted(async () => {
           </el-table-column>
           <el-table-column label="当事人" width="140">
             <template #default="{ row }">
-              <RLink v-if="row.targetAuthorId" :to="`/admin/user-360/${row.targetAuthorId}`" class="text-link">
+              <span v-if="row.targetAuthorId">
                 {{ row.targetAuthorName || `用户#${row.targetAuthorId}` }}
-              </RLink>
+              </span>
               <span v-else>—</span>
             </template>
           </el-table-column>

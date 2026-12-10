@@ -154,13 +154,6 @@ const realnameClazzOptions = computed(() => {
 })
 
 // ---------------- 行操作（编辑 + 更多下拉，同一行） ----------------
-/** 信息架构重构一期：跳转该用户的 360 档案页（新标签打开，保留名册筛选状态） */
-function goUser360(row: AdminUserVO) {
-  const target = `/admin/user-360/${row.id}`
-  const win = window.open(target, '_blank')
-  if (!win) router.push(target)
-}
-
 function onRowCommand(command: string, row: AdminUserVO) {
   switch (command) {
     case 'realname': openRealnameDialog(row); break
@@ -531,7 +524,6 @@ watch(() => route.query, load, { deep: true })
         </el-table-column>
         <el-table-column label="操作" width="210" fixed="right" class-name="row-op-cell">
           <template #default="{ row }">
-            <el-button v-if="editingId !== row.id" size="small" type="info" plain @click="goUser360(row)">档案</el-button>
             <template v-if="editingId === row.id">
               <el-button size="small" type="primary" :loading="savingId === row.id" @click="saveEdit(row)">
                 保存

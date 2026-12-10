@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Edit, Plus, Refresh, RefreshRight, Search, Upload, Clock } from '@element-plus/icons-vue'
 import { deleteProblem, getProblemByPid, listProblems, listTags } from '@/api/problem'
@@ -17,16 +17,7 @@ import ProblemCheckerDialog from '@/components/admin/ProblemCheckerDialog.vue'
 import ProblemHistoryDialog from '@/components/admin/ProblemHistoryDialog.vue'
 
 const route = useRoute()
-const router = useRouter()
 const userStore = useUserStore()
-
-/** 信息架构重构二期 A 批：跳转该题的 360 档案页（新标签打开，保留列表筛选状态）。
- *  query 同时带展示编号 pid，档案页直接用 pid 取题面，避免进页翻列表解析。 */
-function goProblem360(row: ProblemListItemVO) {
-  const target = `/admin/problem-360/${row.id}?pid=${encodeURIComponent(row.pid)}`
-  const win = window.open(target, '_blank')
-  if (!win) router.push(target)
-}
 
 /** 是否可重测（仅管理员 judge.rejudge） */
 const canRejudge = computed(() => userStore.can('judge.rejudge'))
@@ -400,7 +391,6 @@ onMounted(async () => {
         </el-table-column>
         <el-table-column label="操作" width="346" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" type="info" plain @click="goProblem360(row)">档案</el-button>
             <el-button v-if="canEditRow(row)" size="small" :icon="Edit" @click="openEdit(row)">编辑</el-button>
             <el-button v-if="canOpenDataRow(row)" size="small" :icon="Upload" @click="openDataDialog(row)">数据</el-button>
             <el-button
