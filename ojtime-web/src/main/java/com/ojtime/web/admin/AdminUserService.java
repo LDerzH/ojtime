@@ -131,7 +131,11 @@ public class AdminUserService {
                         .or().apply("lower(realname) LIKE lower({0})", "%" + kw + "%");
                 // 纯数字时额外按用户 id 精确匹配
                 if (kw.matches("\\d+")) {
-                    w.or().eq(User::getId, Long.parseLong(kw));
+                    try {
+                        w.or().eq(User::getId, Long.parseLong(kw));
+                    } catch (NumberFormatException ignored) {
+                        // 超出 Long 范围的数字仍可作为用户名或实名搜索。
+                    }
                 }
             });
         }

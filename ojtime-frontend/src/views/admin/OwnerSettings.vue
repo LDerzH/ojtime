@@ -10,6 +10,8 @@ import {
   updateLuckBinding,
   type CheckinLuckBinding,
 } from '@/api/checkin'
+import { listUsers } from '@/api/adminUser'
+import type { AdminUserVO } from '@/types/api'
 import { adminGetSettings, adminUpdateSettings } from '@/api/setting'
 import ChangelogPanel from '@/components/admin/ChangelogPanel.vue'
 
@@ -203,15 +205,43 @@ onMounted(load)
 /* ---------------- 账号代登 ---------------- */
 const impUserId = ref<number | undefined>(undefined)
 const impSubmitting = ref(false)
+const impSearching = ref(false)
+const impUsers = ref<AdminUserVO[]>([])
+let impSearchRequest = 0
+
+function impersonationLabel(user: AdminUserVO) {
+  const name = user.realname ? `${user.realname} · @${user.username}` : `@${user.username}`
+  return `${name}（ID ${user.id}）`
+}
+
+async function searchImpersonationUsers(value: string) {
+  const request = ++impSearchRequest
+  const keyword = value.trim()
+  impUsers.value = []
+  impSearching.value = !!keyword
+  if (!keyword) return
+  try {
+    const result = await listUsers({ keyword, page: 1, size: 30 })
+    if (request !== impSearchRequest) return
+    impUsers.value = result.items.filter((user) => !user.isOwner && !user.isSystem && (user.status ?? 0) === 0)
+    const exact = impUsers.value.findIndex((user) => String(user.id) === keyword || user.username.toLowerCase() === keyword.toLowerCase())
+    if (exact > 0) impUsers.value.unshift(...impUsers.value.splice(exact, 1))
+  } catch {
+    // 请求层展示错误，保留搜索入口以便重试。
+  } finally {
+    if (request === impSearchRequest) impSearching.value = false
+  }
+}
 
 async function doImpersonate() {
-  if (!impUserId.value) {
-    ElMessage.warning('请填写目标用户 ID')
+  const target = impUsers.value.find((user) => user.id === impUserId.value)
+  if (!target || impSubmitting.value) {
+    ElMessage.warning('请先选择目标账号')
     return
   }
   try {
     await ElMessageBox.confirm(
-      `确定要以用户 ID ${impUserId.value} 的身份浏览吗？（无需对方密码，全程写入审计）`,
+      `确定以 ${impersonationLabel(target)} 的身份浏览吗？本次操作会写入审计日志。`,
       '代登确认',
       { type: 'warning' },
     )
@@ -220,7 +250,7 @@ async function doImpersonate() {
   }
   impSubmitting.value = true
   try {
-    const res = await userStore.impersonateUser(impUserId.value)
+    const res = await userStore.impersonateUser(target.id)
     ElMessage.success(`已以 ${res.username} 身份登录`)
     // 跳首页，以目标身份浏览（顶部悬浮条可返回）
     window.location.href = '/dashboard'
@@ -352,19 +382,33 @@ onMounted(() => {
             <div class="section-head">
               <h3 class="section-title">账号代登</h3>
               <p class="section-sub">
-                无需对方密码，直接以指定用户 ID 的身份登录浏览（仅站点所有者可用）。
+                按实名、用户名或用户 ID 搜索，选中账号后可代登浏览（仅站点所有者可用）。
                 代登期间页面顶部会显示醒目悬浮条，可一键返回站长账号。
                 <b>不可代登站点所有者/系统账号；每次代登均写入审计日志。</b>
               </p>
             </div>
             <div class="toolbar">
-              <el-input
-                v-model.number="impUserId"
-                placeholder="目标用户 ID"
-                style="width: 180px"
-                @keyup.enter="doImpersonate"
-              />
-              <el-button type="danger" :loading="impSubmitting" @click="doImpersonate">
+              <el-select
+                v-model="impUserId"
+                aria-label="搜索代登账号"
+                placeholder="输入实名、用户名或 ID"
+                filterable
+                remote
+                clearable
+                :remote-method="searchImpersonationUsers"
+                :loading="impSearching"
+                :disabled="impSubmitting"
+                no-data-text="没有匹配的可代登账号"
+                style="width: min(360px, 100%)"
+              >
+                <el-option
+                  v-for="user in impUsers"
+                  :key="user.id"
+                  :label="impersonationLabel(user)"
+                  :value="user.id"
+                />
+              </el-select>
+              <el-button type="danger" :disabled="!impUserId || impSearching" :loading="impSubmitting" @click="doImpersonate">
                 以此用户身份登录
               </el-button>
             </div>
