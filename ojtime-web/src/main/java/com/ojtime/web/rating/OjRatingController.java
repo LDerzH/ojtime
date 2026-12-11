@@ -3,6 +3,7 @@ package com.ojtime.web.rating;
 import com.ojtime.web.common.ApiResult;
 import com.ojtime.web.rating.dto.OjRatingDetailVO;
 import com.ojtime.web.rating.dto.OjRatingEntryVO;
+import com.ojtime.web.rating.dto.UserViolationVO;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -34,6 +35,11 @@ public class OjRatingController {
                                                     @RequestParam(defaultValue = "0") int offset,
                                                     @RequestParam(required = false) Long clazzId) {
         return ApiResult.ok(ojRatingService.ranking(limit, offset, clazzId));
+    }
+
+    @GetMapping("/me/violations")
+    public ApiResult<UserViolationVO> myViolations() {
+        return ApiResult.ok(ojRatingService.myViolations());
     }
 
     /** GET /api/rating/users/{userId} 单用户构成明细。 */

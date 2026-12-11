@@ -3,6 +3,7 @@ package com.ojtime.web.rating;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ojtime.web.audit.Audit;
+import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.auth.perm.RealnameMasker;
@@ -386,6 +387,14 @@ public class OjRatingService {
      */
     public UserViolationVO userViolations(Long userId) {
         PermissionService.require(PermKeys.SYSTEM_SETTING, "仅管理员可查看违规扣分明细");
+        return violationDetails(userId);
+    }
+
+    public UserViolationVO myViolations() {
+        return violationDetails(AuthUtils.requireUser().id());
+    }
+
+    private UserViolationVO violationDetails(Long userId) {
         UserViolationVO vo = new UserViolationVO();
         vo.setUserId(userId);
         if (userId == null) {
@@ -401,10 +410,7 @@ public class OjRatingService {
         List<UserViolationItemVO> items = new ArrayList<>();
 
         // 敏感词命中：按 source=image 区分图片 / 文本单价（与 computeViolations 写法一致）
-        for (ViolationEventRow e : mapper.sensitiveHits()) {
-            if (!userId.equals(e.getUserId())) {
-                continue;
-            }
+        for (ViolationEventRow e : mapper.sensitiveHits(userId)) {
             boolean image = e.getSource() != null && "image".equals(e.getSource().toLowerCase());
             double pen = image ? imagePen : textPen;
             UserViolationItemVO item = new UserViolationItemVO();
@@ -417,10 +423,7 @@ public class OjRatingService {
         }
 
         // 禁言事件
-        for (MuteEventRow e : mapper.mutes()) {
-            if (!userId.equals(e.getUserId())) {
-                continue;
-            }
+        for (MuteEventRow e : mapper.mutes(userId)) {
             UserViolationItemVO item = new UserViolationItemVO();
             item.setType("mute");
             item.setReason("禁言处罚");
@@ -431,10 +434,7 @@ public class OjRatingService {
         }
 
         // 举报成立（归属被举报内容作者）
-        for (RatingEventRow e : mapper.resolvedReports()) {
-            if (!userId.equals(e.getUserId())) {
-                continue;
-            }
+        for (RatingEventRow e : mapper.resolvedReports(userId)) {
             UserViolationItemVO item = new UserViolationItemVO();
             item.setType("report");
             item.setReason("举报成立（被举报内容已处理）");
@@ -460,7 +460,7 @@ public class OjRatingService {
         OffsetDateTime now = OffsetDateTime.now();
         double textPen = OjRatingSettings.penalty(cfg.violationPenalties(), "sensitiveText");
         double imagePen = OjRatingSettings.penalty(cfg.violationPenalties(), "sensitiveImage");
-        for (ViolationEventRow e : mapper.sensitiveHits()) {
+        for (ViolationEventRow e : mapper.sensitiveHits(null)) {
             if (e.getUserId() == null) {
                 continue;
             }
@@ -473,7 +473,7 @@ public class OjRatingService {
         }
         double mutePen = OjRatingSettings.penalty(cfg.violationPenalties(), "mute");
         if (mutePen > 0) {
-            for (MuteEventRow e : mapper.mutes()) {
+            for (MuteEventRow e : mapper.mutes(null)) {
                 if (e.getUserId() != null) {
                     out.merge(e.getUserId(), decayed(mutePen, cfg, e.getMutedAt(), now), Double::sum);
                 }
@@ -481,7 +481,7 @@ public class OjRatingService {
         }
         double reportPen = OjRatingSettings.penalty(cfg.violationPenalties(), "report");
         if (reportPen > 0) {
-            for (RatingEventRow e : mapper.resolvedReports()) {
+            for (RatingEventRow e : mapper.resolvedReports(null)) {
                 if (e.getUserId() != null) {
                     out.merge(e.getUserId(), decayed(reportPen, cfg, e.getCreatedAt(), now), Double::sum);
                 }

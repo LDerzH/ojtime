@@ -56,3 +56,7 @@ export function adminRecomputeOjRating() {
 export function adminGetUserViolations(userId: number) {
   return request.get<unknown, UserViolationVO>(`/admin/rating/users/${userId}/violations`)
 }
+
+export function getMyRatingViolations() {
+  return request.get<unknown, UserViolationVO>('/rating/me/violations')
+}

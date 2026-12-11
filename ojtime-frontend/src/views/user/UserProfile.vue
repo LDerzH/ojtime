@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Edit, Refresh, View } from '@element-plus/icons-vue'
 import { getUserProfile, getUserRecords } from '@/api/profile'
-import { getOjRatingDetail } from '@/api/rating'
+import { getMyRatingViolations, getOjRatingDetail } from '@/api/rating'
 import { listBadges } from '@/api/badge'
 import { MAX_DISPLAYED, useBadgeDisplay } from '@/composables/useBadgeDisplay'
 import BadgeIcon from '@/components/BadgeIcon.vue'
@@ -16,7 +16,7 @@ import { useUserStore } from '@/stores/user'
 import RLink from '@/components/RLink.vue'
 import { formatDateTime } from '@/utils/format'
 import { ratingTierColor, ratingTierLabel } from '@/utils/ratingTier'
-import type { BadgeVO, OjRatingDetailVO, RecordListItemVO, UserProfileVO } from '@/types/api'
+import type { BadgeVO, OjRatingDetailVO, RecordListItemVO, UserProfileVO, UserViolationVO } from '@/types/api'
 
 /**
  * 个人主页 /user/:id（需登录，非自己也可看）。
@@ -295,6 +295,29 @@ onMounted(() => {
   loadProfile()
 })
 
+const violationOpen = ref(false)
+const violationLoading = ref(false)
+const violationFailed = ref(false)
+const violations = ref<UserViolationVO | null>(null)
+const currentDeductions = computed(() => violations.value?.items.filter((item) => (item.currentPenalty ?? 0) > 0) ?? [])
+
+async function showDeductions() {
+  if (!isSelf.value || violationLoading.value) return
+  violationOpen.value = true
+  violationFailed.value = false
+  violationLoading.value = true
+  violations.value = null
+  try {
+    violations.value = await getMyRatingViolations()
+  } catch {
+    violationFailed.value = true
+  } finally {
+    violationLoading.value = false
+  }
+}
+
+watch(isSelf, (self) => { if (!self) violationOpen.value = false })
+
 watch(isCheater, (marked, previous) => {
   if (marked || !previous) return
   void loadProfile()
@@ -357,9 +380,37 @@ watch(userId, () => {
             <el-icon class="el-icon--left"><Edit /></el-icon>
             编辑资料
           </RLink>
+          <el-button v-if="isSelf" @click="showDeductions">扣分说明</el-button>
           <el-button :icon="Refresh" @click="loadProfile">刷新</el-button>
         </div>
       </div>
+
+      <el-dialog
+        v-if="isSelf"
+        v-model="violationOpen"
+        title="OJ 积分扣分说明"
+        width="min(620px, calc(100vw - 32px))"
+        append-to-body
+      >
+        <div v-loading="violationLoading" style="min-height: 100px">
+          <el-empty v-if="violationFailed" description="扣分明细加载失败" :image-size="64">
+            <el-button @click="showDeductions">重试</el-button>
+          </el-empty>
+          <template v-else-if="violations">
+            <el-empty v-if="!currentDeductions.length" description="目前没有生效的违规扣分" :image-size="64" />
+            <template v-else>
+              <p>按当前规则合计扣 {{ violations.totalCurrentPenalty }} 分，扣分会随时间衰减。</p>
+              <el-table :data="currentDeductions" size="small">
+                <el-table-column prop="reason" label="原因" min-width="150" />
+                <el-table-column label="发生时间" min-width="145">
+                  <template #default="{ row }">{{ formatDateTime(row.eventTime) }}</template>
+                </el-table-column>
+                <el-table-column prop="currentPenalty" label="当前扣分" width="90" />
+              </el-table>
+            </template>
+          </template>
+        </div>
+      </el-dialog>
 
       <!-- 统计卡 -->
       <div class="stat-grid">

@@ -62,29 +62,40 @@ public interface OjRatingMapper extends BaseMapper<OjRating> {
 
     /** 敏感词命中事件（文本 / 图片）。 */
     @Select("""
-            SELECT user_id AS user_id, source AS source, created_at AS created_at
-            FROM sensitive_hit_log
+            <script>
+            SELECT user_id, source, created_at FROM sensitive_hit_log
             WHERE user_id IS NOT NULL
+            <if test="userId != null">AND user_id = #{userId}</if>
+            </script>
             """)
-    List<ViolationEventRow> sensitiveHits();
+    List<ViolationEventRow> sensitiveHits(@Param("userId") Long userId);
 
     /** 禁言事件。 */
-    @Select("SELECT user_id AS user_id, muted_at AS muted_at FROM user_mute")
-    List<MuteEventRow> mutes();
+    @Select("""
+            <script>
+            SELECT user_id, muted_at FROM user_mute
+            <if test="userId != null">WHERE user_id = #{userId}</if>
+            </script>
+            """)
+    List<MuteEventRow> mutes(@Param("userId") Long userId);
 
     /** 举报成立（resolved）→ 归属到被举报内容作者。 */
     @Select("""
-            SELECT d.author_id AS user_id, r.created_at AS created_at
+            <script>
+            SELECT d.author_id AS user_id, r.created_at
             FROM report r
             JOIN discussion d ON r.target_type = 'discussion' AND d.id = r.target_id
             WHERE r.status = 'resolved'
+            <if test="userId != null">AND d.author_id = #{userId}</if>
             UNION ALL
-            SELECT dr.author_id AS user_id, r.created_at AS created_at
+            SELECT dr.author_id AS user_id, r.created_at
             FROM report r
             JOIN discussion_reply dr ON r.target_type = 'reply' AND dr.id = r.target_id
             WHERE r.status = 'resolved'
+            <if test="userId != null">AND dr.author_id = #{userId}</if>
+            </script>
             """)
-    List<RatingEventRow> resolvedReports();
+    List<RatingEventRow> resolvedReports(@Param("userId") Long userId);
 
     /** 积分榜（可选班内筛选）。total_score&gt;0 才上榜；并列按窗口题数降序、uid 升序稳定。 */
     @Select("""
