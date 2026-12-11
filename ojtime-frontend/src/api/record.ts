@@ -102,6 +102,7 @@ export function listRecords(
     userId?: number
     /** 按比赛/作业 ID 精确筛选（阶段175） */
     contestId?: number
+    clazzId?: number
   } = {},
 ) {
   return request.get<unknown, RecordPageVO>('/records', { params })

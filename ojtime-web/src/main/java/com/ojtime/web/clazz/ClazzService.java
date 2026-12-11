@@ -655,7 +655,7 @@ public class ClazzService {
     }
 
     /** 校验当前用户可见（创建者 / 管理员 / 班内成员），返回班级。 */
-    private Clazz requireVisible(Long id) {
+    public Clazz requireVisible(Long id) {
         Clazz clazz = requireClazz(id);
         CurrentUser cu = AuthUtils.requireUser();
         if (PermissionService.has(cu, PermKeys.CLAZZ_EDIT_ANY)) {

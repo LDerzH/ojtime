@@ -11,6 +11,7 @@ import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.auth.perm.RealnameMasker;
 import com.ojtime.web.common.ResourceNotFoundException;
+import com.ojtime.web.clazz.ClazzService;
 import com.ojtime.web.clazz.TeachingScope;
 import com.ojtime.web.config.StorageProperties;
 import com.ojtime.web.contest.ContestService;
@@ -86,6 +87,7 @@ public class RecordService {
     private final ObjectiveDraftService objectiveDraftService;
     private final AntiAiService antiAiService;
     private final TeachingScope teachingScope;
+    private final ClazzService clazzService;
     /** 用于自动识别进行中的 OI 比赛（不带 contestId 提交时补全归属） */
     private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
@@ -101,6 +103,7 @@ public class RecordService {
                          ObjectiveDraftService objectiveDraftService,
                          AntiAiService antiAiService,
                          TeachingScope teachingScope,
+                         ClazzService clazzService,
                          org.springframework.jdbc.core.JdbcTemplate jdbcTemplate) {
         this.recordMapper = recordMapper;
         this.recordCaseMapper = recordCaseMapper;
@@ -114,6 +117,7 @@ public class RecordService {
         this.objectiveDraftService = objectiveDraftService;
         this.antiAiService = antiAiService;
         this.teachingScope = teachingScope;
+        this.clazzService = clazzService;
         this.jdbcTemplate = jdbcTemplate;
     }
 
@@ -532,10 +536,11 @@ public class RecordService {
      * @param to        可选，提交时间上界（含，按服务器时区当日 23:59:59.999）
      * @param userId    可选，查看指定用户的提交（隐私开关见上）
      * @param contestId 可选，按比赛/作业 ID 精确筛选（阶段175）
+     * @param clazzId   可选，按当前教学班成员筛选，需具备查看他人代码权限及班级可见权限
      */
     public RecordPageVO list(long page, long size, String status, Long problemId,
                              String language, String keyword, LocalDate from, LocalDate to,
-                             Long userId, Long contestId) {
+                             Long userId, Long contestId, Long clazzId) {
         CurrentUser cu = AuthUtils.requireUser();
         boolean privileged = PermissionService.viewStaff(cu, PermKeys.RECORD_VIEW_STAFF);
 
@@ -543,6 +548,13 @@ public class RecordService {
         long s = Math.min(Math.max(1, size), 100);
 
         LambdaQueryWrapper<Record> qw = new LambdaQueryWrapper<>();
+        if (clazzId != null) {
+            if (!privileged) {
+                throw new AccessDeniedException("无权按班级筛选提交");
+            }
+            clazzService.requireVisible(clazzId);
+            qw.apply("user_id IN (SELECT user_id FROM clazz_member WHERE clazz_id = {0})", clazzId);
+        }
         if (userId != null) {
             User target = userMapper.selectById(userId);
             if (target == null) {

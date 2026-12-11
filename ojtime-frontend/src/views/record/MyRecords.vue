@@ -4,8 +4,9 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { RefreshLeft, Search } from '@element-plus/icons-vue'
 import { listRecords } from '@/api/record'
+import { listClazz } from '@/api/clazz'
 import { searchUsers } from '@/api/message'
-import type { RecordDetailVO } from '@/types/api'
+import type { ClazzListItemVO, RecordDetailVO } from '@/types/api'
 import StatusTag from '@/components/StatusTag.vue'
 import RLink from '@/components/RLink.vue'
 import { useUserStore } from '@/stores/user'
@@ -19,11 +20,11 @@ import { useListQuery } from '@/composables/useListQuery'
 /**
  * 我的提交 / 某人提交。
  *
- * - 筛选栏：状态 / 语言 / 题目关键词 / 时间范围 /（教师·管理员）用户；
+ * - 筛选栏：状态 / 语言 / 题目关键词 / 时间范围 /（有查看他人代码权限）用户 / 班级；
  * - 支持从个人主页「查看全部」带 `?uid=` 进入，查看公开用户的记录；
  * - 目标用户关闭了公开开关时，后端返回 403，页面展示友好提示。
  *
- * URL 短名：page, size, status, lang, kw(关键字), uid(用户ID), cid(比赛ID), pid(题目ID), from, to
+ * URL 短名：page, size, status, lang, kw(关键字), uid(用户ID), cid(比赛ID), clazzId(班级ID), pid(题目ID), from, to
  */
 const route = useRoute()
 const router = useRouter()
@@ -51,6 +52,7 @@ const { state, reset: resetQuery } = useListQuery({
     uid: undefined as number | undefined, // 未设置 = undefined（空框不显示 0）
     cid: undefined as number | undefined, // 比赛 ID（未设置 = undefined）
     pid: undefined as number | undefined, // 题目 ID（未设置 = undefined）
+    clazzId: undefined as number | undefined,
     from: '',
     to: '',
   },
@@ -117,6 +119,35 @@ const statusOptions = [
   'JUDGING',
 ].map((v) => ({ value: v, label: `${v} ${statusLabel(v)}` }))
 
+const clazzOptions = ref<ClazzListItemVO[]>([])
+const clazzLoading = ref(false)
+const clazzLoadFailed = ref(false)
+
+async function loadClasses() {
+  if (!canViewStaff.value || clazzLoading.value) return
+  clazzLoading.value = true
+  clazzLoadFailed.value = false
+  try {
+    const options: ClazzListItemVO[] = []
+    let page = 1
+    while (true) {
+      const result = await listClazz({ page, size: 100 })
+      options.push(...result.items)
+      if (!result.items.length || page * result.size >= result.total) break
+      page++
+    }
+    clazzOptions.value = options
+  } catch {
+    clazzLoadFailed.value = true
+  } finally {
+    clazzLoading.value = false
+  }
+}
+
+watch(canViewStaff, (allowed) => {
+  if (allowed) void loadClasses()
+}, { immediate: true })
+
 /** 用户远程搜索（仅教师/管理员可用） */
 interface UserOption {
   id: number
@@ -176,7 +207,7 @@ const targetPid = computed(() => posInt(state.pid))
 const targetCid = computed(() => posInt(state.cid))
 
 function buildParams() {
-  const params: Record<string, unknown> = { page: state.page, size: state.size }
+  const params: NonNullable<Parameters<typeof listRecords>[0]> = { page: state.page, size: state.size }
   if (state.status) params.status = state.status
   if (state.lang) params.language = state.lang
   if (state.kw.trim()) params.keyword = state.kw.trim()
@@ -185,6 +216,7 @@ function buildParams() {
     params.to = state.to
   }
   if (targetUid.value != null) params.userId = targetUid.value
+  if (canViewStaff.value) params.clazzId = posInt(state.clazzId)
   // 比赛/作业 ID：纯数字精确匹配
   if (targetCid.value != null) params.contestId = targetCid.value
   // 题目 ID 精确筛选
@@ -192,16 +224,20 @@ function buildParams() {
   return params
 }
 
+let loadId = 0
 async function load() {
+  const requestId = ++loadId
   loading.value = true
   loadFailed.value = false
   denied.value = false
   try {
     const data = await listRecords(buildParams())
+    if (requestId !== loadId) return
     items.value = data.items
     total.value = data.total
     resolveLabelsFromItems(data.items)
   } catch (e) {
+    if (requestId !== loadId) return
     items.value = []
     total.value = 0
     const status = (e as { response?: { status?: number } })?.response?.status
@@ -211,7 +247,7 @@ async function load() {
       loadFailed.value = true
     }
   } finally {
-    loading.value = false
+    if (requestId === loadId) loading.value = false
   }
 }
 
@@ -350,6 +386,27 @@ onMounted(() => {
             class="f-contest"
             @keyup.enter="onSearch"
           />
+        </el-form-item>
+
+        <el-form-item v-if="canViewStaff" label="教学班">
+          <el-select
+            v-model="state.clazzId"
+            filterable
+            clearable
+            :loading="clazzLoading"
+            :no-data-text="clazzLoadFailed ? '班级加载失败，请重新打开下拉框重试' : '暂无可选班级'"
+            placeholder="全部班级"
+            class="f-clazz"
+            @change="state.page = 1"
+            @visible-change="(open) => { if (open && clazzLoadFailed) void loadClasses() }"
+          >
+            <el-option
+              v-for="clazz in clazzOptions"
+              :key="clazz.id"
+              :label="clazz.gradeName ? `${clazz.gradeName} · ${clazz.name}` : clazz.name"
+              :value="clazz.id"
+            />
+          </el-select>
         </el-form-item>
 
         <el-form-item v-if="canViewStaff" label="用户">
@@ -566,6 +623,7 @@ onMounted(() => {
 .f-kw,
 .f-contest,
 .f-user,
+.f-clazz,
 .f-date {
   width: 100%;
 }

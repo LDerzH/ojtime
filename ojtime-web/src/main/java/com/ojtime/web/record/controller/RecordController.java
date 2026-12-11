@@ -57,9 +57,10 @@ public class RecordController {
                                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                         @RequestParam(required = false) Long userId,
-                                        @RequestParam(required = false) Long contestId) {
+                                        @RequestParam(required = false) Long contestId,
+                                        @RequestParam(required = false) Long clazzId) {
         return ApiResult.ok(recordService.list(page, size, status, problemId,
-                language, keyword, from, to, userId, contestId));
+                language, keyword, from, to, userId, contestId, clazzId));
     }
 
     /**
