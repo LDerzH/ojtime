@@ -159,6 +159,11 @@ public class TeacherAiConfigService {
         return out;
     }
 
+    AiProvider findOwnProvider(long userId) {
+        AiProvider provider = toCfg(configMapper.selectById(userId));
+        return provider != null && provider.usable() ? provider : null;
+    }
+
     /** own | site | rule */
     private String resolveMode(Long userId, TeacherAiConfig c) {
         AiProvider own = toCfg(c);
