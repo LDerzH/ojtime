@@ -199,8 +199,7 @@ let timer: number | undefined
 /** 是否可重测（仅管理员 judge.rejudge） */
 const canRejudge = computed(() => userStore.can('judge.rejudge'))
 
-/** 是否可取消/恢复成绩（教师或管理员 record.view.staff） */
-const canCancel = computed(() => userStore.can('record.view.staff'))
+const canCancel = computed(() => record.value?.canManageScore === true)
 const canceling = ref(false)
 
 /** 取消/恢复成绩 */

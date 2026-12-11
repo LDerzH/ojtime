@@ -52,3 +52,7 @@ export function createForceNotice(data: ForceNoticeCreateRequest) {
 export function listForceNotices() {
   return request.get<unknown, ForceNoticeVO[]>('/admin/force-notices')
 }
+
+export function listForceNoticeClasses() {
+  return request.get<unknown, { id: number; name: string }[]>('/admin/force-notices/classes')
+}

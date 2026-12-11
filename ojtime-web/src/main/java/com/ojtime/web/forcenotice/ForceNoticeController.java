@@ -56,6 +56,11 @@ public class ForceNoticeController {
         return ApiResult.ok(service.create(req));
     }
 
+    @GetMapping("/admin/force-notices/classes")
+    public ApiResult<List<ForceNoticeService.TargetClass>> targetClasses() {
+        return ApiResult.ok(service.targetClasses());
+    }
+
     /** 最近发送记录（管理端）。 */
     @GetMapping("/admin/force-notices")
     public ApiResult<List<ForceNoticeVO>> list() {

@@ -30,7 +30,7 @@ const canUserRisk = computed(() =>
 )
 const canSensitive = computed(() => userStore.can('system.sensitive'))
 const canPaste = computed(() => userStore.can('paste.manage'))
-const canAntiAi = computed(() => userStore.can(['system.setting', 'content.moderate']))
+const canAntiAi = computed(() => userStore.can('antiai.view'))
 const canLimit = computed(() => userStore.can('system.setting'))
 
 type HubTab = 'report' | 'risk' | 'sensitive' | 'paste' | 'antiai' | 'limit'

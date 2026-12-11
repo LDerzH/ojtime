@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { useUserStore } from '@/stores/user'
 import UserName from '@/components/UserName.vue'
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { Search, Refresh, Plus, View, Close, CircleCheck } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -11,6 +12,10 @@ import {
 } from '@/api/adminAntiAi'
 import type { AntiAiViolationVO } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
+
+const permissions = useUserStore()
+const canMark = computed(() => permissions.can('antiai.mark'))
+const canRevoke = computed(() => permissions.can('antiai.revoke'))
 
 const loading = ref(false)
 const items = ref<AntiAiViolationVO[]>([])
@@ -235,8 +240,8 @@ onMounted(load)
         <el-button :icon="Refresh" @click="load">刷新</el-button>
       </div>
       <div class="actions-right">
-        <el-button type="success" :icon="CircleCheck" @click="openUnmarkDialog">解除作弊标记</el-button>
-        <el-button type="danger" :icon="Plus" @click="openMarkDialog">手动标记</el-button>
+        <el-button v-if="canRevoke" type="success" :icon="CircleCheck" @click="openUnmarkDialog">解除作弊标记</el-button>
+        <el-button v-if="canMark" type="danger" :icon="Plus" @click="openMarkDialog">手动标记</el-button>
       </div>
     </div>
 
@@ -314,7 +319,7 @@ onMounted(load)
           <span v-else class="muted">-</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="190" fixed="right">
+      <el-table-column v-if="canRevoke" label="操作" width="190" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="!row.revoked"

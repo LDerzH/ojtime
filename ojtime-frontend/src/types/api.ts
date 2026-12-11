@@ -431,6 +431,7 @@ export interface RecordDetailVO {
   /** 累计重测次数（单条/整题重测都会 +1）；>0 时展示「已重测 N 次」 */
   rejudgeCount?: number
   /** 是否已取消成绩（作废） */
+  canManageScore?: boolean
   canceled?: boolean
   canceledAt?: string | null
   /** 最近一次重测时间（无重测时为 null） */

@@ -193,7 +193,7 @@ public class AntiAiService {
      */
     public AntiAiViolationPageVO listViolations(long page, long size, Long userId,
                                                 Long problemId, String status, String source) {
-        PermissionService.requireAny(PermKeys.SYSTEM_SETTING, PermKeys.CONTENT_MODERATE);
+        PermissionService.require(PermKeys.ANTI_AI_VIEW);
 
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), 100);
@@ -302,7 +302,7 @@ public class AntiAiService {
      * 获取单条违规记录详情。
      */
     public AntiAiViolationVO getViolationDetail(Long id) {
-        PermissionService.requireAny(PermKeys.SYSTEM_SETTING, PermKeys.CONTENT_MODERATE);
+        PermissionService.require(PermKeys.ANTI_AI_VIEW);
 
         AntiAiViolation v = violationMapper.selectById(id);
         if (v == null) {
@@ -363,7 +363,7 @@ public class AntiAiService {
      */
     @Transactional
     public void revokeViolation(Long id, Long adminId, String reason) {
-        PermissionService.requireAny(PermKeys.SYSTEM_SETTING, PermKeys.CONTENT_MODERATE);
+        PermissionService.require(PermKeys.ANTI_AI_REVOKE);
 
         AntiAiViolation v = violationMapper.selectById(id);
         if (v == null) {
@@ -420,7 +420,7 @@ public class AntiAiService {
      */
     @Transactional
     public void markCheater(Long userId, Long adminId, String reason) {
-        PermissionService.require(PermKeys.SYSTEM_SETTING, "仅管理员可手动标记作弊者");
+        PermissionService.require(PermKeys.ANTI_AI_MARK, "无权手动标记作弊者");
 
         User u = userMapper.selectById(userId);
         if (u == null) {
@@ -445,7 +445,7 @@ public class AntiAiService {
      */
     @Transactional
     public void unmarkCheater(Long userId, Long adminId) {
-        PermissionService.require(PermKeys.SYSTEM_SETTING, "仅管理员可解除作弊者标记");
+        PermissionService.require(PermKeys.ANTI_AI_REVOKE, "无权解除作弊者标记");
 
         User u = userMapper.selectById(userId);
         if (u == null) {

@@ -11,6 +11,7 @@ import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.auth.perm.RealnameMasker;
 import com.ojtime.web.common.ResourceNotFoundException;
+import com.ojtime.web.clazz.TeachingScope;
 import com.ojtime.web.config.StorageProperties;
 import com.ojtime.web.contest.ContestService;
 import com.ojtime.web.contest.entity.Contest;
@@ -84,6 +85,7 @@ public class RecordService {
     private final RejudgeService rejudgeService;
     private final ObjectiveDraftService objectiveDraftService;
     private final AntiAiService antiAiService;
+    private final TeachingScope teachingScope;
     /** 用于自动识别进行中的 OI 比赛（不带 contestId 提交时补全归属） */
     private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
@@ -98,6 +100,7 @@ public class RecordService {
                          RejudgeService rejudgeService,
                          ObjectiveDraftService objectiveDraftService,
                          AntiAiService antiAiService,
+                         TeachingScope teachingScope,
                          org.springframework.jdbc.core.JdbcTemplate jdbcTemplate) {
         this.recordMapper = recordMapper;
         this.recordCaseMapper = recordCaseMapper;
@@ -110,6 +113,7 @@ public class RecordService {
         this.rejudgeService = rejudgeService;
         this.objectiveDraftService = objectiveDraftService;
         this.antiAiService = antiAiService;
+        this.teachingScope = teachingScope;
         this.jdbcTemplate = jdbcTemplate;
     }
 
@@ -250,10 +254,13 @@ public class RecordService {
     @Audit(action = "record.cancel", targetType = "record", idArg = 0)
     @Transactional
     public RecordDetailVO cancelScore(Long id, boolean canceled) {
-        CurrentUser cu = PermissionService.require(PermKeys.RECORD_VIEW_STAFF, "仅教师或管理员可取消/恢复成绩");
+        CurrentUser cu = PermissionService.require(PermKeys.RECORD_SCORE_MANAGE, "无权作废或恢复成绩");
         Record record = recordMapper.selectById(id);
         if (record == null) {
             throw new ResourceNotFoundException("提交记录不存在: " + id);
+        }
+        if (!canManageScore(cu, record)) {
+            throw new AccessDeniedException("只能处理本人负责的作业或比赛成绩");
         }
         boolean wasCanceled = Boolean.TRUE.equals(record.getCanceled());
         record.setCanceled(canceled);
@@ -316,6 +323,27 @@ public class RecordService {
         return getRecord(id);
     }
 
+    private boolean canManageScore(CurrentUser user, Record record) {
+        if (!PermissionService.has(user, PermKeys.RECORD_SCORE_MANAGE)
+                || !PermissionService.has(user, PermKeys.RECORD_VIEW_STAFF)) return false;
+        if (user.hasPermission(PermKeys.IDENTITY_ADMIN)) return true;
+        if (record.getContestId() == null) return false;
+        Contest contest = contestService.findByIdOrNull(record.getContestId());
+        if (contest == null || Boolean.TRUE.equals(contest.getDeleted())) return false;
+        if (user.id().equals(contest.getOwnerId())) return true;
+        var classes = teachingScope.classes(user);
+        if (classes.isEmpty()) return false;
+        return jdbcTemplate.queryForList("""
+                SELECT cm.clazz_id FROM clazz_member cm
+                WHERE cm.user_id = ? AND (
+                    cm.clazz_id = ?
+                    OR EXISTS (SELECT 1 FROM contest_clazz cc
+                               WHERE cc.contest_id = ? AND cc.clazz_id = cm.clazz_id)
+                )
+                """, Long.class, record.getUserId(), contest.getClazzId(), contest.getId())
+                .stream().anyMatch(classes::contains);
+    }
+
     /**
      * 查询提交详情（总状态 + 逐点明细）。
      */
@@ -357,6 +385,7 @@ public class RecordService {
         vo.setJudgedAt(record.getJudgedAt());
         vo.setRejudgeCount(record.getRejudgeCount());
         vo.setLastRejudgeAt(record.getLastRejudgeAt());
+        vo.setCanManageScore(canManageScore(cu, record));
         vo.setCanceled(Boolean.TRUE.equals(record.getCanceled()));
         vo.setCanceledAt(record.getCanceledAt());
         vo.setContestMode(Boolean.TRUE.equals(record.getContestMode()));

@@ -173,7 +173,7 @@ const otherCards: AdminCard[] = [
     path: '/admin/force-notice',
     title: '强制通知',
     desc: '群发不可关闭的弹窗消息（赛时/重要）',
-    perm: 'message.send',
+    perm: 'force.notice.send',
     icon: BellFilled,
     zone: 'ops',
   },

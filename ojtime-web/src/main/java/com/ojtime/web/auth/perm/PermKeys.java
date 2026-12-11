@@ -307,4 +307,10 @@ public final class PermKeys {
     public static final String PLAN_BOARD_VIEW = "plan.board.view";
     /** 手动改状态 / 批量设起点（管理员专属；fcm 不授予，仅 Owner/admin）。 */
     public static final String PLAN_STATE_MANAGE = "plan.state.manage";
+    public static final String RECORD_SCORE_MANAGE = "record.score.manage";
+    public static final String ANTI_AI_VIEW = "antiai.view";
+    public static final String ANTI_AI_MARK = "antiai.mark";
+    public static final String ANTI_AI_REVOKE = "antiai.revoke";
+    public static final String FORCE_NOTICE_SEND = "force.notice.send";
+    public static final String FORCE_NOTICE_ALL = "force.notice.all";
 }

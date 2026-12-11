@@ -134,7 +134,9 @@ public final class PermissionService {
      * {@code permissions} 为 null 一律视为无管理权限（不再回退档位）。</p>
      */
     public static boolean hasAnyManagement(CurrentUser cu) {
-        return cu != null && RolePermissions.isStaff(cu.permissions());
+        return cu != null && (RolePermissions.isStaff(cu.permissions())
+                || hasAny(cu, PermKeys.ANTI_AI_VIEW, PermKeys.ANTI_AI_MARK, PermKeys.ANTI_AI_REVOKE,
+                        PermKeys.RECORD_SCORE_MANAGE, PermKeys.FORCE_NOTICE_SEND, PermKeys.FORCE_NOTICE_ALL));
     }
 
     /** 校验当前用户拥有任意管理类权限点；未登录 401，缺权限 403。 */

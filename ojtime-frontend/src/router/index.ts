@@ -568,7 +568,7 @@ const routes: RouteRecordRaw[] = [
         path: 'admin/force-notice',
         name: 'admin-force-notice',
         component: () => import('@/views/admin/ForceNoticeManage.vue'),
-        meta: { title: '强制通知', perm: 'message.send' },
+        meta: { title: '强制通知', perm: 'force.notice.send' },
       },
       {
         // 旧「私信管理」入口重定向到合并页（保留书签兼容）
@@ -591,7 +591,7 @@ const routes: RouteRecordRaw[] = [
         path: 'admin/anti-ai',
         name: 'admin-anti-ai',
         component: () => import('@/views/admin/AntiAiManage.vue'),
-        meta: { title: 'AI作弊记录', perm: 'system.setting' },
+        meta: { title: 'AI作弊记录', perm: 'antiai.view' },
       },
       {
         // 信息架构重构一期：统一待办工作台（四类审核聚合，Tab 按各自权限显隐）

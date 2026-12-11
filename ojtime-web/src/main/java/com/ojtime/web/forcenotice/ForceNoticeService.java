@@ -5,10 +5,10 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
-import com.ojtime.web.auth.perm.RolePermissions;
+import com.ojtime.web.auth.perm.PermKeys;
+import com.ojtime.web.auth.perm.PermissionService;
+import com.ojtime.web.clazz.TeachingScope;
 import com.ojtime.web.common.ResourceNotFoundException;
-import com.ojtime.web.forcenotice.dto.ForceNoticeCreateRequest;
-import com.ojtime.web.role.RolePermissionResolver;
 import com.ojtime.web.forcenotice.dto.ForceNoticeCreateRequest;
 import com.ojtime.web.forcenotice.dto.ForceNoticeVO;
 import com.ojtime.web.forcenotice.entity.ForceNotice;
@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Objects;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -59,18 +60,18 @@ public class ForceNoticeService {
     private final ForceNoticeReadMapper readMapper;
     private final ObjectMapper objectMapper;
     private final JdbcTemplate jdbcTemplate;
-    private final RolePermissionResolver roleService;
+    private final TeachingScope teachingScope;
 
     public ForceNoticeService(ForceNoticeMapper noticeMapper,
                               ForceNoticeReadMapper readMapper,
                               ObjectMapper objectMapper,
                               JdbcTemplate jdbcTemplate,
-                              RolePermissionResolver roleService) {
+                              TeachingScope teachingScope) {
         this.noticeMapper = noticeMapper;
         this.readMapper = readMapper;
         this.objectMapper = objectMapper;
         this.jdbcTemplate = jdbcTemplate;
-        this.roleService = roleService;
+        this.teachingScope = teachingScope;
     }
 
     // ------------------------------------------------------------------
@@ -80,8 +81,8 @@ public class ForceNoticeService {
     /** 发送一条强制弹窗消息。 */
     @Transactional
     public ForceNoticeVO create(ForceNoticeCreateRequest req) {
-        CurrentUser me = requireStaff();
-        boolean admin = isAdmin(me);
+        CurrentUser me = PermissionService.require(PermKeys.FORCE_NOTICE_SEND);
+        boolean global = me.hasPermission(PermKeys.FORCE_NOTICE_ALL);
 
         String title = trim(req.getTitle());
         String content = trim(req.getContent());
@@ -105,35 +106,21 @@ public class ForceNoticeService {
 
         List<Long> targetIds = req.getTargetIds() == null
                 ? Collections.emptyList()
-                : req.getTargetIds().stream().filter(java.util.Objects::nonNull).distinct().toList();
+                : req.getTargetIds().stream().filter(Objects::nonNull).distinct().toList();
 
         if (!T_ALL.equals(targetType) && targetIds.isEmpty()) {
             throw new IllegalArgumentException("请选择定向对象");
         }
 
-        // 教师：只能发给自己所教班级（及其学生）
-        if (!admin) {
-            if (T_ALL.equals(targetType)) {
-                throw new AccessDeniedException("只有管理员可以发送全体消息");
+        if (!global) {
+            Set<Long> classes = teachingScope.classes(me);
+            if (!withinTeachingScope(targetType, targetIds, classes, clazzMemberUserIds(classes))) {
+                throw new AccessDeniedException("只能向本人负责的班级或班内用户发送强制通知");
             }
-            Set<Long> teachingClazz = teachingClazzIds(me.id());
-            if (teachingClazz.isEmpty()) {
-                throw new AccessDeniedException("你不是任何班级的任课教师，无法发送强制通知");
-            }
-            if (T_CLAZZ.equals(targetType)) {
-                for (Long cid : targetIds) {
-                    if (!teachingClazz.contains(cid)) {
-                        throw new AccessDeniedException("不能向非本人任教的班级发送通知");
-                    }
-                }
-            } else {
-                // user 定向：校验目标用户都在本人任教班级中
-                Set<Long> allowedUsers = clazzMemberUserIds(teachingClazz);
-                for (Long uid : targetIds) {
-                    if (!allowedUsers.contains(uid)) {
-                        throw new AccessDeniedException("不能向非本人任教班级的学生发送通知");
-                    }
-                }
+            if (req.getContestId() != null && !Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM contest WHERE id = ? AND owner_id = ? AND NOT deleted)
+                    """, Boolean.class, req.getContestId(), me.id()))) {
+                throw new AccessDeniedException("只能关联本人负责的比赛");
             }
         }
 
@@ -181,7 +168,7 @@ public class ForceNoticeService {
         }
         List<Long> targetIds = req.getTargetIds() == null
                 ? Collections.emptyList()
-                : req.getTargetIds().stream().filter(java.util.Objects::nonNull).distinct().toList();
+                : req.getTargetIds().stream().filter(Objects::nonNull).distinct().toList();
 
         String level = req.getLevel() == null ? "normal" : req.getLevel().trim();
         if (!"normal".equals(level) && !L_URGENT.equals(level)) {
@@ -201,13 +188,32 @@ public class ForceNoticeService {
         return toVO(n, Collections.emptySet());
     }
 
+    public record TargetClass(Long id, String name) {}
+
+    public List<TargetClass> targetClasses() {
+        CurrentUser me = PermissionService.require(PermKeys.FORCE_NOTICE_SEND);
+        boolean global = me.hasPermission(PermKeys.FORCE_NOTICE_ALL);
+        Set<Long> allowed = global ? Set.of() : teachingScope.classes(me);
+        return jdbcTemplate.query("SELECT id, name FROM clazz WHERE NOT deleted ORDER BY name, id",
+                (rs, row) -> new TargetClass(rs.getLong("id"), rs.getString("name")))
+                .stream().filter(clazz -> global || allowed.contains(clazz.id())).toList();
+    }
+
     /** 管理端列表（最近 100 条）。 */
     public List<ForceNoticeVO> listRecent() {
-        requireStaff();
+        CurrentUser me = PermissionService.require(PermKeys.FORCE_NOTICE_SEND);
+        boolean global = me.hasPermission(PermKeys.FORCE_NOTICE_ALL);
         LambdaQueryWrapper<ForceNotice> qw = new LambdaQueryWrapper<>();
         qw.orderByDesc(ForceNotice::getCreatedAt);
-        qw.last("limit 100");
+        if (!global) qw.eq(ForceNotice::getSenderId, me.id());
+        if (global) qw.last("limit 100");
         List<ForceNotice> rows = noticeMapper.selectList(qw);
+        if (!global) {
+            Set<Long> classes = teachingScope.classes(me);
+            Set<Long> users = clazzMemberUserIds(classes);
+            rows = rows.stream().filter(n -> withinTeachingScope(
+                    n.getTargetType(), fromJson(n.getTargetIds()), classes, users)).limit(100).toList();
+        }
         if (rows.isEmpty()) {
             return Collections.emptyList();
         }
@@ -271,6 +277,9 @@ public class ForceNoticeService {
         if (n == null) {
             throw new ResourceNotFoundException("通知不存在");
         }
+        if (!matchesTarget(n, me, userClazzIds(me.id()))) {
+            throw new AccessDeniedException("该通知未发送给当前用户");
+        }
         Set<Long> readIds = readIdsOf(me.id());
         if (readIds.contains(noticeId)) {
             return;
@@ -328,11 +337,11 @@ public class ForceNoticeService {
         return new HashSet<>(ids);
     }
 
-    private Set<Long> teachingClazzIds(Long userId) {
-        List<Long> ids = jdbcTemplate.queryForList(
-                "SELECT DISTINCT clazz_id FROM clazz_member WHERE user_id = ? AND role = 1",
-                Long.class, userId);
-        return new HashSet<>(ids);
+    static boolean withinTeachingScope(String targetType, List<Long> targets,
+                                       Set<Long> classes, Set<Long> users) {
+        if (targets.isEmpty()) return false;
+        return (T_CLAZZ.equals(targetType) && classes.containsAll(targets))
+                || (T_USER.equals(targetType) && users.containsAll(targets));
     }
 
     private Set<Long> clazzMemberUserIds(Set<Long> clazzIds) {
@@ -347,7 +356,7 @@ public class ForceNoticeService {
     }
 
     private Map<Long, String> userNames(List<Long> userIds) {
-        List<Long> ids = userIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        List<Long> ids = userIds.stream().filter(Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) {
             return Collections.emptyMap();
         }
@@ -363,7 +372,7 @@ public class ForceNoticeService {
     private Map<Long, String> contestTitles(List<ForceNotice> notices) {
         List<Long> ids = notices.stream()
                 .map(ForceNotice::getContestId)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .distinct()
                 .toList();
         if (ids.isEmpty()) {
@@ -430,15 +439,4 @@ public class ForceNoticeService {
         return s == null ? null : s.trim();
     }
 
-    private CurrentUser requireStaff() {
-        CurrentUser me = AuthUtils.requireUser();
-        if (!me.isStaff()) {
-            throw new AccessDeniedException("需要教师或管理员权限");
-        }
-        return me;
-    }
-
-    private boolean isAdmin(CurrentUser me) {
-        return roleService.isOwner(me.id()) || RolePermissions.isAdmin(me.permissions());
-    }
 }

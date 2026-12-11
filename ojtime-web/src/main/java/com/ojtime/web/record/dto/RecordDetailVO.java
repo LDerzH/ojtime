@@ -67,6 +67,7 @@ public class RecordDetailVO {
 
     /** 是否已取消成绩（作废） */
     private Boolean canceled;
+    private boolean canManageScore;
 
     private OffsetDateTime canceledAt;
 

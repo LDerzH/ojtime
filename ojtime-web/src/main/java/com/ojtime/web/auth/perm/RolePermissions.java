@@ -136,6 +136,8 @@ public final class RolePermissions {
     private static Set<String> buildStaff() {
         Set<String> s = new LinkedHashSet<>(TEACHER);
         s.removeAll(STUDENT);
+        s.remove(PermKeys.RECORD_SCORE_MANAGE);
+        s.remove(PermKeys.FORCE_NOTICE_SEND);
         return Collections.unmodifiableSet(s);
     }
 
@@ -193,6 +195,8 @@ public final class RolePermissions {
         s.add(PermKeys.AI_USE);
         // 提交记录
         s.add(PermKeys.RECORD_VIEW_STAFF);
+        s.add(PermKeys.RECORD_SCORE_MANAGE);
+        s.add(PermKeys.FORCE_NOTICE_SEND);
         // 进度看板（教师可看自己所带班级的学生进度）
         s.add(PermKeys.STATS_VIEW);
         // 哇点 / 商城（改造前为 permission >= 10，教师即可）
@@ -274,6 +278,10 @@ public final class RolePermissions {
     private static Set<String> buildAdmin() {
         Set<String> s = new LinkedHashSet<>(TEACHER);
         s.addAll(ADMIN_ONLY);
+        s.add(PermKeys.FORCE_NOTICE_ALL);
+        s.add(PermKeys.ANTI_AI_REVOKE);
+        s.add(PermKeys.ANTI_AI_MARK);
+        s.add(PermKeys.ANTI_AI_VIEW);
         return Collections.unmodifiableSet(s);
     }
 

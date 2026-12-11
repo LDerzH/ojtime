@@ -1,13 +1,14 @@
 <script setup lang="ts">
+import { useUserStore } from '@/stores/user'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { BellFilled, Refresh } from '@element-plus/icons-vue'
 import {
   createForceNotice,
   listForceNotices,
+  listForceNoticeClasses,
   type ForceNoticeVO,
 } from '@/api/forceNotice'
-import { listClazz } from '@/api/clazz'
 import { searchUsers } from '@/api/message'
 import type { UserSearchVO } from '@/types/api'
 
@@ -18,10 +19,13 @@ import type { UserSearchVO } from '@/types/api'
  * 必须点「我已知晓」才能关。用于赛时修正说明、重要群发通知。
  */
 
+const userStore = useUserStore()
+const canSendAll = computed(() => userStore.can('force.notice.all'))
+
 const form = reactive({
   title: '',
   content: '',
-  targetType: 'all' as 'all' | 'clazz' | 'user',
+  targetType: (canSendAll.value ? 'all' : 'clazz') as 'all' | 'clazz' | 'user',
   targetIds: [] as number[],
   level: 'normal' as 'normal' | 'urgent',
 })
@@ -35,9 +39,7 @@ const clazzLoading = ref(false)
 async function loadClazzes() {
   clazzLoading.value = true
   try {
-    const res = await listClazz({ page: 1, size: 200 })
-    const items = (res as any)?.items ?? (res as any)?.records ?? []
-    clazzOptions.value = items.map((c: any) => ({ id: c.id, name: c.name }))
+    clazzOptions.value = await listForceNoticeClasses()
   } catch {
     /* ignore */
   } finally {
@@ -73,7 +75,7 @@ const canSend = computed(
   () =>
     form.title.trim().length > 0 &&
     form.content.trim().length > 0 &&
-    (form.targetType === 'all' || form.targetIds.length > 0),
+    (form.targetType === 'all' ? canSendAll.value : form.targetIds.length > 0),
 )
 
 function onTargetTypeChange() {
@@ -177,7 +179,7 @@ onMounted(() => {
 
         <el-form-item label="发送范围">
           <el-radio-group v-model="form.targetType" @change="onTargetTypeChange">
-            <el-radio value="all">全体用户</el-radio>
+            <el-radio v-if="canSendAll" value="all">全体用户</el-radio>
             <el-radio value="clazz">指定班级</el-radio>
             <el-radio value="user">指定用户</el-radio>
           </el-radio-group>
