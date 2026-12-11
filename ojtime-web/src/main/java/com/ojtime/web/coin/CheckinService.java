@@ -66,6 +66,11 @@ public class CheckinService {
         r.setCheckinDate(today);
         r.setContinuousDays(continuous);
         r.setLuck(luck);
+        if (bind != null) {
+            r.setLuckName(bind.getTierName());
+            r.setLuckColor(bind.getTierColor());
+            r.setLuckDesc(bind.getTierDesc());
+        }
         r.setRewardAmount(0);
         try {
             checkinRecordMapper.insert(r);
@@ -143,9 +148,12 @@ public class CheckinService {
             vo.setContinuous(todayRecord.getContinuousDays());
             int luck = todayRecord.getLuck() == null ? 0 : todayRecord.getLuck();
             vo.setLuck(luck);
-            // 自定义档位（>=100）时回填名称/颜色，以便前端正确展示
-            if (luck >= 100) {
-                applyLuckMeta(vo, luckBindingService.resolve(userId, today));
+            if (todayRecord.getLuckName() != null) {
+                vo.setLuckName(todayRecord.getLuckName());
+                vo.setLuckColor(todayRecord.getLuckColor());
+                vo.setLuckDesc(todayRecord.getLuckDesc());
+            } else if (luck >= 100) {
+                applyLuckMeta(vo, luckBindingService.findRecordedLuck(userId, today, luck));
             }
         } else {
             vo.setTodayCheckedIn(false);

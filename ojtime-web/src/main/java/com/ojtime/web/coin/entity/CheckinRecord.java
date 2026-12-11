@@ -31,5 +31,9 @@ public class CheckinRecord {
     /** 本次签到运势（0-6，对应 7 档运势） */
     private Integer luck;
 
+    private String luckName;
+    private String luckColor;
+    private String luckDesc;
+
     private OffsetDateTime createdAt;
 }

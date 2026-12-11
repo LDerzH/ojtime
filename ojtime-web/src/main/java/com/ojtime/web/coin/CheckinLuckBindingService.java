@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 站长设置：用户运势绑定服务。
@@ -33,31 +34,32 @@ public class CheckinLuckBindingService {
         this.userMapper = userMapper;
     }
 
-    /**
-     * 解析某用户在指定日期应使用的绑定运势：
-     * 优先命中 ONCE（该用户该日期且启用），否则命中 PERMANENT（该用户且启用）。
-     * 都没有返回 null（走随机）。
-     */
+    /** 当天一次性绑定优先，组内等概率抽取。没有绑定时由签到服务抽取内置运势。 */
     public CheckinUserLuck resolve(Long userId, LocalDate date) {
-        if (userId == null || date == null) {
-            return null;
-        }
-        // 1) 一次性绑定（指定日期）
-        CheckinUserLuck once = mapper.selectOne(new LambdaQueryWrapper<CheckinUserLuck>()
+        if (userId == null || date == null) return null;
+        List<CheckinUserLuck> candidates = matchingBindings(userId, date, null);
+        if (candidates.isEmpty()) return null;
+        List<CheckinUserLuck> dated = candidates.stream()
+                .filter(binding -> "ONCE".equals(binding.getMode()))
+                .toList();
+        List<CheckinUserLuck> pool = dated.isEmpty() ? candidates : dated;
+        return pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
+    }
+
+    /** 旧签到记录没有保存文案，按已记录档位稳定回显。 */
+    public CheckinUserLuck findRecordedLuck(Long userId, LocalDate date, int luck) {
+        return matchingBindings(userId, date, luck).stream().findFirst().orElse(null);
+    }
+
+    private List<CheckinUserLuck> matchingBindings(Long userId, LocalDate date, Integer luck) {
+        return mapper.selectList(new LambdaQueryWrapper<CheckinUserLuck>()
                 .eq(CheckinUserLuck::getUserId, userId)
-                .eq(CheckinUserLuck::getMode, "ONCE")
-                .eq(CheckinUserLuck::getTargetDate, date)
                 .eq(CheckinUserLuck::getEnabled, true)
-                .last("limit 1"));
-        if (once != null) {
-            return once;
-        }
-        // 2) 永久绑定
-        return mapper.selectOne(new LambdaQueryWrapper<CheckinUserLuck>()
-                .eq(CheckinUserLuck::getUserId, userId)
-                .eq(CheckinUserLuck::getMode, "PERMANENT")
-                .eq(CheckinUserLuck::getEnabled, true)
-                .last("limit 1"));
+                .eq(luck != null, CheckinUserLuck::getTierValue, luck)
+                .and(w -> w.eq(CheckinUserLuck::getMode, "ONCE")
+                        .eq(CheckinUserLuck::getTargetDate, date)
+                        .or().eq(CheckinUserLuck::getMode, "PERMANENT"))
+                .orderByAsc(CheckinUserLuck::getMode, CheckinUserLuck::getId));
     }
 
     /** 绑定列表（可按 user_id 过滤）。 */
@@ -80,11 +82,7 @@ public class CheckinLuckBindingService {
     public CheckinUserLuckVO create(CheckinLuckBindingRequest req, Long operatorId) {
         CheckinUserLuck e = fromRequest(req);
         e.setCreatedBy(operatorId);
-        try {
-            mapper.insert(e);
-        } catch (org.springframework.dao.DuplicateKeyException dup) {
-            throw new IllegalArgumentException("该用户的同类绑定已存在（永久唯一 / 一次性按日期唯一），请直接编辑");
-        }
+        mapper.insert(e);
         return toVO(mapper.selectById(e.getId()));
     }
 
@@ -98,11 +96,7 @@ public class CheckinLuckBindingService {
         CheckinUserLuck e = fromRequest(req);
         e.setId(id);
         e.setCreatedBy(exist.getCreatedBy());
-        try {
-            mapper.updateById(e);
-        } catch (org.springframework.dao.DuplicateKeyException dup) {
-            throw new IllegalArgumentException("修改后与已有绑定冲突（永久唯一 / 一次性按日期唯一）");
-        }
+        mapper.updateById(e);
         return toVO(mapper.selectById(id));
     }
 
