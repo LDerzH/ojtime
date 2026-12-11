@@ -63,14 +63,8 @@ watch(visibleQueues, refresh, { immediate: true })
 </template>
 
 <style scoped>
-.admin-home { display: grid; gap: 20px; }
-.workspace-header {
-  padding: 22px 24px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 13px;
-  background: linear-gradient(105deg, var(--el-color-primary-light-9), var(--el-bg-color) 65%);
-}
-.workspace-header h1 { margin: 0; color: var(--oj-text); font-size: clamp(24px, 4vw, 32px); }
+.admin-home { display: grid; gap: 14px; }
+.workspace-header h1 { margin: 0; color: var(--oj-text); font-size: clamp(23px, 3.5vw, 29px); }
 .review-workspace { padding: 18px 20px; border: 1px solid var(--el-border-color); border-radius: 13px; background: var(--el-bg-color); }
 .workspace-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .workspace-section-head h2 { margin: 0; font-size: 18px; }
