@@ -208,7 +208,7 @@ onMounted(() => {
           <template #default="{ row }">
             <div class="user-cell">
               <UserName class="user-name-line" :user-id="row.userId" :name="displayName(row)" />
-              <span v-if="row.realname" class="user-username">@{{ row.username }}</span>
+              <span v-if="row.realname" class="user-username">@<UserName :user-id="row.userId" :name="row.username" plain /></span>
             </div>
           </template>
         </el-table-column>

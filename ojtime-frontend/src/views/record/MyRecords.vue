@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { RefreshLeft, Search } from '@element-plus/icons-vue'
@@ -427,7 +428,7 @@ onMounted(() => {
                 class="submitter-link"
                 :class="{ 'cheater': row.flaggedCheater }"
                 stop
-              >{{ row.realname || row.username || `#${row.userId}` }}</RLink>
+              ><UserName :user-id="row.userId" :name="row.realname || row.username || `#${row.userId}`" plain /></RLink>
               <span v-else class="oj-num">-</span>
             </template>
           </el-table-column>

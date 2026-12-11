@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -489,7 +490,7 @@ onBeforeUnmount(() => {
               :to="`/user/${record.userId}`"
               class="submitter-link"
               :title="`查看 ${record.realname || record.username || ''} 的主页`"
-            >{{ record.realname || record.username || '-' }}</RLink>
+            ><UserName :user-id="record.userId" :name="record.realname || record.username || '-'" plain /></RLink>
             <span v-else class="desc-empty">-</span>
           </el-descriptions-item>
           <el-descriptions-item label="提交时间">

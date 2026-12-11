@@ -327,8 +327,8 @@ watch(userId, () => {
             <span v-if="isSelf" class="self-tag">我</span>
           </div>
           <div class="meta-chips">
-            <span class="meta-chip mono">@{{ profile.username }}</span>
-            <span v-if="profile.realname" class="meta-chip">实名 · {{ profile.realname }}</span>
+            <span class="meta-chip mono">@<UserName :user-id="profile.id ?? userId" :name="profile.username" plain /></span>
+            <span v-if="profile.realname" class="meta-chip">实名 · <UserName :user-id="profile.id ?? userId" :name="profile.realname" plain /></span>
             <span v-if="profile.grade" class="meta-chip">{{ profile.grade }}</span>
             <span v-if="profile.permissionLevelHint" class="meta-chip role">
               {{ profile.permissionLevelHint }}

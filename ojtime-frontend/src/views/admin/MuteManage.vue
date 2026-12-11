@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -355,9 +356,9 @@ onMounted(load)
         />
         <el-table-column label="用户" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="oj-num">{{ row.username }}</span>
+            <span class="oj-num"><UserName :user-id="row.userId" :name="row.username" plain /></span>
             <span class="muted">（#{{ row.userId }}）</span>
-            <span v-if="row.realname" class="muted">· {{ row.realname }}</span>
+            <span v-if="row.realname" class="muted">· <UserName :user-id="row.userId" :name="row.realname" plain /></span>
           </template>
         </el-table-column>
         <el-table-column label="状态" min-width="170">

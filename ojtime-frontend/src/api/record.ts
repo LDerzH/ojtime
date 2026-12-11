@@ -15,8 +15,14 @@ import type {
  */
 
 /** 提交代码，创建 WAITING 记录，返回记录详情 */
+async function notifyAfterSubmission(submission: Promise<RecordDetailVO>) {
+  const result = await submission
+  window.dispatchEvent(new Event('oj:submission-created'))
+  return result
+}
+
 export function submitCode(data: SubmitRequest) {
-  return request.post<unknown, RecordDetailVO>('/records', data)
+  return notifyAfterSubmission(request.post<unknown, RecordDetailVO>('/records', data))
 }
 
 /**
@@ -36,9 +42,9 @@ export function submitContestMode(params: {
   if (params.contestId) form.append('contestId', String(params.contestId))
   if (params.std) form.append('std', params.std)
   if (params.optimize !== undefined) form.append('optimize', String(params.optimize))
-  return request.post<unknown, RecordDetailVO>('/contest-mode/submit', form, {
+  return notifyAfterSubmission(request.post<unknown, RecordDetailVO>('/contest-mode/submit', form, {
     headers: { 'Content-Type': 'multipart/form-data' },
-  })
+  }))
 }
 
 /** 查询提交结果（总状态 + 逐点明细），用于判题中轮询 */

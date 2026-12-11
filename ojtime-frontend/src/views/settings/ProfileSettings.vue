@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -305,7 +306,7 @@ function goRealname() {
       <div class="row">
         <div class="row-label">用户名</div>
         <div class="row-body">
-          <span class="row-value oj-mono">{{ info?.username || '—' }}</span>
+          <span class="row-value oj-mono"><UserName :user-id="info?.id" :name="info?.username || '—'" plain /></span>
           <el-button size="small" :icon="Edit" @click="openRenameDialog">修改</el-button>
         </div>
       </div>
@@ -416,7 +417,7 @@ function goRealname() {
         <div class="row-label">状态</div>
         <div class="row-body">
           <el-tag :type="realnameTagType" effect="plain">{{ realnameStatusText }}</el-tag>
-          <span v-if="info?.realname" class="row-value muted">姓名：{{ info.realname }}</span>
+          <span v-if="info?.realname" class="row-value muted">姓名：<UserName :user-id="info?.id" :name="info.realname" plain /></span>
           <el-button
             v-if="userStore.realnameStatus !== 2"
             size="small"

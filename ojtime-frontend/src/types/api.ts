@@ -1967,6 +1967,7 @@ export interface BadgeLiteVO {
 /** 某用户佩戴中的徽章（UserDisplayedBadgesVO） */
 export interface UserDisplayedBadgesVO {
   userId: number
+  cheaterUntil?: string | null
   badges: BadgeLiteVO[]
 }
 

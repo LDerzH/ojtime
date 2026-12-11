@@ -226,12 +226,12 @@ public class RecordService {
         record.setCodePath(relative);
         recordMapper.updateById(record);
 
-        // 防AI作弊检测：命中则自动处罚 + 取消提交（不进入判题队列）
+        // 防 AI 作弊检测：命中后记录并发送强制警告
         boolean aiHit = antiAiService.detectAndPunish(
                 problem.getId(), record.getId(), user.getId(),
                 record.getContestId(), req.getCode());
         if (aiHit) {
-            log.info("AI作弊检测命中，提交已取消 record={} user={}", record.getId(), user.getId());
+            log.info("AI作弊检测命中，已标记作弊状态 record={} user={}", record.getId(), user.getId());
         }
 
         // 阶段67：提交成功后清除本人该题的客观题作答草稿（跨设备同步的收尾）；失败不影响提交

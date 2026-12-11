@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -436,7 +437,7 @@ watch(() => route.query, load, { deep: true })
         <el-table-column label="用户名" min-width="120" show-overflow-tooltip>
           <template #default="{ row }">
             <a class="oj-num username-cell username-link" href="javascript:void(0)" @click="openUserDetail(row)">
-              {{ row.username }}
+              <UserName :user-id="row.id" :name="row.username" plain />
             </a>
             <el-tag v-if="row.isOwner" size="small" type="danger" effect="plain" class="owner-tag">
               所有者
@@ -450,7 +451,7 @@ watch(() => route.query, load, { deep: true })
           <template #default="{ row }">
             <el-input v-if="editingId === row.id" v-model="editForm.realname" size="small" placeholder="实名" />
             <template v-else>
-              <span v-if="row.realname">{{ row.realname }}</span>
+              <span v-if="row.realname"><UserName :user-id="row.id" :name="row.realname" plain /></span>
               <el-tag v-else size="small" type="warning" effect="plain">未实名</el-tag>
             </template>
           </template>
@@ -595,7 +596,7 @@ watch(() => route.query, load, { deep: true })
           <div class="ud-group">
             <div class="ud-group-title">账号</div>
             <div class="ud-row"><span class="ud-k">ID</span><span class="ud-v oj-num">{{ detail.id }}</span></div>
-            <div class="ud-row"><span class="ud-k">用户名</span><span class="ud-v oj-num">{{ detail.username }}</span>
+            <div class="ud-row"><span class="ud-k">用户名</span><span class="ud-v oj-num"><UserName :user-id="detail.id" :name="detail.username" plain /></span>
               <el-tag v-if="detail.isOwner" size="small" type="danger" effect="plain">所有者</el-tag>
               <el-tag v-else-if="detail.isSystem" size="small" type="warning" effect="plain">系统账号</el-tag>
             </div>
@@ -608,7 +609,7 @@ watch(() => route.query, load, { deep: true })
           </div>
           <div class="ud-group">
             <div class="ud-group-title">身份</div>
-            <div class="ud-row"><span class="ud-k">真实姓名</span><span class="ud-v">{{ detail.realname || '—' }}</span></div>
+            <div class="ud-row"><span class="ud-k">真实姓名</span><span class="ud-v"><UserName :user-id="detail.id" :name="detail.realname" fallback="—" plain /></span></div>
             <div class="ud-row"><span class="ud-k">实名状态</span><span class="ud-v">{{ detail.realnameStatusLabel }}</span></div>
             <div class="ud-row"><span class="ud-k">年级</span><span class="ud-v">{{ detail.grade || '—' }}</span></div>
             <div class="ud-row"><span class="ud-k">班级</span><span class="ud-v">{{ detail.clazzNames.length ? detail.clazzNames.join('、') : '—' }}</span></div>

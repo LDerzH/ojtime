@@ -1,6 +1,7 @@
 package com.ojtime.web.antiai.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -11,6 +12,8 @@ import com.ojtime.web.antiai.mapper.AntiAiViolationMapper;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.contest.entity.Contest;
+import com.ojtime.web.forcenotice.ForceNoticeService;
+import com.ojtime.web.forcenotice.dto.ForceNoticeCreateRequest;
 import com.ojtime.web.contest.mapper.ContestMapper;
 import com.ojtime.web.problem.entity.Problem;
 import com.ojtime.web.problem.mapper.ProblemMapper;
@@ -42,24 +45,12 @@ import java.util.stream.Collectors;
  * 防AI作弊服务：蜜罐变量检测 + 自动处罚。
  *
  * <p>在题面里隐藏一段 AI 指令，要求使用特定变量名；学生提交时扫描该变量名，
- * 命中即判定 AI 作弊并执行一整套处罚。</p>
+ * 命中后记录违规并标记作弊状态一周。</p>
  */
 @Service
 public class AntiAiService {
 
     private static final Logger log = LoggerFactory.getLogger(AntiAiService.class);
-
-    /** 作弊者角色名 */
-    public static final String CHEATER_ROLE_NAME = "作弊者";
-
-    /** 作弊者角色的权限（最严格） */
-    private static final List<String> CHEATER_PERMISSIONS = List.of(
-            "problem.view",
-            "record.view.self",
-            "me.profile",
-            "password.change",
-            "announcement.view"
-    );
 
     private final AntiAiViolationMapper violationMapper;
     private final SystemSettingService settingService;
@@ -70,7 +61,9 @@ public class AntiAiService {
     private final RoleMapper roleMapper;
     private final UserRoleService userRoleService;
     private final RoleService roleService;
+    private static final String WEEKLY_MARK = "标记作弊者一周";
     private final ContestMapper contestMapper;
+    private final ForceNoticeService forceNotices;
 
     public AntiAiService(AntiAiViolationMapper violationMapper,
                          SystemSettingService settingService,
@@ -81,7 +74,7 @@ public class AntiAiService {
                          RoleMapper roleMapper,
                          UserRoleService userRoleService,
                          RoleService roleService,
-                         ContestMapper contestMapper) {
+                         ContestMapper contestMapper, ForceNoticeService forceNotices) {
         this.violationMapper = violationMapper;
         this.settingService = settingService;
         this.problemMapper = problemMapper;
@@ -92,6 +85,7 @@ public class AntiAiService {
         this.userRoleService = userRoleService;
         this.roleService = roleService;
         this.contestMapper = contestMapper;
+        this.forceNotices = forceNotices;
     }
 
     // ------------------------------------------------------------------
@@ -102,14 +96,14 @@ public class AntiAiService {
      * 检测提交代码是否命中防AI蜜罐变量。
      *
      * <p>如果总开关关闭或未命中，返回 false（正常流程）。
-     * 如果命中，执行全部处罚并返回 true（调用方应跳过判题）。</p>
+     * 如果命中，记录违规并返回 true。</p>
      *
      * @param problemId 题目 id
      * @param recordId  提交记录 id（已落库）
      * @param userId    用户 id
      * @param contestId 比赛 id（可为 null）
      * @param code      代码全文
-     * @return true = 命中并已处罚（调用方应跳过判题入队）
+     * @return true = 命中并已标记
      */
     @Transactional
     public boolean detectAndPunish(Long problemId, Long recordId, Long userId,
@@ -129,60 +123,15 @@ public class AntiAiService {
         log.warn("AI作弊检测命中：user={} problem={} record={} var={}",
                 userId, problemId, recordId, varName);
 
-        StringBuilder actions = new StringBuilder();
-
-        // a) 记录违规
-        String snippet = code.length() > 500 ? code.substring(0, 500) : code;
-        AntiAiViolation v = new AntiAiViolation();
-        v.setUserId(userId);
-        v.setRecordId(recordId);
-        v.setProblemId(problemId);
-        v.setContestId(contestId);
-        v.setMatchedVar(varName);
-        v.setCodeSnippet(snippet);
-        v.setCreatedAt(OffsetDateTime.now());
-        v.setSource("auto");
-        v.setRevoked(false);
-        actions.append("记录违规");
-
-        // b) 取消成绩
-        if (contestId != null) {
-            // 比赛中：取消该用户本场比赛全部成绩
-            cancelAllContestRecords(userId, contestId);
-            actions.append("；取消本场比赛全部成绩");
-        } else {
-            // 日常刷题：只取消本条
-            cancelSingleRecord(recordId);
-            actions.append("；取消本条提交成绩");
-        }
-
-        // c) 扣行为分
-        int penalty = getBehaviorPenalty();
-        deductBehaviorScore(userId, penalty);
-        actions.append("；扣行为分 ").append(penalty);
-
-        // d) 标记作弊者（名字变灰）
-        flagCheater(userId);
-        actions.append("；标记作弊者（名字变灰）");
-
-        // e) 角色改为「作弊者」
-        if (isPunishEnabled()) {
-            try {
-                // 如果用户还不是作弊者，先保存原始角色（用于撤销时恢复）
-                User u = userMapper.selectById(userId);
-                if (u != null && !Boolean.TRUE.equals(u.getFlaggedCheater())) {
-                    v.setOriginalRoleIds(captureOriginalRoleIds(userId));
-                }
-                assignCheaterRole(userId);
-                actions.append("；角色降为作弊者");
-            } catch (Exception e) {
-                log.warn("分配作弊者角色失败（用户可能是受保护账号）：user={} err={}", userId, e.getMessage());
-                actions.append("；角色降级失败（受保护账号）");
-            }
-        }
-
-        v.setActionTaken(actions.toString());
-        violationMapper.insert(v);
+        AntiAiViolation violation = new AntiAiViolation();
+        violation.setUserId(userId);
+        violation.setRecordId(recordId);
+        violation.setProblemId(problemId);
+        violation.setContestId(contestId);
+        violation.setMatchedVar(varName);
+        violation.setCodeSnippet(code.substring(0, Math.min(code.length(), 500)));
+        violation.setSource("auto");
+        applyWeeklyMark(violation);
 
         return true;
     }
@@ -427,17 +376,7 @@ public class AntiAiService {
         }
 
         Long userId = v.getUserId();
-        int penalty = getBehaviorPenalty();
-
-        // 1. 恢复提交成绩
-        if (v.getContestId() != null) {
-            restoreContestRecords(userId, v.getContestId());
-        } else if (v.getRecordId() != null) {
-            restoreSingleRecord(v.getRecordId());
-        }
-
-        // 2. 恢复行为分
-        restoreBehaviorScore(userId, penalty);
+        restoreLegacyPenalty(v);
 
         // 3. 标记本条为已撤销
         v.setRevoked(true);
@@ -453,7 +392,9 @@ public class AntiAiService {
             unflagCheater(userId);
             // 从本条或其他违规记录中找到原始角色信息来恢复；老记录没存则兜底恢复为「学生」
             String originalRoles = findOriginalRoleIds(userId);
-            restoreUserRolesOrFallback(userId, originalRoles);
+            if (!WEEKLY_MARK.equals(v.getActionTaken()) || originalRoles != null) {
+                restoreUserRolesOrFallback(userId, originalRoles);
+            }
         }
         // 还有其他违规：保留作弊者标记和角色
 
@@ -476,48 +417,11 @@ public class AntiAiService {
             throw new com.ojtime.web.common.ResourceNotFoundException("用户不存在: id=" + userId);
         }
 
-        StringBuilder actions = new StringBuilder();
-        actions.append("手动标记作弊者");
-        if (reason != null && !reason.isBlank()) {
-            actions.append("：").append(reason);
-        }
-
-        // 保存原始角色（如果还不是作弊者）
-        String originalRoleIds = null;
-        if (!Boolean.TRUE.equals(u.getFlaggedCheater())) {
-            originalRoleIds = captureOriginalRoleIds(userId);
-        }
-
-        // a) 扣行为分
-        int penalty = getBehaviorPenalty();
-        deductBehaviorScore(userId, penalty);
-        actions.append("；扣行为分 ").append(penalty);
-
-        // b) 标记作弊者（名字变灰）
-        flagCheater(userId);
-        actions.append("；标记作弊者（名字变灰）");
-
-        // c) 角色改为「作弊者」
-        if (isPunishEnabled()) {
-            try {
-                assignCheaterRole(userId);
-                actions.append("；角色降为作弊者");
-            } catch (Exception e) {
-                log.warn("分配作弊者角色失败（用户可能是受保护账号）：user={} err={}", userId, e.getMessage());
-                actions.append("；角色降级失败（受保护账号）");
-            }
-        }
-
-        // d) 写违规记录（手动标记类型）
-        AntiAiViolation v = new AntiAiViolation();
-        v.setUserId(userId);
-        v.setCreatedAt(OffsetDateTime.now());
-        v.setSource("manual");
-        v.setManualReason(reason);
-        v.setRevoked(false);
-        v.setActionTaken(actions.toString());
-        v.setOriginalRoleIds(originalRoleIds);
-        violationMapper.insert(v);
+        AntiAiViolation violation = new AntiAiViolation();
+        violation.setUserId(userId);
+        violation.setSource("manual");
+        violation.setManualReason(reason);
+        applyWeeklyMark(violation);
 
         log.info("用户被手动标记为作弊者：user={} admin={} reason={}", userId, adminId, reason);
     }
@@ -546,20 +450,10 @@ public class AntiAiService {
                                 .or().isNull(AntiAiViolation::getRevoked))
                         .orderByAsc(AntiAiViolation::getId));
 
-        int penalty = getBehaviorPenalty();
         String originalRoleIds = findOriginalRoleIds(userId);
 
         for (AntiAiViolation v : activeViolations) {
-            // 恢复每条违规对应的成绩
-            if (v.getContestId() != null) {
-                restoreContestRecords(userId, v.getContestId());
-            } else if (v.getRecordId() != null) {
-                restoreSingleRecord(v.getRecordId());
-            }
-
-            // 恢复行为分
-            restoreBehaviorScore(userId, penalty);
-
+            restoreLegacyPenalty(v);
             // 标记为已撤销
             v.setRevoked(true);
             v.setRevokedAt(OffsetDateTime.now());
@@ -572,7 +466,9 @@ public class AntiAiService {
         unflagCheater(userId);
 
         // 恢复角色（无原始记录时兜底恢复为「学生」）
-        restoreUserRolesOrFallback(userId, originalRoleIds);
+        if (originalRoleIds != null || activeViolations.stream().anyMatch(v -> !WEEKLY_MARK.equals(v.getActionTaken()))) {
+            restoreUserRolesOrFallback(userId, originalRoleIds);
+        }
 
         log.info("用户作弊者标记已解除：user={} admin={} revokedCount={}",
                 userId, adminId, activeViolations.size());
@@ -646,138 +542,42 @@ public class AntiAiService {
     // 内部：处罚执行
     // ------------------------------------------------------------------
 
-    /** 取消单条提交成绩 */
-    private void cancelSingleRecord(Long recordId) {
-        Record r = recordMapper.selectById(recordId);
-        if (r == null) {
-            return;
-        }
-        if (!Boolean.TRUE.equals(r.getCanceled())) {
-            r.setOrigStatus(r.getStatus());
-            r.setOrigScore(r.getScore());
-            r.setOrigTimeMs(r.getTimeMs());
-            r.setOrigMemoryKb(r.getMemoryKb());
-        }
-        r.setCanceled(true);
-        r.setStatus("CANCELED");
-        r.setScore(0);
-        r.setTimeMs(null);
-        r.setMemoryKb(null);
-        r.setCanceledAt(OffsetDateTime.now());
-        r.setCanceledBy(1L); // 系统
-        recordMapper.updateById(r);
-    }
+    private void applyWeeklyMark(AntiAiViolation violation) {
+        Long userId = violation.getUserId();
+        OffsetDateTime now = OffsetDateTime.now();
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, userId)
+                .set(User::getFlaggedCheater, true)
+                .set(User::getCheaterUntil, now.plusHours(168)));
+        violation.setCreatedAt(now);
+        violation.setRevoked(false);
+        violation.setActionTaken(WEEKLY_MARK);
+        violationMapper.insert(violation);
 
-    /** 取消用户在某场比赛中的全部提交成绩 */
-    private void cancelAllContestRecords(Long userId, Long contestId) {
-        List<Record> records = recordMapper.selectList(
-                new LambdaQueryWrapper<Record>()
-                        .eq(Record::getUserId, userId)
-                        .eq(Record::getContestId, contestId));
-        for (Record r : records) {
-            if (!Boolean.TRUE.equals(r.getCanceled())) {
-                r.setOrigStatus(r.getStatus());
-                r.setOrigScore(r.getScore());
-                r.setOrigTimeMs(r.getTimeMs());
-                r.setOrigMemoryKb(r.getMemoryKb());
-            }
-            r.setCanceled(true);
-            r.setStatus("CANCELED");
-            r.setScore(0);
-            r.setTimeMs(null);
-            r.setMemoryKb(null);
-            r.setCanceledAt(OffsetDateTime.now());
-            r.setCanceledBy(1L);
-            recordMapper.updateById(r);
-        }
-    }
-
-    /** 扣除行为分（最低扣到 0） */
-    private void deductBehaviorScore(Long userId, int penalty) {
-        if (penalty <= 0 || userId == null) {
-            return;
-        }
-        OjRating rating = ojRatingMapper.selectById(userId);
-        if (rating == null) {
-            // 没有记录则先建一条，初始行为分为 0（新用户无行为积分）
-            rating = new OjRating();
-            rating.setUserId(userId);
-            rating.setProblemScore(0d);
-            rating.setContestScore(0d);
-            rating.setBehaviorScore(0d);
-            rating.setViolationScore((double) penalty);
-            // total = problem + contest + behavior - violation = 0 + 0 + 0 - penalty = -penalty，最低 0
-            rating.setTotalScore(0d);
-            rating.setDisplayValue(0L);
-            rating.setWindowProblemCount(0);
-            rating.setActiveDays(0);
-            rating.setComputedAt(OffsetDateTime.now());
-            ojRatingMapper.insert(rating);
-        } else {
-            double oldBehavior = rating.getBehaviorScore() == null ? 0d : rating.getBehaviorScore();
-            double oldViolation = rating.getViolationScore() == null ? 0d : rating.getViolationScore();
-            double oldProblem = rating.getProblemScore() == null ? 0d : rating.getProblemScore();
-            double oldContest = rating.getContestScore() == null ? 0d : rating.getContestScore();
-            // 违规分增加 penalty
-            rating.setViolationScore(oldViolation + penalty);
-            // behavior_score 扣除 penalty（最低 0）
-            double newBehavior = Math.max(0d, oldBehavior - penalty);
-            rating.setBehaviorScore(newBehavior);
-            // 总分重算：problem + contest + behavior - violation，最低 0
-            double newTotal = Math.max(0d, oldProblem + oldContest + newBehavior - (oldViolation + penalty));
-            rating.setTotalScore(newTotal);
-            ojRatingMapper.updateById(rating);
-        }
-    }
-
-    /** 标记用户为作弊者（名字变灰） */
-    private void flagCheater(Long userId) {
-        User u = userMapper.selectById(userId);
-        if (u == null) {
-            return;
-        }
-        u.setFlaggedCheater(true);
-        userMapper.updateById(u);
-    }
-
-    /**
-     * 将用户角色替换为「作弊者」。
-     *
-     * <p>如果「作弊者」角色不存在，先创建。</p>
-     */
-    private void assignCheaterRole(Long userId) {
-        // 受保护账号不改
-        if (roleService.isProtected(userId)) {
-            throw new IllegalArgumentException("受保护账号不可被降为作弊者");
-        }
-
-        // 查找或创建作弊者角色
-        Role cheaterRole = roleMapper.selectOne(
-                new LambdaQueryWrapper<Role>()
-                        .eq(Role::getName, CHEATER_ROLE_NAME)
-                        .last("LIMIT 1"));
-        if (cheaterRole == null) {
-            cheaterRole = new Role();
-            cheaterRole.setName(CHEATER_ROLE_NAME);
-            cheaterRole.setDescription("系统自动标记：检测到 AI 生成代码，限制全部互动能力");
-            cheaterRole.setBuiltin(false);
-            cheaterRole.setSort(999);
-            cheaterRole.setPermissions(toJson(CHEATER_PERMISSIONS));
-            cheaterRole.setCreatedAt(OffsetDateTime.now());
-            cheaterRole.setUpdatedAt(OffsetDateTime.now());
-            roleMapper.insert(cheaterRole);
-            log.info("已自动创建「作弊者」角色 id={}", cheaterRole.getId());
-        }
-
-        // 替换角色：只留作弊者
-        RoleAssignRequest req = new RoleAssignRequest();
-        req.setRoleIds(new ArrayList<>(List.of(cheaterRole.getId())));
-        userRoleService.setUserRoles(userId, req);
+        ForceNoticeCreateRequest notice = new ForceNoticeCreateRequest();
+        notice.setTitle("AI 作弊警告");
+        notice.setContent("你的账号已被标记为作弊者一周。请立即停止使用 AI 生成的代码完成作业或比赛。"
+                + "如继续使用 AI 代码作弊，将会通报全班。");
+        notice.setTargetType("user");
+        notice.setTargetIds(List.of(userId));
+        notice.setLevel("urgent");
+        forceNotices.createAsSystem(notice, null);
     }
 
     // ------------------------------------------------------------------
     // 内部：撤销处罚（恢复）
     // ------------------------------------------------------------------
+
+    private void restoreLegacyPenalty(AntiAiViolation violation) {
+        if (WEEKLY_MARK.equals(violation.getActionTaken())) return;
+        Long userId = violation.getUserId();
+        if (violation.getContestId() != null) {
+            restoreContestRecords(userId, violation.getContestId());
+        } else if (violation.getRecordId() != null) {
+            restoreSingleRecord(violation.getRecordId());
+        }
+        restoreBehaviorScore(userId, getBehaviorPenalty());
+    }
 
     /** 恢复单条被取消的提交成绩 */
     private void restoreSingleRecord(Long recordId) {
@@ -867,8 +667,10 @@ public class AntiAiService {
         if (u == null) {
             return;
         }
-        u.setFlaggedCheater(false);
-        userMapper.updateById(u);
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, userId)
+                .set(User::getFlaggedCheater, false)
+                .set(User::getCheaterUntil, null));
     }
 
     /** 恢复用户角色（从 JSON 数组字符串解析 roleIds） */
@@ -935,19 +737,6 @@ public class AntiAiService {
                                 .or().isNull(AntiAiViolation::getRevoked)));
     }
 
-    /** 捕获用户当前的角色 ID 列表（JSON 字符串） */
-    private String captureOriginalRoleIds(Long userId) {
-        try {
-            var userRoles = userRoleService.getUserRoles(userId);
-            if (userRoles != null && userRoles.getRoleIds() != null) {
-                return toJsonLong(userRoles.getRoleIds());
-            }
-        } catch (Exception e) {
-            log.warn("捕获用户原始角色失败：user={} err={}", userId, e.getMessage());
-        }
-        return null;
-    }
-
     /**
      * 从用户的违规记录中查找原始角色 ID 列表。
      * 优先找最早那条存了 originalRoleIds 且不是作弊者角色本身的记录。
@@ -982,19 +771,4 @@ public class AntiAiService {
         }
     }
 
-    private static String toJson(List<String> list) {
-        try {
-            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(list);
-        } catch (Exception e) {
-            return "[]";
-        }
-    }
-
-    private static String toJsonLong(List<Long> list) {
-        try {
-            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(list);
-        } catch (Exception e) {
-            return "[]";
-        }
-    }
 }

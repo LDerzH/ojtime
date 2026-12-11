@@ -497,7 +497,7 @@ onMounted(() => {
               {{ categoryLabel(d.category) }}
             </el-tag>
             <span class="discuss-title">{{ d.title }}</span>
-            <span class="discuss-meta">{{ d.authorName || '匿名' }} · {{ formatDateTime(d.createdAt) }}</span>
+            <span class="discuss-meta"><UserName :user-id="d.authorId" :name="d.authorName || '匿名'" plain /> · {{ formatDateTime(d.createdAt) }}</span>
             <span class="discuss-reply oj-num">{{ d.replyCount }} 回复</span>
           </div>
           <div v-if="!discussLoading && discussions.length === 0" class="dash-empty">

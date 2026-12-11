@@ -384,7 +384,7 @@ public class ForceNoticeService {
 
     private ForceNoticeVO toVO(ForceNotice n, Set<Long> readIds) {
         return toVO(n, readIds,
-                userNames(List.of(n.getSenderId())),
+                userNames(Collections.singletonList(n.getSenderId())),
                 contestTitles(List.of(n)));
     }
 
@@ -394,7 +394,7 @@ public class ForceNoticeService {
         vo.setId(n.getId());
         vo.setTitle(n.getTitle());
         vo.setContent(n.getContent());
-        vo.setSenderName(senderNames.getOrDefault(n.getSenderId(), "系统"));
+        vo.setSenderName(n.getSenderId() == null ? "系统" : senderNames.getOrDefault(n.getSenderId(), "系统"));
         vo.setTargetType(n.getTargetType());
         vo.setTargetIds(fromJson(n.getTargetIds()));
         vo.setLevel(n.getLevel());

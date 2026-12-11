@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -1352,8 +1353,8 @@ watch(
       <div v-if="groupDetail" class="manage-member-list">
         <div v-for="m in groupDetail.members" :key="m.userId" class="manage-member-row">
           <span class="manage-member-name">
-            {{ m.realname || m.username }}
-            <span class="manage-member-username">（@{{ m.username }}）</span>
+            <UserName :user-id="m.userId" :name="m.realname || m.username" plain />
+            <span class="manage-member-username">（@<UserName :user-id="m.userId" :name="m.username" plain />）</span>
           </span>
           <el-tag v-if="m.role === 'owner'" size="small" type="warning">群主</el-tag>
           <el-button

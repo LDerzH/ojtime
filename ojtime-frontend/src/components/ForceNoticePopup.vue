@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { ackForceNotice, listPendingForceNotices, type ForceNoticeVO } from '@/api/forceNotice'
 import MarkdownView from '@/components/MarkdownView.vue'
 import { useUserStore } from '@/stores/user'
+import { useBadgeStore } from '@/stores/badges'
 import { playSound } from '@/composables/usePmNotifier'
 
 /**
@@ -22,6 +23,7 @@ const POLL_MS_HIDDEN = 60000
 
 const userStore = useUserStore()
 const route = useRoute()
+const badges = useBadgeStore()
 
 /**
  * 当前所在比赛的 id（仅比赛详情页 /contests/:id 有值，其余页面为 null）。
@@ -71,6 +73,11 @@ async function fetchPending() {
     if (fresh.length === 0) return
     const hadNone = queue.value.length === 0
     queue.value.push(...fresh)
+    const userId = userStore.userInfo?.id
+    if (userId && fresh.some((notice) => notice.title === 'AI 作弊警告')) {
+      badges.invalidate(userId)
+      badges.ensure(userId)
+    }
     if (hadNone) playSound()
   } catch {
     // 静默失败
@@ -117,11 +124,13 @@ onMounted(() => {
   setTimeout(fetchPending, 1200)
   schedule()
   document.addEventListener('visibilitychange', onVisibility)
+  window.addEventListener('oj:submission-created', fetchPending)
 })
 
 onBeforeUnmount(() => {
   if (timer !== null) window.clearInterval(timer)
   document.removeEventListener('visibilitychange', onVisibility)
+  window.removeEventListener('oj:submission-created', fetchPending)
 })
 
 /** 阻止 ESC 关闭（el-dialog 的 close-on-press-escape 已关，这里再兜一层） */

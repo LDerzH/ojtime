@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -556,7 +557,7 @@ watchEffect(() => {
                   {{ categoryLabel(d.category) }}
                 </el-tag>
                 <RLink :to="`/discussions/${d.id}`" class="discuss-title-link">{{ d.title }}</RLink>
-                <span class="discuss-meta">{{ d.authorName || '匿名' }} · {{ formatDateTime(d.createdAt) }}</span>
+                <span class="discuss-meta"><UserName :user-id="d.authorId" :name="d.authorName || '匿名'" plain /> · {{ formatDateTime(d.createdAt) }}</span>
                 <span class="discuss-reply oj-num">{{ d.replyCount }} 回复</span>
               </div>
               <div v-if="!discussLoading && discussions.length === 0" class="discuss-empty">
@@ -605,9 +606,9 @@ watchEffect(() => {
               <el-table-column label="用户" min-width="160">
                 <template #default="{ row }">
                   <RLink :to="`/user/${row.userId}`" class="manage-user-link" stop>
-                    {{ row.username }}
+                    <UserName :user-id="row.userId" :name="row.username" plain />
                   </RLink>
-                  <span v-if="row.realname" class="manage-realname">{{ row.realname }}</span>
+                  <span v-if="row.realname" class="manage-realname"><UserName :user-id="row.userId" :name="row.realname" plain /></span>
                 </template>
               </el-table-column>
               <el-table-column label="班级" min-width="130" show-overflow-tooltip>

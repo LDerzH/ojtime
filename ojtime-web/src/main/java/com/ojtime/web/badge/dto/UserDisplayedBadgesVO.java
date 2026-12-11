@@ -12,6 +12,7 @@ import java.util.List;
 public class UserDisplayedBadgesVO {
 
     private Long userId;
+    private java.time.OffsetDateTime cheaterUntil;
 
     private List<BadgeLiteVO> badges = new ArrayList<>();
 }

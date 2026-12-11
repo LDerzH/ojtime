@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -435,7 +436,7 @@ async function onRenamed() {
                 {{ formatUnread(totalUnread) }}
               </span>
             </span>
-            <span class="username-text">{{ displayName }}</span>
+            <span class="username-text"><UserName :user-id="userStore.userInfo?.id" :name="displayName" plain /></span>
             <el-icon class="user-caret"><ArrowDown /></el-icon>
           </span>
           <template #dropdown>
@@ -570,7 +571,7 @@ async function onRenamed() {
             :user-id="userStore.userInfo?.id"
             :size="32"
           />
-          <span class="drawer-username">{{ displayName }}</span>
+          <span class="drawer-username"><UserName :user-id="userStore.userInfo?.id" :name="displayName" plain /></span>
         </RLink>
         <RLink to="/messages" class="drawer-link" @click="menuOpen = false">
           消息中心

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { Search, Refresh, Plus, View, Close, CircleCheck } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -121,7 +122,7 @@ async function submitMark() {
   }
   try {
     await ElMessageBox.confirm(
-      `确定要手动标记用户 ID ${uid} 为作弊者吗？此操作将执行全套处罚（扣行为分、降角色、灰名）。`,
+      `确定要手动标记用户 ID ${uid} 为作弊者吗？本次标记为期一周，并立即发出强制提醒。`,
       '手动标记作弊者',
       {
         confirmButtonText: '确认标记',
@@ -199,7 +200,7 @@ onMounted(load)
     <div class="page-head">
       <h2 class="page-title">AI 作弊记录</h2>
       <p class="page-desc">
-        题面蜜罐变量检测命中记录。命中后系统自动执行处罚：取消成绩、扣行为分、标记作弊者、降为「作弊者」角色。
+        记录检测命中和手动标记。标记有效期为七天，期间隐藏徽章并以灰色显示姓名。
       </p>
     </div>
 
@@ -266,8 +267,8 @@ onMounted(load)
             @click="goToUser(row.userId)"
             title="点击查看用户资料"
           >
-            <span class="uname">{{ row.username || '#' + row.userId }}</span>
-            <span v-if="row.realname" class="rname">{{ row.realname }}</span>
+            <span class="uname"><UserName :user-id="row.userId" :name="row.username || '#' + row.userId" plain /></span>
+            <span v-if="row.realname" class="rname"><UserName :user-id="row.userId" :name="row.realname" plain /></span>
           </div>
         </template>
       </el-table-column>

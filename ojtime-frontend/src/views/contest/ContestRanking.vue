@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, ref, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
@@ -618,9 +619,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
           <el-table-column prop="rank" label="全榜名次" width="90" align="center" fixed="left" />
           <el-table-column label="用户" min-width="120" fixed="left" show-overflow-tooltip>
             <template #default="{ row }">
-              <RLink :to="`/user/${row.userId}`" class="ranking-user-link" stop>
-                {{ userName(row) }}
-              </RLink>
+              <UserName class="ranking-user-link" :user-id="row.userId" :name="userName(row)" hide-badges />
             </template>
           </el-table-column>
           <el-table-column label="班级" min-width="130" :fixed="isAcm() ? false : 'left'" show-overflow-tooltip>
@@ -683,9 +682,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
           <el-table-column prop="rank" :label="clazzFilter ? '筛选内单题名次' : '单题名次'" width="125" align="center" />
           <el-table-column label="用户" min-width="160">
             <template #default="{ row }">
-              <RLink :to="`/user/${row.userId}`" class="ranking-user-link" stop>
-                {{ displayName(row) }}
-              </RLink>
+              <UserName class="ranking-user-link" :user-id="row.userId" :name="displayName(row)" hide-badges />
             </template>
           </el-table-column>
           <el-table-column label="班级" min-width="130" show-overflow-tooltip>
@@ -797,7 +794,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
               </div>
               <div class="ai-user-info">
                 <div class="ai-user-name">
-                  {{ item.realname || item.username }}
+                  <UserName :user-id="item.userId" :name="item.realname || item.username" plain />
                   <span v-if="item.clazzName" class="ai-user-clazz">{{ item.clazzName }}</span>
                 </div>
                 <div class="ai-user-score">

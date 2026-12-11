@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Edit, Refresh, Search, View } from '@element-plus/icons-vue'
@@ -301,7 +302,7 @@ onMounted(refreshAll)
         </template>
       </el-table-column>
       <el-table-column label="作者" width="140">
-        <template #default="{ row }">{{ row.authorName || ('#' + row.authorId) }}</template>
+        <template #default="{ row }"><UserName :user-id="row.authorId" :name="row.authorName || ('#' + row.authorId)" plain /></template>
       </el-table-column>
       <el-table-column label="可见性" width="90">
         <template #default="{ row }">

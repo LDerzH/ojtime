@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 /**
  * 统一待办工作台（信息架构重构一期，路由 /admin/review-todo）。
  *
@@ -444,7 +445,7 @@ onMounted(async () => {
           <el-table-column label="当事人" width="140">
             <template #default="{ row }">
               <span v-if="row.authorId">
-                {{ row.authorName || `用户#${row.authorId}` }}
+                <UserName :user-id="row.authorId" :name="row.authorName || `用户#${row.authorId}`" plain />
               </span>
               <span v-else>—</span>
             </template>
@@ -500,7 +501,7 @@ onMounted(async () => {
           <el-table-column label="发件人" width="140">
             <template #default="{ row }">
               <span v-if="row.fromId">
-                {{ row.fromName || `用户#${row.fromId}` }}
+                <UserName :user-id="row.fromId" :name="row.fromName || `用户#${row.fromId}`" plain />
               </span>
               <span v-else>—</span>
             </template>
@@ -508,7 +509,7 @@ onMounted(async () => {
           <el-table-column label="收件人" width="140">
             <template #default="{ row }">
               <span v-if="row.toId">
-                {{ row.toName || `用户#${row.toId}` }}
+                <UserName :user-id="row.toId" :name="row.toName || `用户#${row.toId}`" plain />
               </span>
               <span v-else>—</span>
             </template>
@@ -570,9 +571,9 @@ onMounted(async () => {
             </el-avatar>
             <div class="avatar-meta">
               <span>
-                {{ row.username }}
+                <UserName :user-id="row.userId" :name="row.username" plain />
               </span>
-              <div class="avatar-realname">{{ row.realname || '—' }}</div>
+              <div class="avatar-realname"><UserName :user-id="row.userId" :name="row.realname || '—'" plain /></div>
               <el-tag v-if="row.rejected" size="small" type="danger">已下架{{ row.rejectReason ? `：${row.rejectReason}` : '' }}</el-tag>
             </div>
             <div class="avatar-actions">
@@ -628,7 +629,7 @@ onMounted(async () => {
           <el-table-column label="当事人" width="140">
             <template #default="{ row }">
               <span v-if="row.targetAuthorId">
-                {{ row.targetAuthorName || `用户#${row.targetAuthorId}` }}
+                <UserName :user-id="row.targetAuthorId" :name="row.targetAuthorName || `用户#${row.targetAuthorId}`" plain />
               </span>
               <span v-else>—</span>
             </template>

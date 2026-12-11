@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -488,7 +489,7 @@ onMounted(async () => {
             </div>
             <div class="row-title"><RLink :to="`/solutions/${row.id}`">{{ row.title }}</RLink></div>
             <div class="row-meta">
-              <span class="author">{{ row.authorName || '匿名' }}</span>
+              <span class="author"><UserName :user-id="row.authorId" :name="row.authorName || '匿名'" plain /></span>
               <span class="sep">·</span>
               <span>{{ formatDateTime(row.createdAt) }}</span>
             </div>
@@ -586,7 +587,7 @@ onMounted(async () => {
             </el-tag>
           </div>
           <div class="review-meta">
-            <span class="author">{{ row.authorName || '匿名' }}</span>
+            <span class="author"><UserName :user-id="row.authorId" :name="row.authorName || '匿名'" plain /></span>
             <span class="sep">·</span>
             <span>{{ formatDateTime(row.createdAt) }}</span>
           </div>

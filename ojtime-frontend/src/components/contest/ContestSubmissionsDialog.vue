@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -114,7 +115,7 @@ defineExpose({ open })
             :underline="false"
             class="submitter-link"
             @click.stop="goUser(row.userId)"
-          >{{ row.realname || row.username || `#${row.userId}` }}</el-link>
+          ><UserName :user-id="row.userId" :name="row.realname || row.username || `#${row.userId}`" plain /></el-link>
           <span v-else class="oj-num">-</span>
         </template>
       </el-table-column>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Download, Refresh } from '@element-plus/icons-vue'
@@ -373,8 +374,8 @@ function refresh() {
             <el-table-column label="学生" min-width="150" fixed>
               <template #default="{ row }">
                 <div class="stu-cell">
-                  <span class="stu-name">{{ row.realname || row.username }}</span>
-                  <span class="stu-user">{{ row.username }}</span>
+                  <span class="stu-name"><UserName :user-id="row.userId" :name="row.realname || row.username" plain /></span>
+                  <span class="stu-user"><UserName :user-id="row.userId" :name="row.username" plain /></span>
                 </div>
               </template>
             </el-table-column>
@@ -413,8 +414,8 @@ function refresh() {
       <div v-loading="detailLoading" class="detail">
         <template v-if="detail">
           <div class="detail-head">
-            <span class="detail-name">{{ detail.realname || detail.username }}</span>
-            <span class="detail-user">@{{ detail.username }}</span>
+            <span class="detail-name"><UserName :user-id="detail.userId" :name="detail.realname || detail.username" plain /></span>
+            <span class="detail-user">@<UserName :user-id="detail.userId" :name="detail.username" plain /></span>
           </div>
 
           <section class="detail-section">

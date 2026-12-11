@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
@@ -515,7 +516,7 @@ onMounted(() => {
         <el-table-column prop="userId" label="ID" width="80" />
         <el-table-column prop="username" label="用户名" min-width="130" />
         <el-table-column prop="realname" label="姓名" min-width="110">
-          <template #default="{ row }">{{ row.realname || '-' }}</template>
+          <template #default="{ row }"><UserName :user-id="row.userId" :name="row.realname || '-'" plain /></template>
         </el-table-column>
         <el-table-column label="角色" width="110" align="center">
           <template #default="{ row }">

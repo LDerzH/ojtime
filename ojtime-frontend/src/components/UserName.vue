@@ -27,6 +27,8 @@ const props = withDefaults(
     message?: boolean
     /** 是否被标记为 AI 作弊者：用户名显示为灰色 */
     flaggedCheater?: boolean
+    plain?: boolean
+    hideBadges?: boolean
   }>(),
   { fallback: '匿名', message: false, flaggedCheater: false },
 )
@@ -48,12 +50,17 @@ function goMessage() {
 }
 
 /** 是否可跳转个人主页（有 userId 即可） */
-const canProfile = computed(() => !!props.userId)
+const canProfile = computed(() => !!props.userId && !props.plain)
 
 const badgeStore = useBadgeStore()
 
-const badges = computed(() => badgeStore.get(props.userId) ?? [])
-const text = computed(() => props.name || props.fallback)
+const marked = computed(() => props.userId
+  ? badgeStore.cheaters[props.userId] > Date.now()
+  : props.flaggedCheater)
+const badges = computed(() => marked.value || props.hideBadges || props.plain
+  ? []
+  : badgeStore.get(props.userId) ?? [])
+const text = computed(() => (props.name || props.fallback) + (marked.value ? '（作弊者）' : ''))
 
 /** 名字后展示的文本：徽章 display 优先，空则回退徽章名 */
 function badgeLabel(b: BadgeLiteVO): string {
@@ -91,11 +98,11 @@ watch(
       v-if="canProfile"
       :to="`/user/${userId}`"
       class="user-name-text linkable"
-      :class="{ 'cheater': flaggedCheater }"
+      :class="{ 'cheater': marked }"
       :title="`查看 ${text} 的主页`"
       stop
     >{{ text }}</RLink>
-    <span v-else class="user-name-text" :class="{ 'cheater': flaggedCheater }">{{ text }}</span>
+    <span v-else class="user-name-text" :class="{ 'cheater': marked }">{{ text }}</span>
     <span v-if="badges.length" class="user-name-badges">
       <el-tooltip v-for="b in badges" :key="b.key" :content="badgeTip(b)" placement="top">
         <span class="user-name-badge" :style="badgeChipStyle(b)">
@@ -187,8 +194,5 @@ watch(
 
 .user-name-text.cheater {
   color: var(--oj-text-muted) !important;
-  text-decoration: line-through;
-  text-decoration-color: var(--oj-text-muted);
-  text-decoration-thickness: 1px;
 }
 </style>

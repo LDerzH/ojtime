@@ -162,4 +162,11 @@ public class User {
      */
     @TableField("flagged_cheater")
     private Boolean flaggedCheater;
+
+    private java.time.OffsetDateTime cheaterUntil;
+
+    public Boolean getFlaggedCheater() {
+        return Boolean.TRUE.equals(flaggedCheater)
+                && cheaterUntil != null && cheaterUntil.isAfter(java.time.OffsetDateTime.now());
+    }
 }

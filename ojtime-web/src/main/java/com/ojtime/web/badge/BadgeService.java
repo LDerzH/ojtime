@@ -12,6 +12,8 @@ import com.ojtime.web.badge.entity.Badge;
 import com.ojtime.web.badge.entity.UserBadge;
 import com.ojtime.web.badge.mapper.BadgeMapper;
 import com.ojtime.web.badge.mapper.UserBadgeMapper;
+import com.ojtime.web.record.entity.User;
+import com.ojtime.web.record.mapper.UserMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -69,6 +71,7 @@ public class BadgeService {
             FIRST_AC, AC_10, AC_50, AC_100, CHECKIN_7, CHECKIN_30, FIRST_CONTEST);
 
     private final BadgeMapper badgeMapper;
+    private final UserMapper userMapper;
     private final UserBadgeMapper userBadgeMapper;
     private final BadgeDefinitionService definitionService;
     private final BadgeGrantService grantService;
@@ -76,8 +79,9 @@ public class BadgeService {
     public BadgeService(BadgeMapper badgeMapper,
                         UserBadgeMapper userBadgeMapper,
                         BadgeDefinitionService definitionService,
-                        BadgeGrantService grantService) {
+                        BadgeGrantService grantService, UserMapper userMapper) {
         this.badgeMapper = badgeMapper;
+        this.userMapper = userMapper;
         this.userBadgeMapper = userBadgeMapper;
         this.definitionService = definitionService;
         this.grantService = grantService;
@@ -132,6 +136,8 @@ public class BadgeService {
 
     /** 某用户已获得的徽章（公开，佩戴的排前面）。 */
     public List<BadgeVO> listUserBadges(Long userId) {
+        User user = userMapper.selectById(userId);
+        if (user != null && user.getFlaggedCheater()) return List.of();
         List<BadgeVO> list = userBadgeMapper.selectUserBadges(userId);
         for (BadgeVO vo : list) {
             vo.setObtained(true);
@@ -168,9 +174,14 @@ public class BadgeService {
             vo.setUserId(id);
             map.put(id, vo);
         }
+        for (User user : userMapper.selectList(new LambdaQueryWrapper<User>()
+                .select(User::getId, User::getFlaggedCheater, User::getCheaterUntil)
+                .in(User::getId, ids))) {
+            if (user.getFlaggedCheater()) map.get(user.getId()).setCheaterUntil(user.getCheaterUntil());
+        }
         for (UserBadgeLite row : userBadgeMapper.selectDisplayedByUsers(ids)) {
             UserDisplayedBadgesVO vo = map.get(row.getUserId());
-            if (vo == null) {
+            if (vo == null || vo.getCheaterUntil() != null) {
                 continue;
             }
             BadgeLiteVO b = new BadgeLiteVO();

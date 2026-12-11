@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 /**
  * 内容复审（阶段211）。
  *
@@ -139,7 +140,7 @@ onMounted(load)
         </template>
       </el-table-column>
       <el-table-column label="作者" width="130">
-        <template #default="{ row }">{{ row.authorName || ('uid ' + row.authorId) }}</template>
+        <template #default="{ row }"><UserName :user-id="row.authorId" :name="row.authorName || ('uid ' + row.authorId)" plain /></template>
       </el-table-column>
       <el-table-column label="命中" width="150">
         <template #default="{ row }">

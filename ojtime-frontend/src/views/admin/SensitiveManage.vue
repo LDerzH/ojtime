@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -901,7 +902,7 @@ onMounted(() => {
           <el-table-column label="用户" width="150">
             <template #default="{ row }">
               <span v-if="row.userId">
-                {{ row.username || ('#' + row.userId) }}
+                <UserName :user-id="row.userId" :name="row.username || ('#' + row.userId)" plain />
               </span>
               <span v-else class="cell-muted">匿名</span>
             </template>
@@ -1019,7 +1020,7 @@ onMounted(() => {
           <el-card shadow="never" class="stat-card">
             <template #header>命中 Top 用户</template>
             <div v-for="u in stats?.topUsers ?? []" :key="u.userId ?? u.username ?? 'x'" class="bar-row">
-              <span class="bar-label">{{ u.username || ('#' + u.userId) }}</span>
+              <span class="bar-label"><UserName :user-id="u.userId" :name="u.username || ('#' + u.userId)" plain /></span>
               <el-progress :percentage="Math.round((u.count / maxUserCount()) * 100)" :show-text="false" status="warning" style="flex:1" />
               <span class="bar-count">{{ u.count }}</span>
             </div>

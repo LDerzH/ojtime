@@ -5,6 +5,7 @@ import type { BadgeLiteVO, BadgeVO } from '@/types/api'
 interface BadgeState {
   /** userId → 佩戴中的徽章（缓存） */
   cache: Record<number, BadgeLiteVO[]>
+  cheaters: Record<number, number>
   /** 待批量拉取的 userId 队列 */
   pending: number[]
   /** 防抖定时器句柄 */
@@ -20,6 +21,7 @@ interface BadgeState {
 export const useBadgeStore = defineStore('badges', {
   state: (): BadgeState => ({
     cache: {},
+    cheaters: {},
     pending: [],
     timer: null,
   }),
@@ -50,7 +52,11 @@ export const useBadgeStore = defineStore('badges', {
     async flush() {
       const ids = [...new Set(this.pending)]
       this.pending = []
-      const need = ids.filter((id) => this.cache[id] === undefined)
+      const need = ids.filter((id) => this.cache[id] === undefined).slice(0, 200)
+      if (ids.length > 200) {
+        this.pending.push(...ids.slice(200))
+        this.schedule()
+      }
       if (need.length === 0) return
       // 先占位，避免同一批重复请求
       need.forEach((id) => {
@@ -60,6 +66,20 @@ export const useBadgeStore = defineStore('badges', {
         const res = await getDisplayedBadges(need)
         for (const item of res) {
           this.cache[item.userId] = item.badges
+          const until = Date.parse(item.cheaterUntil ?? '')
+          if (until > Date.now()) {
+            if (this.cheaters[item.userId] !== until) {
+              window.setTimeout(() => {
+                if (this.cheaters[item.userId] !== until) return
+                delete this.cheaters[item.userId]
+                this.invalidate(item.userId)
+                this.ensure(item.userId)
+              }, until - Date.now())
+            }
+            this.cheaters[item.userId] = until
+          } else {
+            delete this.cheaters[item.userId]
+          }
         }
       } catch {
         // 失败保持空数组，错误提示由 request 拦截器统一弹出

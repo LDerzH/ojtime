@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { ref } from 'vue'
 import { updateLedClazzGroupMember } from '@/api/clazz'
 import type { LedClazzGroup } from '@/api/clazz'
@@ -47,7 +48,7 @@ async function changeMember(group: LedClazzGroup, userId: number | undefined, ad
       </div>
       <el-table :data="group.students.filter((student) => student.inGroup)" size="small">
         <el-table-column label="组员">
-          <template #default="{ row }">{{ studentLabel(row.username, row.realname) }}</template>
+          <template #default="{ row }"><UserName :user-id="row.userId" :name="studentLabel(row.username, row.realname)" plain /></template>
         </el-table-column>
         <el-table-column label="操作" width="110">
           <template #default="{ row }">
