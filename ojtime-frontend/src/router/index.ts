@@ -4,6 +4,8 @@ import { useUserStore } from '@/stores/user'
 import { useSettingsStore } from '@/stores/settings'
 import { useFeaturesStore } from '@/stores/features'
 
+import { USER_DIRECTORY_PERMISSIONS, AI_MANAGEMENT_PERMISSIONS, AUDIT_CENTER_PERMISSIONS, USER_RISK_PERMISSIONS } from '@/constants/adminPermissions'
+
 const routes: RouteRecordRaw[] = [
   {
     path: '/login',
@@ -359,7 +361,7 @@ const routes: RouteRecordRaw[] = [
         path: 'admin/users',
         name: 'admin-users',
         component: () => import('@/views/admin/UserManage.vue'),
-        meta: { title: '用户名册', perm: ['user.manage', 'user.role.assign', 'user.view'] },
+        meta: { title: '用户名册', perm: USER_DIRECTORY_PERMISSIONS },
       },
       {
         path: 'admin/contest-mode',
@@ -559,7 +561,7 @@ const routes: RouteRecordRaw[] = [
         path: 'admin/user-risk',
         name: 'admin-user-risk',
         component: () => import('@/views/admin/UserRiskHub.vue'),
-        meta: { title: '用户风控', perm: ['pm.view', 'mute.view', 'mute.apply', 'mute.lift', 'ai.manage'] },
+        meta: { title: '用户风控', perm: USER_RISK_PERMISSIONS },
       },
       {
         // 强制弹窗通知（教师/管理员群发，用户必须确认）
@@ -605,14 +607,14 @@ const routes: RouteRecordRaw[] = [
         path: 'admin/ai-hub',
         name: 'admin-ai-hub',
         component: () => import('@/views/admin/AiHub.vue'),
-        meta: { title: 'AI 管理', perm: ['identity.teacher', 'identity.admin', 'train.ai.grant', 'system.setting'] },
+        meta: { title: 'AI 管理', perm: AI_MANAGEMENT_PERMISSIONS },
       },
       {
         // 审核中心：内容审核 / 用户风控 / 敏感词 / 字数限制
         path: 'admin/audit-center',
         name: 'admin-audit-center',
         component: () => import('@/views/admin/AuditCenter.vue'),
-        meta: { title: '审核中心', perm: ['content.moderate', 'pm.view', 'mute.view', 'system.sensitive'] },
+        meta: { title: '审核中心', perm: AUDIT_CENTER_PERMISSIONS },
       },
       {
         // 系统工具：运行监控 / 审计 / 备份恢复

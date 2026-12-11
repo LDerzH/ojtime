@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { USER_RISK_PERMISSIONS } from '@/constants/adminPermissions'
 import { computed, ref, watch } from 'vue'
 import ReportManage from '@/views/admin/ReportManage.vue'
 import UserRiskHub from '@/views/admin/UserRiskHub.vue'
@@ -25,7 +26,7 @@ const userStore = useUserStore()
 
 const canReport = computed(() => userStore.can('content.moderate'))
 const canUserRisk = computed(() =>
-  userStore.can(['pm.view', 'mute.view', 'mute.apply', 'mute.lift', 'ai.manage']),
+  userStore.can(USER_RISK_PERMISSIONS),
 )
 const canSensitive = computed(() => userStore.can('system.sensitive'))
 const canPaste = computed(() => userStore.can('paste.manage'))

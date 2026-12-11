@@ -14,12 +14,12 @@ import {
   TrendCharts,
   Trophy,
   User,
-  UserFilled,
   BellFilled,
   Warning,
 } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { getUiPrefs, saveUiPrefs } from '@/api/uiPref'
+import { USER_DIRECTORY_PERMISSIONS, AI_MANAGEMENT_PERMISSIONS, AUDIT_CENTER_PERMISSIONS } from '@/constants/adminPermissions'
 import RLink from '@/components/RLink.vue'
 
 /**
@@ -48,24 +48,56 @@ interface AdminCard {
 
 /** 分区元数据（顺序即展示顺序） */
 const ZONES: { key: ZoneKey; title: string; sub: string }[] = [
-  { key: 'teaching', title: '教学', sub: '比赛 / 题目标签 / 测评机 / 年级班级，围绕日常教学与训练' },
+  { key: 'teaching', title: '教学管理', sub: '布置作业、维护题库与班级、查看学生进度' },
   // 2026-11-18 plan 模块未整体上线，学习规划分区摘除（卡片同步摘除），后端部署齐后恢复
   // { key: 'plan', title: '学习规划', sub: '精编知识点、题目标注与班级掌握看板，支撑个性化训练任务' },
   { key: 'risk', title: '用户与风控', sub: '名册实名、审核队列、违规处置、积分与角色' },
   { key: 'ops', title: '运营', sub: '通知触达与站点展示位、文件资产' },
-  { key: 'system', title: '系统', sub: 'AI 能力、审核基建、运维工具与全局设置' },
+  { key: 'system', title: '系统运维', sub: '判题配置、运行监控、备份与全局设置' },
 ]
 
 /** 管理控制台卡片（二期：按「教学 / 用户与风控 / 运营 / 系统」四区组织；perm 判定逻辑保持不变） */
 const otherCards: AdminCard[] = [
   // —— 教学区 ——
   {
+    path: '/admin/contests',
+    title: '作业与比赛',
+    desc: '新建和管理作业、比赛',
+    perm: 'contest.create',
+    icon: Trophy,
+    zone: 'teaching',
+  },
+  {
+    path: '/admin/training',
+    title: '题单管理',
+    desc: '编排和维护题单',
+    perm: 'training.create',
+    icon: Collection,
+    zone: 'teaching',
+  },
+  {
+    path: '/admin/problems',
+    title: '题目管理',
+    desc: '维护题面、测试数据和题目配置',
+    perm: 'problem.create',
+    icon: Files,
+    zone: 'teaching',
+  },
+  {
+    path: '/admin/stats',
+    title: '学习进度',
+    desc: '查看班级与学生的做题进度',
+    perm: 'stats.view',
+    icon: TrendCharts,
+    zone: 'teaching',
+  },
+  {
     path: '/admin/contest-mode',
     title: '比赛模式',
     desc: '备赛名单管理：文件夹提交 + freopen 校验',
     perm: 'user.manage',
     icon: Trophy,
-    zone: 'teaching',
+    zone: 'risk',
   },
   {
     path: '/admin/tags',
@@ -81,7 +113,7 @@ const otherCards: AdminCard[] = [
     desc: '判题机参数：输出限制、资源限制、判题并发等，改完即生效',
     perm: '',
     icon: Setting,
-    zone: 'teaching',
+    zone: 'system',
   },
   {
     path: '/admin/grade-clazz',
@@ -131,7 +163,7 @@ const otherCards: AdminCard[] = [
     path: '/admin/users',
     title: '用户名册',
     desc: '管理用户、角色与账号状态',
-    perm: 'user.manage',
+    perm: USER_DIRECTORY_PERMISSIONS,
     icon: User,
     zone: 'risk',
   },
@@ -209,18 +241,17 @@ const otherCards: AdminCard[] = [
     title: 'AI 管理',
     desc: 'AI 造题 / 答疑配置，一站管理所有 AI 功能',
     // 2026-11-11 旧训练模块下线：训练AI授权 Tab 已移除，同步摘掉 train.ai.grant 权限点
-    perm: ['identity.teacher', 'identity.admin', 'system.setting'],
+    perm: AI_MANAGEMENT_PERMISSIONS,
     icon: MagicStick,
     zone: 'system',
   },
   {
-    // 归类待定项（见二期执行报告）：审核中心是风控聚合入口，暂放系统区
     path: '/admin/audit-center',
     title: '审核中心',
     desc: '内容审核 / 用户风控 / 敏感词 / 字数限制，审核管理全入口',
-    perm: ['content.moderate', 'pm.view', 'mute.view', 'system.sensitive'],
+    perm: AUDIT_CENTER_PERMISSIONS,
     icon: Warning,
-    zone: 'system',
+    zone: 'risk',
   },
   {
     path: '/admin/system-tools',
@@ -451,14 +482,6 @@ const isOwner = computed(() => userStore.userInfo?.isOwner === true)
         >
           <el-icon class="el-icon--left"><MagicStick /></el-icon>
           站长设置
-        </RLink>
-        <RLink
-          v-if="userStore.can(['user.view', 'user.manage'])"
-          to="/admin/users"
-          class="owner-btn el-button el-button--default"
-        >
-          <el-icon class="el-icon--left"><UserFilled /></el-icon>
-          用户360档案（名册点「档案」）
         </RLink>
         <el-button
           v-if="displayCards.length"
