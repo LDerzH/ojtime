@@ -38,6 +38,8 @@ public class SolutionListItemVO {
     /** 审核状态：pending / approved / rejected（作者/审核者可见） */
     private String status;
 
+    private String reviewReason;
+
     /** 点赞数 */
     private Long likeCount = 0L;
 

@@ -38,6 +38,7 @@ import com.ojtime.web.version.ContentActions;
 import com.ojtime.web.version.ContentTypes;
 import com.ojtime.web.version.ContentVersionService;
 import com.ojtime.web.version.dto.ContentVersionVO;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +49,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -87,6 +89,7 @@ public class SolutionService {
     /** OI 赛中盲测判定 */
     private final OiContestGuard oiContestGuard;
     private final RoleService roleService;
+    private final ApplicationEventPublisher events;
 
     /** 作者名按统一实名可见性规则生成的「展示名」（阶段55 口径，2026-10-07 接入讨论/题解）。 */
     private final RealnameMasker realnameMasker;
@@ -100,7 +103,7 @@ public class SolutionService {
                           PageViewService pageViewService,
                           RoleService roleService,
                           RealnameMasker realnameMasker,
-                          OiContestGuard oiContestGuard) {
+                          OiContestGuard oiContestGuard, ApplicationEventPublisher events) {
         this.solutionMapper = solutionMapper;
         this.userMapper = userMapper;
         this.problemMapper = problemMapper;
@@ -111,6 +114,7 @@ public class SolutionService {
         this.roleService = roleService;
         this.realnameMasker = realnameMasker;
         this.oiContestGuard = oiContestGuard;
+        this.events = events;
     }
 
     // ------------------------------------------------------------------
@@ -122,11 +126,11 @@ public class SolutionService {
      * 过滤优先级：problemId 优先，其次 difficulty（按关联题目难度）与 keyword（标题模糊）；
      * authorId（147）可独立叠加，用于「某人的题解」；排序 created_at DESC。
      *
-     * <p>可见性（审核）：审核者（solution.moderate）可见全部，并可用 status 过滤；
-     * 登录普通用户可见「approved + 自己的全部」；匿名仅 approved。</p>
+     * <p>默认只返回已通过题解。本人和审核员可显式查询其他审核状态。</p>
      */
     public SolutionPageVO list(long page, long size, Long problemId, Integer difficulty,
-                               String keyword, Long authorId, String status) {
+                               String keyword, Long authorId, String status, boolean mine) {
+        CurrentUser me = mine ? AuthUtils.requireUser() : AuthUtils.currentUser();
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), 100);
 
@@ -146,7 +150,6 @@ public class SolutionService {
             return empty;
         }
 
-        CurrentUser me = AuthUtils.currentUser();
         boolean mod = PermissionService.has(me, PermKeys.SOLUTION_MODERATE);
 
         LambdaQueryWrapper<Solution> qw = new LambdaQueryWrapper<>();
@@ -171,21 +174,15 @@ public class SolutionService {
         if (keyword != null && !keyword.isBlank()) {
             qw.apply("lower(title) LIKE lower({0})", "%" + keyword.trim() + "%");
         }
-        if (authorId != null) {
-            qw.eq(Solution::getAuthorId, authorId);
+        Long targetAuthor = mine ? me.id() : authorId;
+        if (targetAuthor != null) {
+            qw.eq(Solution::getAuthorId, targetAuthor);
         }
-        // 可见性过滤（审核）
-        String st = normalizeStatus(status);
-        if (mod) {
-            if (st != null) {
-                qw.eq(Solution::getStatus, st);
-            }
-        } else if (me != null && me.id() != null) {
-            Long meId = me.id();
-            qw.and(w -> w.eq(Solution::getStatus, STATUS_APPROVED)
-                    .or().eq(Solution::getAuthorId, meId));
+        String requestedStatus = normalizeStatus(status);
+        if (mine) {
+            if (requestedStatus != null) qw.eq(Solution::getStatus, requestedStatus);
         } else {
-            qw.eq(Solution::getStatus, STATUS_APPROVED);
+            qw.eq(Solution::getStatus, mod && requestedStatus != null ? requestedStatus : STATUS_APPROVED);
         }
         qw.orderByDesc(Solution::getCreatedAt);
         Page<Solution> result = solutionMapper.selectPage(new Page<>(p, s), qw);
@@ -205,6 +202,7 @@ public class SolutionService {
             SolutionListItemVO it = toListItem(sol, names.get(sol.getAuthorId()), problems.get(sol.getProblemId()));
             it.setLikeCount(likeCounts.getOrDefault(sol.getId(), 0L));
             it.setLikedByMe(myLikes.contains(sol.getId()));
+            if (mine || mod) it.setReviewReason(sol.getReviewReason());
             vo.getItems().add(it);
         }
         return vo;
@@ -297,6 +295,7 @@ public class SolutionService {
             sol.setReviewedBy(cu.id());
         }
         solutionMapper.insert(sol);
+        if (STATUS_PENDING.equals(sol.getStatus())) publishPending(sol);
         return buildDetail(solutionMapper.selectById(sol.getId()));
     }
 
@@ -305,11 +304,16 @@ public class SolutionService {
     @Transactional
     public SolutionDetailVO update(Long id, SolutionUpdateRequest req) {
         CurrentUser cu = AuthUtils.requireUser();
-        Solution sol = requireEditable(id, cu);
+        Solution sol = requireVisible(id, true);
+        assertEditable(sol, cu);
         // 补丁A：作者编辑自己的题解同样受禁言约束（版主审核编辑不受限）
         if (sol.getAuthorId() != null && sol.getAuthorId().equals(cu.id())) {
             MuteGuard.check(cu.id(), MuteScope.SOLUTION);
         }
+        String previousStatus = sol.getStatus();
+        String oldTitle = sol.getTitle();
+        String oldContent = sol.getContent();
+        Long oldProblemId = sol.getProblemId();
         AuditContext.before(sol);
         // 版本留档：存「编辑前」的上一版
         versionService.record(ContentTypes.SOLUTION, id, sol.getTitle(), sol.getContent(),
@@ -343,6 +347,24 @@ public class SolutionService {
         sol.setTitle(SensitiveGuard.check(cu.id(), MuteScope.SOLUTION, sol.getTitle()));
         sol.setContent(SensitiveGuard.check(cu.id(), MuteScope.SOLUTION, sol.getContent()));
         sol.setUpdatedAt(OffsetDateTime.now());
+        boolean changed = !Objects.equals(oldTitle, sol.getTitle())
+                || !Objects.equals(oldContent, sol.getContent())
+                || !Objects.equals(oldProblemId, sol.getProblemId());
+        boolean needsReview = changed && cu.id().equals(sol.getAuthorId()) && !roleService.isTeacherIdentity(cu.id());
+        if (needsReview) {
+            solutionMapper.update(null, new LambdaUpdateWrapper<Solution>()
+                    .eq(Solution::getId, id)
+                    .set(Solution::getTitle, sol.getTitle())
+                    .set(Solution::getContent, sol.getContent())
+                    .set(Solution::getProblemId, sol.getProblemId())
+                    .set(Solution::getUpdatedAt, sol.getUpdatedAt())
+                    .set(Solution::getStatus, STATUS_PENDING)
+                    .set(Solution::getReviewReason, null)
+                    .set(Solution::getReviewedBy, null)
+                    .set(Solution::getReviewedAt, null));
+            if (!STATUS_PENDING.equals(previousStatus)) publishPending(sol);
+            return buildDetail(solutionMapper.selectById(id));
+        }
         solutionMapper.updateById(sol);
         return buildDetail(sol);
     }
@@ -375,7 +397,7 @@ public class SolutionService {
     @Transactional
     public SolutionDetailVO review(Long id, String action, String reason) {
         CurrentUser cu = PermissionService.require(PermKeys.SOLUTION_MODERATE, "仅教师及以上可审核题解");
-        Solution sol = solutionMapper.selectById(id);
+        Solution sol = findForUpdate(id);
         if (sol == null || Boolean.TRUE.equals(sol.getDeleted())) {
             throw new ResourceNotFoundException("题解不存在: id=" + id);
         }
@@ -531,7 +553,16 @@ public class SolutionService {
     }
 
     Solution requireVisible(Long id) {
-        Solution sol = solutionMapper.selectById(id);
+        return requireVisible(id, false);
+    }
+
+    private Solution findForUpdate(Long id) {
+        return solutionMapper.selectOne(new LambdaQueryWrapper<Solution>()
+                .eq(Solution::getId, id).last("FOR UPDATE"));
+    }
+
+    private Solution requireVisible(Long id, boolean lock) {
+        Solution sol = lock ? findForUpdate(id) : solutionMapper.selectById(id);
         if (sol == null || Boolean.TRUE.equals(sol.getDeleted())) {
             throw new ResourceNotFoundException("题解不存在: id=" + id);
         }
@@ -556,10 +587,18 @@ public class SolutionService {
     /** 取可编辑题解：作者本人 或 solution.moderate，否则 403。 */
     private Solution requireEditable(Long id, CurrentUser cu) {
         Solution sol = requireVisible(id);
+        assertEditable(sol, cu);
+        return sol;
+    }
+
+    private void assertEditable(Solution sol, CurrentUser cu) {
         if (!sol.getAuthorId().equals(cu.id()) && !PermissionService.has(cu, PermKeys.SOLUTION_MODERATE)) {
             throw new AccessDeniedException("无权操作该题解");
         }
-        return sol;
+    }
+
+    private void publishPending(Solution solution) {
+        events.publishEvent(new SolutionReviewNotifier.Pending(solution.getId(), solution.getAuthorId()));
     }
 
     private void requireProblemExists(Long id) {

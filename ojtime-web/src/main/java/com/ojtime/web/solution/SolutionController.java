@@ -46,7 +46,7 @@ public class SolutionController {
         this.solutionReplyService = solutionReplyService;
     }
 
-    /** GET /api/solutions 公开分页列表（problemId / difficulty / keyword / authorId 过滤；status 仅审核者有效）。 */
+    /** GET /api/solutions 公开分页列表（problemId / difficulty / keyword / authorId 过滤；status 供本人或审核者筛选）。 */
     @GetMapping
     public ApiResult<SolutionPageVO> list(@RequestParam(defaultValue = "1") long page,
                                           @RequestParam(defaultValue = "20") long size,
@@ -54,8 +54,9 @@ public class SolutionController {
                                           @RequestParam(required = false) Integer difficulty,
                                           @RequestParam(required = false) String keyword,
                                           @RequestParam(required = false) Long authorId,
-                                          @RequestParam(required = false) String status) {
-        return ApiResult.ok(solutionService.list(page, size, problemId, difficulty, keyword, authorId, status));
+                                          @RequestParam(required = false) String status,
+                                          @RequestParam(defaultValue = "false") boolean mine) {
+        return ApiResult.ok(solutionService.list(page, size, problemId, difficulty, keyword, authorId, status, mine));
     }
 
     /** GET /api/solutions/pending-count 待审题解数量（solution.moderate）→ {count}。 */

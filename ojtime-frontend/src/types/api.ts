@@ -1713,6 +1713,7 @@ export interface SolutionListItemVO {
   createdAt: string
   /** 审核状态：pending / approved / rejected（作者/审核者可见） */
   status?: SolutionStatus
+  reviewReason?: string | null
   /** 点赞数 */
   likeCount?: number
   /** 当前用户是否已赞 */
@@ -1792,7 +1793,8 @@ export interface SolutionListParams {
   keyword?: string
   /** 作者 users.id（147，用于「某人的题解」筛选） */
   authorId?: number
-  /** 审核状态过滤（仅 solution.moderate 审核者有效）：pending / approved / rejected */
+  mine?: boolean
+  /** 审核员或作者筛选审核状态 */
   status?: SolutionStatus
 }
 

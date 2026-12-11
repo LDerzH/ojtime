@@ -8,7 +8,7 @@ import { listProblems } from '@/api/problem'
 import { createSolution, getPendingSolutionCount, getSolution, listSolutions, reviewSolution } from '@/api/solution'
 import { toggleReaction } from '@/api/reaction'
 import { searchUsers as searchUserList } from '@/api/message'
-import type { SolutionListItemVO } from '@/types/api'
+import type { SolutionListItemVO, SolutionStatus } from '@/types/api'
 import { useUserStore } from '@/stores/user'
 import { formatDateTime } from '@/utils/format'
 import { limitOf } from '@/composables/useContentLimits'
@@ -37,6 +37,8 @@ const { state } = useListQuery({
   defaults: {
     page: 1,
     size: 20,
+    scope: 'public',
+    reviewStatus: '' as SolutionStatus | '',
     kw: '',
     pid: undefined as number | undefined, // 未设置 = undefined（空框不显示 0）
     diff: undefined as number | undefined, // 未设置 = undefined
@@ -53,7 +55,14 @@ function posInt(v: unknown): number | undefined {
 /** 题目/难度/作者筛选（合法正整数，否则视为未设置） */
 const targetPid = computed(() => posInt(state.pid))
 const targetDiff = computed(() => posInt(state.diff))
-const targetUid = computed(() => posInt(state.uid))
+const mine = computed(() => state.scope === 'mine' && userStore.isLoggedIn)
+const targetUid = computed(() => mine.value ? undefined : posInt(state.uid))
+const statusOptions = [
+  { value: '', label: '全部状态' },
+  { value: 'pending', label: '待审核' },
+  { value: 'approved', label: '已发布' },
+  { value: 'rejected', label: '已驳回' },
+] as const
 
 // 作者展示名（来自搜索结果或后端返回）
 const filterAuthorName = ref('')
@@ -112,8 +121,12 @@ function onAuthorChange(val: number) {
   }
 }
 
+let loadRequest = 0
+const loadFailed = ref(false)
 async function load() {
+  const request = ++loadRequest
   loading.value = true
+  loadFailed.value = false
   try {
     const data = await listSolutions({
       page: state.page,
@@ -121,8 +134,11 @@ async function load() {
       problemId: targetPid.value ?? undefined,
       difficulty: targetPid.value != null ? undefined : (targetDiff.value ?? undefined),
       keyword: state.kw.trim() || undefined,
-      authorId: targetUid.value ?? undefined,
+      authorId: targetUid.value,
+      mine: mine.value || undefined,
+      status: mine.value && state.reviewStatus ? state.reviewStatus : undefined,
     })
+    if (request !== loadRequest) return
     items.value = data.items
     total.value = data.total
     // 作者筛选标题的展示名以「后端按可见性规则下发的 authorName」为准
@@ -131,15 +147,26 @@ async function load() {
       if (row && row.authorName) filterAuthorName.value = row.authorName
     }
   } catch {
-    // 错误提示由 request 拦截器统一弹出
+    if (request === loadRequest) {
+      loadFailed.value = true
+      items.value = []
+      total.value = 0
+    }
   } finally {
-    loading.value = false
+    if (request === loadRequest) loading.value = false
   }
 }
 
 function onSearch() {
   state.page = 1
-  load()
+  void load()
+}
+
+function changeScope() {
+  items.value = []
+  total.value = 0
+  state.reviewStatus = ''
+  onSearch()
 }
 
 function goDetail(row: SolutionListItemVO) {
@@ -332,11 +359,15 @@ async function rejectReview(row: SolutionListItemVO) {
 }
 
 watch(() => route.query, load, { deep: true })
+watch(() => route.query.review, (review) => {
+  if (review === '1' && canModerate.value) void openReview()
+})
 
 onMounted(async () => {
   searchProblems('')
   await load()
   loadPendingCount()
+  if (route.query.review === '1' && canModerate.value) void openReview()
   if (route.query.new === '1' && canPost.value) {
     openCreate()
   }
@@ -346,7 +377,6 @@ onMounted(async () => {
 <template>
   <div class="solution-list">
     <div class="page-head">
-      <div class="oj-eyebrow">solution.index</div>
       <div class="head-row">
         <h1 class="page-title">题解</h1>
         <div class="head-actions">
@@ -357,17 +387,20 @@ onMounted(async () => {
             :hidden="pendingCount === 0"
             class="review-badge"
           >
-            <el-button :icon="CircleCheck" @click="openReview">审核</el-button>
+            <el-button :icon="CircleCheck" @click="openReview">待审队列</el-button>
           </el-badge>
           <el-button v-if="canPost" type="primary" :icon="EditPen" @click="openCreate">
             发布题解
           </el-button>
         </div>
       </div>
-      <p class="page-sub">题解区 · 记录思路、复盘与算法讲解，与讨论区分开</p>
     </div>
 
     <el-card shadow="never" class="main-card">
+      <el-tabs v-model="state.scope" class="solution-scope" @tab-change="changeScope">
+        <el-tab-pane label="公开题解" name="public" />
+        <el-tab-pane v-if="userStore.isLoggedIn" label="我的题解" name="mine" />
+      </el-tabs>
       <div class="filter-bar">
         <div class="filters">
           <el-select
@@ -394,6 +427,16 @@ onMounted(async () => {
             <el-option v-for="d in difficultyOptions" :key="d" :label="`难度 ${d}`" :value="d" />
           </el-select>
           <el-select
+            v-if="mine"
+            v-model="state.reviewStatus"
+            class="filter-author"
+            aria-label="筛选审核状态"
+            @change="onSearch"
+          >
+            <el-option v-for="option in statusOptions" :key="option.value" :label="option.label" :value="option.value" />
+          </el-select>
+          <el-select
+            v-else
             v-model="state.uid"
             filterable
             remote
@@ -456,12 +499,13 @@ onMounted(async () => {
         <div v-for="row in items" :key="row.id" class="sol-row" @click="goDetail(row)">
           <div class="row-main">
             <div class="row-flags">
-              <el-tag v-if="row.status === 'pending'" size="small" type="warning" effect="dark">
+              <el-tag v-if="mine && row.status === 'pending'" size="small" type="warning" effect="dark">
                 待审
               </el-tag>
-              <el-tag v-else-if="row.status === 'rejected'" size="small" type="danger" effect="dark">
+              <el-tag v-else-if="mine && row.status === 'rejected'" size="small" type="danger" effect="dark">
                 已驳回
               </el-tag>
+              <el-tag v-else-if="mine && row.status === 'approved'" size="small" type="success">已发布</el-tag>
               <el-tag
                 v-if="row.problemId"
                 size="small"
@@ -488,13 +532,16 @@ onMounted(async () => {
               </el-tag>
             </div>
             <div class="row-title"><RLink :to="`/solutions/${row.id}`">{{ row.title }}</RLink></div>
+            <p v-if="mine && row.status === 'rejected' && row.reviewReason" class="review-reason">
+              驳回原因：{{ row.reviewReason }}
+            </p>
             <div class="row-meta">
               <span class="author"><UserName :user-id="row.authorId" :name="row.authorName || '匿名'" plain /></span>
               <span class="sep">·</span>
               <span>{{ formatDateTime(row.createdAt) }}</span>
             </div>
           </div>
-          <div class="row-stats">
+          <div v-if="!mine || row.status === 'approved'" class="row-stats">
             <button
               class="like-btn"
               :class="{ liked: row.likedByMe }"
@@ -513,10 +560,8 @@ onMounted(async () => {
         </div>
 
         <div v-if="!loading && items.length === 0" class="empty">
-          <p class="empty-title">{{ targetUid != null ? 'TA 还没有发布题解' : '还没有题解' }}</p>
-          <el-button v-if="canPost" type="primary" text @click="openCreate">
-            来写第一篇 →
-          </el-button>
+          <p class="empty-title">{{ loadFailed ? '题解加载失败' : mine ? '没有符合条件的题解' : '暂无公开题解' }}</p>
+          <el-button v-if="loadFailed" text type="primary" @click="load">重试</el-button>
         </div>
       </div>
 
@@ -576,7 +621,7 @@ onMounted(async () => {
     </el-dialog>
 
     <!-- 审核弹窗（solution.moderate） -->
-    <el-dialog v-model="reviewVisible" title="题解审核" width="900px" top="6vh" destroy-on-close>
+    <el-dialog v-model="reviewVisible" title="题解审核" width="min(900px, calc(100vw - 24px))" top="6vh" destroy-on-close>
       <div v-loading="reviewLoading" class="review-wrap">
         <el-empty v-if="!reviewLoading && reviewItems.length === 0" description="暂无待审题解" />
         <div v-for="row in reviewItems" :key="row.id" class="review-row">
@@ -854,6 +899,17 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 16px;
+}
+
+.solution-scope :deep(.el-tabs__header) {
+  margin-bottom: 14px;
+}
+
+.review-reason {
+  margin: 6px 0;
+  font-size: 13px;
+  color: var(--el-color-danger);
+  overflow-wrap: anywhere;
 }
 
 .review-badge :deep(.el-badge__content) {
