@@ -660,7 +660,8 @@ defineExpose({ loadStatus, clearChat, newConversation, openHistory, loadConversa
 }
 
 .bubble :deep(pre > code:not(.md-code-ln)) {
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .bubble-row.is-mine .bubble {

@@ -625,6 +625,11 @@ public class AiService {
         if (systemPrompt != null && !systemPrompt.isBlank()) {
             sys.append(systemPrompt.trim());
         }
+        if (sys.length() > 0) {
+            sys.append("\n\n");
+        }
+        sys.append("输出代码或伪代码时，请使用 Markdown 围栏代码块，保留缩进和实际换行。"
+                + "默认每条语句或每个伪代码步骤单独一行。");
         if (problemContext != null && !problemContext.isBlank()) {
             if (sys.length() > 0) {
                 sys.append("\n\n");
