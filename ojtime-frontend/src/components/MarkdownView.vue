@@ -442,6 +442,7 @@ function makeColHead(headEl: HTMLElement | null, fallback: string): HTMLElement 
 
 const props = defineProps<{
   content?: string | null
+  aiReply?: boolean
   /**
    * 私信消息 id（2026-10-27）。传入时把气泡内的图片地址改写为
    * `/api/my-files/pm-file/{id}?messageId=`，让收件人也能看到对方发的图。
@@ -454,10 +455,22 @@ const emit = defineEmits<{
   (e: 'run-sample', input: string): void
 }>()
 
+// Keep code untouched when repairing formatting commonly emitted by chat models.
+function normalizeAiReply(content: string): string {
+  const syntax = /^( {0,3})(`{3,}|~{3,})[^\n]*(?:\n[\s\S]*?)?(?:^ {0,3}\2[`~]*[ \t]*(?=\n|$)|(?![\s\S]))|(`+)[^\n]*?\3(?!`)|^( {0,3}#{1,6})(?=[^#\s])|\\\[([\s\S]*?)\\\]|\\\(([^\n]*?)\\\)/gm
+  return content.replace(syntax, (match, _indent, _fence, _inlineCode, heading, display, inline) => {
+    if (heading) return heading + ' '
+    if (display !== undefined) return '\n\n$$\n' + display.trim() + '\n$$\n\n'
+    if (inline !== undefined) return '$' + inline.trim() + '$'
+    return match
+  })
+}
+
 const html = computed(() => {
   const md = props.content ?? ''
   if (!md) return ''
-  const raw = marked.parse(md, { async: false }) as string
+  const source = props.aiReply ? normalizeAiReply(md) : md
+  const raw = marked.parse(source, { async: false, breaks: !!props.aiReply }) as string
   return DOMPurify.sanitize(raw, { ADD_TAGS: ['math'], ADD_ATTR: ['xmlns', 'class', 'style', 'target', 'rel'] })
 })
 

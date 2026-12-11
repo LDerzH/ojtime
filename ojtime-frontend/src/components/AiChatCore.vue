@@ -445,7 +445,7 @@ defineExpose({ loadStatus, clearChat, newConversation, openHistory, loadConversa
             </summary>
             <div class="bubble-think-body">{{ m.reasoning }}</div>
           </details>
-          <MarkdownView v-if="m.role === 'assistant' && m.content" :content="m.content" />
+          <MarkdownView v-if="m.role === 'assistant' && m.content" :content="m.content" ai-reply />
           <div v-else-if="m.role !== 'assistant'" class="bubble-text">{{ m.content }}</div>
           <!-- 正文还没开始时先给个提示，避免气泡空白 -->
           <span
@@ -657,6 +657,10 @@ defineExpose({ loadStatus, clearChat, newConversation, openHistory, loadConversa
   border-radius: 8px;
   background-color: var(--el-fill-color-light);
   color: var(--oj-text);
+}
+
+.bubble :deep(pre > code:not(.md-code-ln)) {
+  white-space: pre;
 }
 
 .bubble-row.is-mine .bubble {
