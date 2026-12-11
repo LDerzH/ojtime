@@ -141,7 +141,8 @@ public class MessageService {
                 .nested(x -> x.eq(Message::getFromId, userId).eq(Message::getToId, me)));
         // 待审/驳回的私信只对发件人可见（收件人看不到），管理员另有审核队列
         qw.and(w -> w.eq(Message::getReviewStatus, "approved").or().eq(Message::getFromId, me));
-        qw.orderByAsc(Message::getCreatedAt).orderByAsc(Message::getId);
+        // 第一页取最新的消息，每页仍按聊天时间正序展示。
+        qw.orderByDesc(Message::getCreatedAt).orderByDesc(Message::getId);
         Page<Message> result = messageMapper.selectPage(new Page<>(p, s), qw);
 
         MessagePageVO vo = new MessagePageVO();
@@ -150,7 +151,7 @@ public class MessageService {
         vo.setSize(result.getSize());
         Map<Long, Problem> problems = loadProblems(result.getRecords().stream()
                 .map(Message::getProblemId).toList());
-        for (Message m : result.getRecords()) {
+        for (Message m : result.getRecords().reversed()) {
             vo.getItems().add(toVO(m, problems.get(m.getProblemId())));
         }
         return vo;

@@ -560,6 +560,7 @@ async function pollMessages() {
   if (!uid) return
   try {
     const data = await getMessagesWith(uid, 1, 200)
+    if (uid !== activeUserId.value || activeMode.value !== 'direct') return
     // 轮询静默合并：无新消息不替换数组，避免整列表重绘造成闪烁
     const exist = new Set(messages.value.map((m) => m.id))
     const arrived = data.items.filter((m) => !exist.has(m.id))
