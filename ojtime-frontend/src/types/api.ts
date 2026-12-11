@@ -1714,6 +1714,7 @@ export interface SolutionListItemVO {
   /** 审核状态：pending / approved / rejected（作者/审核者可见） */
   status?: SolutionStatus
   reviewReason?: string | null
+  reviewedAt?: string | null
   /** 点赞数 */
   likeCount?: number
   /** 当前用户是否已赞 */

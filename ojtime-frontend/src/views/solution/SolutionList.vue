@@ -267,6 +267,12 @@ async function submitCreate() {
 const reviewVisible = ref(false)
 const reviewLoading = ref(false)
 const reviewItems = ref<SolutionListItemVO[]>([])
+const reviewStatus = ref<'pending' | 'rejected'>('pending')
+const reviewPage = ref(1)
+const reviewTotal = ref(0)
+const reviewFailed = ref(false)
+const reviewPageSize = 20
+let reviewRequest = 0
 const pendingCount = ref(0)
 const previewMap = ref<Record<number, string>>({})
 const previewLoading = ref<Record<number, boolean>>({})
@@ -282,22 +288,43 @@ async function loadPendingCount() {
 }
 
 async function loadReview() {
+  const request = ++reviewRequest
   reviewLoading.value = true
+  reviewFailed.value = false
   try {
-    const data = await listSolutions({ page: 1, size: 100, status: 'pending' })
+    const data = await listSolutions({ page: reviewPage.value, size: reviewPageSize, status: reviewStatus.value })
+    if (request !== reviewRequest) return
+    reviewTotal.value = data.total
+    const lastPage = Math.max(1, Math.ceil(data.total / reviewPageSize))
+    if (reviewPage.value > lastPage) {
+      reviewPage.value = lastPage
+      await loadReview()
+      return
+    }
     reviewItems.value = data.items
   } catch {
-    // 错误提示由 request 拦截器统一弹出
+    if (request !== reviewRequest) return
+    reviewItems.value = []
+    reviewTotal.value = 0
+    reviewFailed.value = true
   } finally {
-    reviewLoading.value = false
+    if (request === reviewRequest) reviewLoading.value = false
   }
 }
 
-function openReview() {
+function restartReviewList() {
+  reviewPage.value = 1
+  reviewItems.value = []
+  reviewTotal.value = 0
   previewMap.value = {}
   previewLoading.value = {}
+  void loadReview()
+}
+
+function openReview() {
+  reviewStatus.value = 'pending'
   reviewVisible.value = true
-  loadReview()
+  restartReviewList()
 }
 
 async function togglePreview(row: SolutionListItemVO) {
@@ -387,7 +414,7 @@ onMounted(async () => {
             :hidden="pendingCount === 0"
             class="review-badge"
           >
-            <el-button :icon="CircleCheck" @click="openReview">待审队列</el-button>
+            <el-button :icon="CircleCheck" @click="openReview">题解审核</el-button>
           </el-badge>
           <el-button v-if="canPost" type="primary" :icon="EditPen" @click="openCreate">
             发布题解
@@ -622,8 +649,18 @@ onMounted(async () => {
 
     <!-- 审核弹窗（solution.moderate） -->
     <el-dialog v-model="reviewVisible" title="题解审核" width="min(900px, calc(100vw - 24px))" top="6vh" destroy-on-close>
+      <el-tabs v-model="reviewStatus" @tab-change="restartReviewList">
+        <el-tab-pane label="待审核" name="pending" />
+        <el-tab-pane label="已驳回" name="rejected" />
+      </el-tabs>
       <div v-loading="reviewLoading" class="review-wrap">
-        <el-empty v-if="!reviewLoading && reviewItems.length === 0" description="暂无待审题解" />
+        <el-empty v-if="!reviewLoading && reviewFailed" description="审核列表加载失败">
+          <el-button @click="loadReview">重试</el-button>
+        </el-empty>
+        <el-empty
+          v-else-if="!reviewLoading && reviewItems.length === 0"
+          :description="reviewStatus === 'pending' ? '暂无待审题解' : '暂无已驳回题解'"
+        />
         <div v-for="row in reviewItems" :key="row.id" class="review-row">
           <div class="review-head">
             <span class="review-title" @click="goDetail(row)">{{ row.title }}</span>
@@ -634,8 +671,13 @@ onMounted(async () => {
           <div class="review-meta">
             <span class="author"><UserName :user-id="row.authorId" :name="row.authorName || '匿名'" plain /></span>
             <span class="sep">·</span>
-            <span>{{ formatDateTime(row.createdAt) }}</span>
+            <span>{{ reviewStatus === 'rejected' && row.reviewedAt
+              ? '驳回于 ' + formatDateTime(row.reviewedAt)
+              : '提交于 ' + formatDateTime(row.createdAt) }}</span>
           </div>
+          <p v-if="reviewStatus === 'rejected'" class="review-reason">
+            驳回原因：{{ row.reviewReason || '未记录' }}
+          </p>
           <div v-if="previewMap[row.id] !== undefined" class="review-preview">
             <pre>{{ previewMap[row.id] }}</pre>
           </div>
@@ -643,11 +685,19 @@ onMounted(async () => {
             <el-button size="small" text type="primary" @click="togglePreview(row)">
               {{ previewMap[row.id] !== undefined ? '收起内容' : '查看内容' }}
             </el-button>
-            <el-button size="small" type="success" @click="approveReview(row)">通过</el-button>
-            <el-button size="small" type="danger" plain @click="rejectReview(row)">驳回</el-button>
+            <el-button v-if="reviewStatus === 'pending'" size="small" type="success" @click="approveReview(row)">通过</el-button>
+            <el-button v-if="reviewStatus === 'pending'" size="small" type="danger" plain @click="rejectReview(row)">驳回</el-button>
           </div>
         </div>
       </div>
+      <el-pagination
+        v-if="reviewTotal > reviewPageSize"
+        v-model:current-page="reviewPage"
+        :page-size="reviewPageSize"
+        :total="reviewTotal"
+        layout="prev, pager, next"
+        @current-change="loadReview"
+      />
     </el-dialog>
   </div>
 </template>

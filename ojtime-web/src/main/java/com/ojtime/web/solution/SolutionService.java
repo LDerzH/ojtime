@@ -184,7 +184,10 @@ public class SolutionService {
         } else {
             qw.eq(Solution::getStatus, mod && requestedStatus != null ? requestedStatus : STATUS_APPROVED);
         }
-        qw.orderByDesc(Solution::getCreatedAt);
+        if (mod && !mine && STATUS_REJECTED.equals(requestedStatus)) {
+            qw.orderByDesc(Solution::getReviewedAt);
+        }
+        qw.orderByDesc(Solution::getCreatedAt, Solution::getId);
         Page<Solution> result = solutionMapper.selectPage(new Page<>(p, s), qw);
 
         List<Solution> records = result.getRecords();
@@ -202,7 +205,10 @@ public class SolutionService {
             SolutionListItemVO it = toListItem(sol, names.get(sol.getAuthorId()), problems.get(sol.getProblemId()));
             it.setLikeCount(likeCounts.getOrDefault(sol.getId(), 0L));
             it.setLikedByMe(myLikes.contains(sol.getId()));
-            if (mine || mod) it.setReviewReason(sol.getReviewReason());
+            if (mine || mod) {
+                it.setReviewReason(sol.getReviewReason());
+                it.setReviewedAt(sol.getReviewedAt());
+            }
             vo.getItems().add(it);
         }
         return vo;

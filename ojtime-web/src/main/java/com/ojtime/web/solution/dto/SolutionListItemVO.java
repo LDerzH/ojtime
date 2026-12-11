@@ -40,6 +40,8 @@ public class SolutionListItemVO {
 
     private String reviewReason;
 
+    private OffsetDateTime reviewedAt;
+
     /** 点赞数 */
     private Long likeCount = 0L;
 
