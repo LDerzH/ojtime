@@ -3,7 +3,7 @@ import UserName from '@/components/UserName.vue'
 import { computed, ref, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Download, Refresh, Timer, ArrowDown, Loading } from '@element-plus/icons-vue'
+import { ArrowLeft, Download, Refresh, Timer, ArrowDown, Loading, Setting } from '@element-plus/icons-vue'
 import * as XLSX from 'xlsx'
 import { getContestRanking, getContestAiAnalysisList, generateContestAiAnalysis, getContestAiAnalysisDetail } from '@/api/contest'
 import type { RankingCellVO, RankingRowVO, RankingVO, ContestAiAnalysisListItemVO, ContestAiAnalysisDetailVO, ProblemAnalysisDetailVO } from '@/types/api'
@@ -532,13 +532,13 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
         </div>
 
         <!-- 视图切换：总榜 / 单题榜 -->
-        <div v-if="ranking.problems.length" class="view-switch">
-          <el-radio-group v-model="viewMode" size="small">
+        <div v-if="ranking.problems.length || ranking.rows.length" class="view-switch">
+          <el-radio-group v-if="ranking.problems.length" v-model="viewMode" size="small">
             <el-radio-button value="total">总榜</el-radio-button>
             <el-radio-button value="problem">单题榜</el-radio-button>
           </el-radio-group>
           <el-select
-            v-if="viewMode === 'problem'"
+            v-if="ranking.problems.length && viewMode === 'problem'"
             v-model="selectedProblemId"
             size="small"
             class="problem-select"
@@ -551,15 +551,24 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
               :value="p.problemId"
             />
           </el-select>
+          <div class="ranking-display-settings">
+            <el-popover trigger="click" placement="bottom-end" :width="140" popper-class="ranking-display-popover">
+              <template #reference>
+                <el-button size="small" :icon="Setting" :type="showTeachers ? 'primary' : 'default'" plain>
+                  显示设置
+                </el-button>
+              </template>
+              <el-switch
+                v-model="showTeachers"
+                size="small"
+                active-text="显示教师"
+                aria-label="显示教师"
+              />
+            </el-popover>
+          </div>
         </div>
 
         <div v-if="ranking.problems.length || ranking.rows.length" class="clazz-filter">
-          <el-switch
-            v-model="showTeachers"
-            size="small"
-            active-text="显示教师"
-            aria-label="显示教师"
-          />
           <template v-if="clazzOptions.length">
             <span class="clazz-filter-label">班级</span>
             <el-select
@@ -943,8 +952,13 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
 .view-switch {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   margin-top: 14px;
+  flex-wrap: wrap;
+}
+
+.ranking-display-settings {
+  margin-inline-start: auto;
 }
 
 .clazz-filter {
@@ -981,6 +995,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
 
 .problem-select {
   width: 260px;
+  max-width: 100%;
 }
 
 .table-card {
