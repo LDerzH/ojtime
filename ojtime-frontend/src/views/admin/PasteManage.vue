@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Edit, Refresh, Search, View } from '@element-plus/icons-vue'
 import {
@@ -15,7 +14,6 @@ import {
 import type { AdminPasteDetailVO, AdminPasteListItemVO, AdminPasteStatsVO } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import MarkdownView from '@/components/MarkdownView.vue'
-import { useListQuery } from '@/composables/useListQuery'
 
 /**
  * 云剪贴板后台管理（权限点 paste.manage）。
@@ -57,8 +55,10 @@ function formatBytes(bytes: number | null | undefined): string {
 const rows = ref<AdminPasteListItemVO[]>([])
 const total = ref(0)
 const loading = ref(false)
-const query = reactive({
-  keyword: '',
+const listFailed = ref(false)
+let listRequest = 0
+const state = reactive({
+  kw: '',
   visibility: '' as '' | 'private' | 'public',
   page: 1,
   size: 20,
@@ -68,7 +68,9 @@ const VIS_LABEL: Record<string, string> = { private: '私有', public: '公开' 
 const VIS_TAG: Record<string, 'info' | 'success'> = { private: 'info', public: 'success' }
 
 async function loadList() {
+  const request = ++listRequest
   loading.value = true
+  listFailed.value = false
   try {
     const data = await adminListPastes({
       keyword: state.kw.trim() || undefined,
@@ -76,10 +78,16 @@ async function loadList() {
       page: state.page,
       size: state.size,
     })
+    if (request !== listRequest) return
     rows.value = data.items
     total.value = data.total
+  } catch {
+    if (request !== listRequest) return
+    rows.value = []
+    total.value = 0
+    listFailed.value = true
   } finally {
-    loading.value = false
+    if (request === listRequest) loading.value = false
   }
 }
 
@@ -209,10 +217,6 @@ async function removeRow(row: AdminPasteListItemVO) {
   refreshAll()
 }
 
-const route = useRoute()
-
-watch(() => route.query, load, { deep: true })
-
 onMounted(refreshAll)
 </script>
 
@@ -323,7 +327,9 @@ onMounted(refreshAll)
         </template>
       </el-table-column>
       <template #empty>
-        <el-empty description="暂无剪贴板数据" :image-size="80" />
+        <el-empty :description="listFailed ? '云剪贴板列表加载失败' : '暂无剪贴板数据'" :image-size="80">
+          <el-button v-if="listFailed" @click="loadList">重试</el-button>
+        </el-empty>
       </template>
     </el-table>
 
