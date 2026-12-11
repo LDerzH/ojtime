@@ -93,7 +93,10 @@ public class PmAuditService {
     }
 
     /** 命中后异步 AI 复审：认为没问题就自动放出并补投递通知。 */
-    public void submitAiSecondOpinion(Long messageId, String content, String label, String engine, Runnable onRelease) {
+    public void submitAiSecondOpinion(Long messageId, String content, AuditDispatcher.Verdict verdict, Runnable onRelease) {
+        if (verdict.manualOnly()) return;
+        String label = verdict.label();
+        String engine = verdict.engine();
         try {
             EXEC.execute(() -> {
                 try {

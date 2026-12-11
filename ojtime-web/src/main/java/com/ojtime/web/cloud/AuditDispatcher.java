@@ -75,7 +75,15 @@ public class AuditDispatcher {
             if (isStaff()) {
                 return null;
             }
-            String sample = text.length() > 2000 ? text.substring(0, 2000) : text;
+            AuditLinkPolicy.Sample prepared = AuditLinkPolicy.prepare(text, s.siteBaseUrl());
+            if (prepared.externalLink()) {
+                return new Verdict(true, "站外链接待人工核对", "link", 0);
+            }
+            String auditText = prepared.text();
+            if (auditText.isBlank()) {
+                return null;
+            }
+            String sample = auditText.length() > 2000 ? auditText.substring(0, 2000) : auditText;
 
             if (!s.tryConsume()) {
                 log.info("内容审核今日额度已用尽，放行");
@@ -103,7 +111,7 @@ public class AuditDispatcher {
                     var gen = aiProvider.generate("CONTENT_AUDIT", SYSTEM_PROMPT, sample);
                     Verdict v = parseAiOutput(gen == null ? null : gen.getText());
                     if (v != null) {
-                        if (v.risky()) {
+                        if (v.requiresReview()) {
                             log.info("审核命中[AI助手]: scope={} uid={} label={}", scope, uid, v.label());
                             writeLog(uid, scope, sample, v.label(), "ai");
                         }
@@ -135,7 +143,9 @@ public class AuditDispatcher {
             if (p == null || !p.available()) {
                 return AiOpinion.unknown("AI 助手未配置");
             }
-            String userPrompt = "待审内容：\n" + content
+            var s = settings;
+            String auditText = AuditLinkPolicy.prepare(content, s == null ? null : s.siteBaseUrl()).text();
+            String userPrompt = "待审内容：\n" + auditText
                     + "\n\n机器初判的违规标签：" + (hitLabel == null ? "未知" : hitLabel)
                     + "\n\n请结合语义判断：这段内容真的应该被隐藏吗？"
                     + "注意：正常的题目讨论、代码讨论、学术交流不应被隐藏，即使出现个别语气词；"
@@ -240,11 +250,14 @@ public class AuditDispatcher {
     /**
      * 审核结论。
      *
-     * @param risky      是否违规
+     * @param requiresReview 是否进入待审队列
      * @param label      违规标签
-     * @param engine     命中引擎：ai / aliyun
+     * @param engine     来源：ai / aliyun / link
      * @param confidence 置信度
      */
-    public record Verdict(boolean risky, String label, String engine, int confidence) {
+    public record Verdict(boolean requiresReview, String label, String engine, int confidence) {
+        public boolean manualOnly() {
+            return "link".equals(engine);
+        }
     }
 }

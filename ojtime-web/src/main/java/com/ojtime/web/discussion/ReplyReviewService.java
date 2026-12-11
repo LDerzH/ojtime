@@ -193,9 +193,6 @@ public class ReplyReviewService {
         String body = passed
                 ? "同学你好：\n\n"
                 + "你在讨论《#" + r.getDiscussionId() + "》下的回复已通过复核，现已正常展示，其他同学可以看到。\n\n"
-                + "这条回复最初被系统拦截，是因为其中包含个别不雅用词。经人工复核，确认你的表达本意是在交流解题思路，"
-                + "并不存在人身攻击或违规内容，因此予以放行。\n\n"
-                + "OJTime 是大家共同的学习空间，建议今后交流时尽量使用文明用语，这样你的思路也能被更多同学愉快地看到。\n\n"
                 + "查看：[点此进入讨论](/discussions/" + r.getDiscussionId() + ")\n\n"
                 + "—— OJTime 管理组"
                 : "同学你好：\n\n"

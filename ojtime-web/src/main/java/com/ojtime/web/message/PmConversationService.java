@@ -307,7 +307,7 @@ public class PmConversationService {
         Long ownerGradeId = ownerRow == null ? null : ownerRow.getGradeId();
         boolean auditScope = !content.isEmpty() && pmAuditService.inScope(fromGradeId, ownerGradeId);
         AuditDispatcher.Verdict verdict = auditScope ? pmAuditService.audit(cu.id(), content) : null;
-        boolean risky = verdict != null && verdict.risky();
+        boolean pendingReview = verdict != null && verdict.requiresReview();
 
         Message m = new Message();
         m.setFromId(cu.id());
@@ -315,7 +315,7 @@ public class PmConversationService {
         m.setConversationId(convId);
         m.setContent(content);
         m.setProblemId(problemId);
-        if (risky) {
+        if (pendingReview) {
             m.setReviewStatus("pending");
             m.setReviewLabel(verdict.label());
             m.setReviewEngine(verdict.engine());
@@ -340,10 +340,10 @@ public class PmConversationService {
         final String groupTitle = conv.getTitle();
         final String fromName = fromUserRow != null ? fromUserRow.getUsername() : String.valueOf(cu.id());
 
-        if (risky) {
+        if (pendingReview) {
             // 待审不转发 QQ；AI 复审放行后补发（带群名前缀）
             final Long mid = saved.getId();
-            pmAuditService.submitAiSecondOpinion(mid, content, verdict.label(), verdict.engine(), () -> {
+            pmAuditService.submitAiSecondOpinion(mid, content, verdict, () -> {
                 try {
                     pmForwardService.forwardGroupMessage(groupTitle, cu.id(), fromName,
                             fwdContent, fwdFileId, fwdFileName, fwdIsImage);

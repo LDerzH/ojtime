@@ -693,7 +693,7 @@ async function doSend() {
         type: 'warning',
         duration: 8000,
         showClose: true,
-        message: '内容涉嫌违规，这条私信暂未送达，目前仅你自己可见。请勿重复发送，管理员会尽快复核。',
+        message: '私信正在等待审核，审核通过后送达。请勿重复发送。',
         offset: 60,
       })
     }

@@ -98,7 +98,7 @@ public class DiscussionReplyService {
         SpamGuardFacade.check(cu.id(), MuteScope.POST, String.valueOf(id), content);
         // 内容审核（主方案阿里云，失败自动切 AI 助手）
         AuditDispatcher.Verdict verdict = AuditDispatcher.audit("discussion", cu.id(), content);
-        boolean risky = verdict != null && verdict.risky();
+        boolean pendingReview = verdict != null && verdict.requiresReview();
         // 「回复某条回复」：校验 parentId 存在、属于本帖、未删除
         Long parentId = req.getParentId();
         Long parentAuthorId = null;
@@ -121,8 +121,8 @@ public class DiscussionReplyService {
         r.setAuthorId(cu.id());
         r.setParentId(parentId);
         r.setDeleted(false);
-        if (risky) {
-            // 命中违规：先存为待审（默认不对外显示，仅作者与管理员可见）
+        if (pendingReview) {
+            // 待复核内容先写入人工审核队列。
             r.setReviewStatus("pending");
             r.setReviewLabel(verdict.label());
             r.setReviewEngine(verdict.engine());
@@ -132,8 +132,8 @@ public class DiscussionReplyService {
         }
         discussionReplyMapper.insert(r);
 
-        // 命中违规：异步跑 AI 语义复审，合适就自动放出（无论结果如何都留在人工队列）
-        if (risky) {
+        // 自动审核命中后异步复审。站外链接直接等待人工处理。
+        if (pendingReview && !verdict.manualOnly()) {
             final Long replyId = r.getId();
             final String savedContent = content;
             final String hitLabel = verdict.label();
@@ -159,7 +159,7 @@ public class DiscussionReplyService {
 
         // 回复站内信通知（全站）：主帖作者 + 被回复回复作者（去重、排除自己）；fail-open、提交后执行
         // 待审内容不触发通知，避免扩散
-        if (!risky) {
+        if (!pendingReview) {
             replyNotifier.notifyReply("讨论", d.getTitle(), "/discussions/" + id, content,
                     cu.id(), d.getAuthorId(), parentAuthorId);
         }
@@ -167,7 +167,7 @@ public class DiscussionReplyService {
         DiscussionReply saved = discussionReplyMapper.selectById(r.getId());
         DiscussionReplyVO vo = toVO(saved);
         // 告知前端：本内容进入审核（前端据此弹提示）
-        vo.setPendingReview(risky);
+        vo.setPendingReview(pendingReview);
         return vo;
     }
 

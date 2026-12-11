@@ -239,7 +239,7 @@ public class MessageService {
         boolean auditScope = !content.isEmpty() && pmAuditService.inScope(fromGradeId, toGradeId);
         com.ojtime.web.cloud.AuditDispatcher.Verdict verdict = auditScope
                 ? pmAuditService.audit(cu.id(), content) : null;
-        boolean risky = verdict != null && verdict.risky();
+        boolean pendingReview = verdict != null && verdict.requiresReview();
 
         // 单聊会话 find-or-create（历史私信已由迁移脚本回填）
         Long conversationId = pmConversationService.findOrCreateDirect(cu.id(), toId);
@@ -250,7 +250,7 @@ public class MessageService {
         m.setConversationId(conversationId);
         m.setContent(content);
         m.setProblemId(problemId);
-        if (risky) {
+        if (pendingReview) {
             m.setReviewStatus("pending");
             m.setReviewLabel(verdict.label());
             m.setReviewEngine(verdict.engine());
@@ -270,17 +270,15 @@ public class MessageService {
         pmConversationService.touch(conversationId, saved.getCreatedAt());
 
         // 命中审核：异步 AI 语义复审，认为没问题就自动放出并补发站内信→QQ 转发
-        if (risky) {
+        if (pendingReview) {
             final Long mid = saved.getId();
             final String savedContent = content;
-            final String hitLabel = verdict.label();
-            final String hitEngine = verdict.engine();
             final String finalContent = content;
             final Long finalToId = toId;
             final Long finalFromId = cu.id();
             final UserFile finalFile = userFile;
             final boolean finalHasFile = hasFile;
-            pmAuditService.submitAiSecondOpinion(mid, savedContent, hitLabel, hitEngine, () -> {
+            pmAuditService.submitAiSecondOpinion(mid, savedContent, verdict, () -> {
                 try {
                     Message fresh = messageMapper.selectById(mid);
                     User fu = userMapper.selectById(finalFromId);

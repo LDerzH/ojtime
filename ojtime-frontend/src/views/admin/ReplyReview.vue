@@ -91,6 +91,7 @@ async function doReject(it: ReplyReviewItem) {
 function engineLabel(e: string | null) {
   if (e === 'aliyun') return '阿里云'
   if (e === 'ai') return 'AI 助手'
+  if (e === 'link') return '人工审核'
   return e || '—'
 }
 

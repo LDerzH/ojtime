@@ -393,7 +393,7 @@ async function submitReply() {
         duration: 8000,
         showClose: true,
         dangerouslyUseHTMLString: false,
-        message: '内容涉嫌违规，目前仅你自己可见。请勿重复发送，管理员会尽快复核。',
+        message: '回复已提交审核，目前仅你自己可见。请勿重复发送。',
         offset: 60,
       })
     } else {

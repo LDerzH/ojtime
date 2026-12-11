@@ -100,6 +100,10 @@ public class CloudAuditSettings {
         return defBool(ENABLED, false);
     }
 
+    String siteBaseUrl() {
+        return raw("site.baseUrl");
+    }
+
     /** 解析逗号分隔的年级 id 集合（忽略空项与非法值）。 */
     public java.util.Set<Long> gradeIds(String key) {
         String raw = raw(key);
