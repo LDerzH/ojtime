@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { onMounted, reactive, ref, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
@@ -402,7 +403,9 @@ onMounted(load)
           <b class="oj-num fail">{{ grantResult.failed }}</b>
         </div>
         <el-table :data="grantResult.items" size="small" max-height="240">
-          <el-table-column prop="username" label="用户名" min-width="140" />
+          <el-table-column prop="username" label="用户名" min-width="140">
+          <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.username" fallback="—" plain /></template>
+        </el-table-column>
           <el-table-column label="结果" width="90" align="center">
             <template #default="{ row }">
               <el-tag size="small" :type="row.ok ? 'success' : 'danger'" effect="plain">

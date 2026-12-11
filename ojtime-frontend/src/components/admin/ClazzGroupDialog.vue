@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { assignClazzGroup, deleteClazzGroup, getClazzGroups, saveClazzGroup, setClazzGroupLeader } from '@/api/clazz'
@@ -117,8 +118,12 @@ function setLeader(groupId: number, userId: number) {
           <el-button type="primary" :disabled="busy || !selectedStudents.length" @click="assign">批量调组</el-button>
         </div>
         <el-table :data="studentRows" size="small" max-height="280" empty-text="暂无学生">
-          <el-table-column prop="username" label="用户名" min-width="125" />
-          <el-table-column prop="realname" label="姓名" min-width="100" />
+          <el-table-column prop="username" label="用户名" min-width="125">
+          <template #default="{ row }"><UserName :user-id="row.userId" :name="row.username" fallback="—" plain /></template>
+        </el-table-column>
+          <el-table-column prop="realname" label="姓名" min-width="100">
+          <template #default="{ row }"><UserName :user-id="row.userId" :name="row.realname" fallback="—" plain /></template>
+        </el-table-column>
           <el-table-column prop="groupName" label="小组" min-width="125" />
           <el-table-column label="组内角色" width="100">
             <template #default="{ row }">{{ row.leader ? '组长' : '—' }}</template>

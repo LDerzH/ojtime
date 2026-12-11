@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -270,9 +271,11 @@ onMounted(() => {
 
           <el-table v-loading="loading" :data="items" stripe>
             <el-table-column prop="userId" label="ID" width="80" />
-            <el-table-column prop="username" label="用户名" min-width="130" />
+            <el-table-column prop="username" label="用户名" min-width="130">
+          <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.username" fallback="—" plain /></template>
+        </el-table-column>
             <el-table-column label="真实姓名" min-width="120">
-              <template #default="{ row }">{{ row.realname || '-' }}</template>
+              <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.realname || '-'" plain /></template>
             </el-table-column>
             <el-table-column label="年级" min-width="110">
               <template #default="{ row }">{{ row.gradeName || '-' }}</template>

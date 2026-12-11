@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 /**
  * 头像审核（阶段207，被动审核）。
  *
@@ -157,9 +158,11 @@ onMounted(load)
           </el-image>
         </template>
       </el-table-column>
-      <el-table-column prop="username" label="用户名" min-width="140" />
+      <el-table-column prop="username" label="用户名" min-width="140">
+          <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.username" fallback="—" plain /></template>
+        </el-table-column>
       <el-table-column prop="realname" label="真名" min-width="110">
-        <template #default="{ row }">{{ row.realname || '—' }}</template>
+        <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.realname || '—'" plain /></template>
       </el-table-column>
       <el-table-column label="状态" width="100" align="center">
         <template #default="{ row }">

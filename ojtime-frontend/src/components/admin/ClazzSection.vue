@@ -514,7 +514,9 @@ onMounted(() => {
 
       <el-table v-loading="memberLoading" :data="members" size="small" class="member-table">
         <el-table-column prop="userId" label="ID" width="80" />
-        <el-table-column prop="username" label="用户名" min-width="130" />
+        <el-table-column prop="username" label="用户名" min-width="130">
+          <template #default="{ row }"><UserName :user-id="row.userId" :name="row.username" fallback="—" plain /></template>
+        </el-table-column>
         <el-table-column prop="realname" label="姓名" min-width="110">
           <template #default="{ row }"><UserName :user-id="row.userId" :name="row.realname || '-'" plain /></template>
         </el-table-column>

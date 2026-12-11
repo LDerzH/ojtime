@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
@@ -311,7 +312,7 @@ onMounted(() => {
               <el-table-column prop="userId" label="用户 ID" width="90" />
               <el-table-column prop="username" label="用户名" width="120">
                 <template #default="{ row }">
-                  <span>{{ row.username || '—' }}</span>
+                  <span><UserName :user-id="row.userId" :name="row.username || '—'" plain /></span>
                 </template>
               </el-table-column>
               <el-table-column label="运势" min-width="140">

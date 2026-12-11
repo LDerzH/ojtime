@@ -6,6 +6,7 @@ interface BadgeState {
   /** userId → 佩戴中的徽章（缓存） */
   cache: Record<number, BadgeLiteVO[]>
   cheaters: Record<number, number>
+  loadedAt: Record<number, number>
   /** 待批量拉取的 userId 队列 */
   pending: number[]
   /** 防抖定时器句柄 */
@@ -22,6 +23,7 @@ export const useBadgeStore = defineStore('badges', {
   state: (): BadgeState => ({
     cache: {},
     cheaters: {},
+    loadedAt: {},
     pending: [],
     timer: null,
   }),
@@ -36,7 +38,8 @@ export const useBadgeStore = defineStore('badges', {
     /** 确保某用户的佩戴徽章已加载（命中缓存即返回）。 */
     ensure(userId?: number | null) {
       if (userId === null || userId === undefined) return
-      if (this.cache[userId] !== undefined) return
+      if (this.cache[userId] !== undefined && Date.now() - (this.loadedAt[userId] ?? 0) < 60000) return
+      delete this.cache[userId]
       if (!this.pending.includes(userId)) this.pending.push(userId)
       this.schedule()
     },
@@ -62,6 +65,7 @@ export const useBadgeStore = defineStore('badges', {
       // 先占位，避免同一批重复请求
       need.forEach((id) => {
         this.cache[id] = []
+        this.loadedAt[id] = Date.now()
       })
       try {
         const res = await getDisplayedBadges(need)
@@ -107,6 +111,7 @@ export const useBadgeStore = defineStore('badges', {
     /** 失效某用户缓存（下次 ensure 重新拉取）。 */
     invalidate(userId: number) {
       delete this.cache[userId]
+      delete this.loadedAt[userId]
     },
   },
 })

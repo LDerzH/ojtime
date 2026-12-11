@@ -295,6 +295,12 @@ onMounted(() => {
   loadProfile()
 })
 
+watch(isCheater, (marked, previous) => {
+  if (marked || !previous) return
+  void loadProfile()
+  void loadBadgeDefs()
+})
+
 watch(userId, () => {
   profile.value = null
   records.value = []

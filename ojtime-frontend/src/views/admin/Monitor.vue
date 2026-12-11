@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { getMonitorSnapshot, getMonitorOnlineUsers } from '@/api/monitor'
@@ -351,10 +352,12 @@ const sysCpuPct = computed(() => loadPct(snap.value?.cpu.systemCpuLoad ?? -1))
               empty-text="当前无人在线"
               max-height="420"
             >
-              <el-table-column prop="username" label="用户名" min-width="140" />
+              <el-table-column prop="username" label="用户名" min-width="140">
+          <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.username" fallback="—" plain /></template>
+        </el-table-column>
               <el-table-column label="姓名" min-width="120">
                 <template #default="{ row }">
-                  {{ row.realname || '-' }}
+                  <UserName :user-id="row.userId ?? row.id" :name="row.realname || '-'" plain />
                 </template>
               </el-table-column>
               <el-table-column label="最后活跃" min-width="180">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh, Search, User, Delete } from '@element-plus/icons-vue'
@@ -154,10 +155,12 @@ onMounted(load)
       <el-table-column prop="userId" label="用户ID" width="100" />
       <el-table-column prop="username" label="用户名" width="180">
         <template #default="{ row }">
-          <span class="username">{{ row.username }}</span>
+          <span class="username"><UserName :user-id="row.userId ?? row.id" :name="row.username" plain /></span>
         </template>
       </el-table-column>
-      <el-table-column prop="realname" label="真实姓名" width="150" />
+      <el-table-column prop="realname" label="真实姓名" width="150">
+          <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.realname" fallback="—" plain /></template>
+        </el-table-column>
       <el-table-column prop="grade" label="年级" width="120" />
       <el-table-column prop="school" label="学校" min-width="180" />
       <el-table-column label="操作" width="120" fixed="right">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { ref } from 'vue'
 import type { BatchRolesResultVO, RoleBriefVO } from '@/types/api'
 
@@ -38,7 +39,9 @@ defineExpose({ open })
         </ul>
       </el-alert>
       <el-table :data="batchRoleResult.details" size="small" max-height="360">
-        <el-table-column prop="username" label="用户名" min-width="120" />
+        <el-table-column prop="username" label="用户名" min-width="120">
+          <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.username" fallback="—" plain /></template>
+        </el-table-column>
         <el-table-column label="新增角色" min-width="130">
           <template #default="{ row }">
             <span v-if="row.added && row.added.length">{{ row.added.map((r: RoleBriefVO) => r.name).join('、') }}</span>

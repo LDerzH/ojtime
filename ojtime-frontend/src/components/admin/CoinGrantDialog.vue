@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { adminAdjustCoin, batchAdjustCoin } from '@/api/shop'
@@ -272,7 +273,9 @@ defineExpose({ open })
             size="small"
             max-height="240"
           >
-            <el-table-column prop="username" label="用户名" min-width="120" />
+            <el-table-column prop="username" label="用户名" min-width="120">
+          <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.username" fallback="—" plain /></template>
+        </el-table-column>
             <el-table-column label="金额" width="90" align="right">
               <template #default="{ row }">
                 <span class="oj-num" :class="row.amount > 0 ? 'amt-in' : 'amt-out'">

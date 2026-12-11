@@ -297,7 +297,9 @@ onMounted(async () => {
 
       <el-table v-loading="participantLoading" :data="participants" size="small" class="participant-table">
         <el-table-column prop="userId" label="ID" width="80" />
-        <el-table-column prop="username" label="用户名" min-width="140" />
+        <el-table-column prop="username" label="用户名" min-width="140">
+          <template #default="{ row }"><UserName :user-id="row.userId" :name="row.username" fallback="—" plain /></template>
+        </el-table-column>
         <el-table-column prop="realname" label="姓名" min-width="120">
           <template #default="{ row }"><UserName :user-id="row.userId" :name="row.realname || '-'" plain /></template>
         </el-table-column>

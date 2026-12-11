@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -312,10 +313,10 @@ async function doAdjust() {
       <el-table v-loading="overviewLoading" :data="overviewRows" height="420" stripe @row-click="viewRecord">
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column label="用户名" min-width="130">
-          <template #default="{ row }">{{ row.username }}</template>
+          <template #default="{ row }"><UserName :user-id="row.userId" :name="row.username" plain /></template>
         </el-table-column>
         <el-table-column label="姓名" min-width="100">
-          <template #default="{ row }">{{ row.realname || '—' }}</template>
+          <template #default="{ row }"><UserName :user-id="row.userId" :name="row.realname || '—'" plain /></template>
         </el-table-column>
         <el-table-column label="当前哇点" width="110" align="right">
           <template #default="{ row }"><span class="oj-num">{{ row.balance }}</span></template>

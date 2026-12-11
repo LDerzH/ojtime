@@ -311,9 +311,11 @@ function refresh() {
             class="clickable-table"
             @row-click="onOverviewRowClick"
           >
-            <el-table-column prop="username" label="用户名" min-width="130" sortable />
+            <el-table-column prop="username" label="用户名" min-width="130" sortable>
+          <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.username" fallback="—" plain /></template>
+        </el-table-column>
             <el-table-column label="姓名" min-width="110">
-              <template #default="{ row }">{{ row.realname || '-' }}</template>
+              <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.realname || '-'" plain /></template>
             </el-table-column>
             <el-table-column prop="acCount" label="AC" width="90" align="right" sortable />
             <el-table-column prop="submitCount" label="提交" width="90" align="right" sortable />

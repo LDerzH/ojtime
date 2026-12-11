@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { ref } from 'vue'
 import type { BatchGradeResultVO } from '@/types/api'
 
@@ -23,7 +24,9 @@ defineExpose({ open })
         <b class="oj-num">{{ batchResult.notFound }}</b> 人
       </p>
       <el-table :data="batchResult.results" size="small" max-height="360">
-        <el-table-column prop="username" label="用户名" min-width="140" />
+        <el-table-column prop="username" label="用户名" min-width="140">
+          <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.username" fallback="—" plain /></template>
+        </el-table-column>
         <el-table-column label="结果" width="90" align="center">
           <template #default="{ row }">
             <el-tag size="small" :type="row.ok ? 'success' : 'danger'" effect="plain">
