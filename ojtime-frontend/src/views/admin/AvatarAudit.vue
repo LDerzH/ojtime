@@ -159,7 +159,7 @@ onMounted(load)
         </template>
       </el-table-column>
       <el-table-column prop="username" label="用户名" min-width="140">
-          <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.username" fallback="—" plain /></template>
+          <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.username" fallback="—" hide-badges /></template>
         </el-table-column>
       <el-table-column prop="realname" label="真名" min-width="110">
         <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.realname || '—'" plain /></template>

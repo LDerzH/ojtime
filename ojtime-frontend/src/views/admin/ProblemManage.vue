@@ -355,7 +355,7 @@ onMounted(async () => {
         <el-table-column prop="pid" label="编号" width="100" />
         <el-table-column label="标题" min-width="260">
           <template #default="{ row }">
-            {{ row.title }}
+            <RouterLink :to="`/problems/${encodeURIComponent(row.pid)}`" target="_blank" class="admin-object-link" rel="noopener">{{ row.title }}</RouterLink>
             <el-tag v-if="!row.isPublic" size="small" type="info" effect="plain" class="tag-hidden">
               已隐藏
             </el-tag>

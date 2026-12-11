@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=${MAVEN_REPO:-$HOME/.m2/repository}
-mvn "$@" -Dmaven.repo.local="$repo" -Dtest=JudgeDispatcherTest,AuditLinkPolicyTest -Dsurefire.failIfNoSpecifiedTests=false "-DargLine=-javaagent:$repo/net/bytebuddy/byte-buddy-agent/1.14.19/byte-buddy-agent-1.14.19.jar" clean package
+mvn "$@" -Dmaven.repo.local="$repo" -Dtest=JudgeDispatcherTest,AuditLinkPolicyTest,ReportTargetContentTest -Dsurefire.failIfNoSpecifiedTests=false "-DargLine=-javaagent:$repo/net/bytebuddy/byte-buddy-agent/1.14.19/byte-buddy-agent-1.14.19.jar" clean package
 cd ojtime-frontend
 if [[ -n "${OJTIME_NODE_MODULES:-}" ]]; then
   python3 - "$OJTIME_NODE_MODULES" <<'PY'

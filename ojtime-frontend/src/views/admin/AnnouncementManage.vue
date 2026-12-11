@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RLink from '@/components/RLink.vue'
 import { onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -128,7 +129,7 @@ onMounted(async () => {
       <el-table v-loading="loading" :data="items" stripe>
         <el-table-column label="标题" min-width="240">
           <template #default="{ row }">
-            <span :class="{ 'title-highlight': row.highlight }">{{ row.title }}</span>
+            <RLink :to="`/announcements/${row.id}`" class="admin-object-link" target="_blank" :class="{ 'title-highlight': row.highlight }">{{ row.title }}</RLink>
           </template>
         </el-table-column>
         <el-table-column label="高亮" width="90" align="center">

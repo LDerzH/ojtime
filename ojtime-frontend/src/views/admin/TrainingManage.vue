@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RLink from '@/components/RLink.vue'
 import { onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -135,7 +136,7 @@ onMounted(() => {
 
       <el-table v-loading="loading" :data="items" stripe>
         <el-table-column label="标题" min-width="200">
-          <template #default="{ row }">{{ row.title }}</template>
+          <template #default="{ row }"><RLink :to="`/training/${row.id}`" class="admin-object-link" target="_blank">{{ row.title }}</RLink></template>
         </el-table-column>
         <el-table-column label="描述" min-width="220">
           <template #default="{ row }">

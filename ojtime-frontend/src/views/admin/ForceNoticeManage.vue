@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AdminTextPreview from '@/components/admin/AdminTextPreview.vue'
 import { useUserStore } from '@/stores/user'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -250,7 +251,12 @@ onMounted(() => {
       </div>
 
       <el-table v-loading="loadingRecords" :data="records" size="small" stripe>
-        <el-table-column prop="title" label="标题" min-width="180" show-overflow-tooltip />
+        <el-table-column label="标题" min-width="180">
+          <template #default="{ row }">
+            <div>{{ row.title }}</div>
+            <AdminTextPreview :title="row.title" :text="row.content" />
+          </template>
+        </el-table-column>
         <el-table-column label="范围" width="110">
           <template #default="{ row }">{{ targetText(row) }}</template>
         </el-table-column>

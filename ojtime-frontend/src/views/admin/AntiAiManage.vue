@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useUserStore } from '@/stores/user'
 import UserName from '@/components/UserName.vue'
+import RLink from '@/components/RLink.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { Search, Refresh, Plus, View, Close, CircleCheck } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -144,11 +145,6 @@ async function submitMark() {
   }
 }
 
-// 跳转到用户资料页
-function goToUser(userId: number) {
-  window.open(`/user/${userId}`, '_blank')
-}
-
 // ---- 解除作弊者标记 ----
 const unmarkDialogVisible = ref(false)
 const unmarkForm = reactive({ userId: '' })
@@ -267,20 +263,24 @@ onMounted(load)
       </el-table-column>
       <el-table-column label="用户" width="160">
         <template #default="{ row }">
-          <div
-            class="user-cell clickable"
-            @click="goToUser(row.userId)"
-            title="点击查看用户资料"
-          >
-            <span class="uname"><UserName :user-id="row.userId" :name="row.username || '#' + row.userId" plain /></span>
+          <div class="user-cell">
+            <span class="uname"><UserName :user-id="row.userId" :name="row.username || '#' + row.userId" hide-badges /></span>
             <span v-if="row.realname" class="rname"><UserName :user-id="row.userId" :name="row.realname" plain /></span>
           </div>
         </template>
       </el-table-column>
       <el-table-column label="题目" min-width="180" show-overflow-tooltip>
         <template #default="{ row }">
-          <span v-if="row.problemPid" class="prob-pid">#{{ row.problemPid }}</span>
-          <span>{{ row.problemTitle || '-' }}</span>
+          <RLink v-if="row.problemPid" :to="`/problems/${encodeURIComponent(row.problemPid)}`" class="admin-object-link" target="_blank">
+            {{ row.problemTitle || row.problemPid }}
+          </RLink>
+          <span v-else>{{ row.problemTitle || '—' }}</span>
+          <div v-if="row.recordId && permissions.can('record.view.staff')">
+            <RLink :to="`/records/${row.recordId}`" class="admin-object-link" target="_blank">查看提交</RLink>
+          </div>
+          <div v-if="row.contestId">
+            <RLink :to="`/contests/${row.contestId}`" class="admin-object-link" target="_blank">{{ row.contestTitle || '查看比赛' }}</RLink>
+          </div>
         </template>
       </el-table-column>
       <el-table-column prop="matchedVar" label="命中变量" width="160" show-overflow-tooltip>
@@ -301,7 +301,7 @@ onMounted(load)
               :icon="View"
               @click.stop="viewCode(row)"
             >
-              查看全文
+              查看代码片段
             </el-button>
           </div>
           <span v-else class="muted">-</span>

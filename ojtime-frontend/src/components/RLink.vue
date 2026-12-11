@@ -39,14 +39,15 @@ function onClick(e: MouseEvent) {
     return
   }
   // 左键单击：阻止整页跳转，改走 SPA
-  e.preventDefault()
   if (props.stop) e.stopPropagation()
+  if (props.target && props.target.toLowerCase() !== '_self') return
+  e.preventDefault()
   router.push(props.to as never)
 }
 </script>
 
 <template>
-  <a :href="href" :target="target" class="r-link" @click="onClick"><slot /></a>
+  <a :href="href" :target="target" :rel="target?.toLowerCase() === '_blank' ? 'noopener' : undefined" class="r-link" @click="onClick"><slot /></a>
 </template>
 
 <style scoped>

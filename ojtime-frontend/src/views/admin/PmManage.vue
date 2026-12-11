@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
@@ -442,10 +443,10 @@ onMounted(() => {
                     :selectable="convSelectable"
                   />
                   <el-table-column label="发件人" width="130" show-overflow-tooltip>
-                    <template #default="{ row }">{{ row.fromUsername }}</template>
+                    <template #default="{ row }"><UserName :user-id="row.fromId" :name="row.fromUsername" hide-badges /></template>
                   </el-table-column>
                   <el-table-column label="收件人" width="130" show-overflow-tooltip>
-                    <template #default="{ row }">{{ row.toUsername }}</template>
+                    <template #default="{ row }"><UserName :user-id="row.toId" :name="row.toUsername" hide-badges /></template>
                   </el-table-column>
                   <el-table-column label="内容" min-width="240" show-overflow-tooltip>
                     <template #default="{ row }">
@@ -529,10 +530,10 @@ onMounted(() => {
           >
             <el-table-column type="selection" width="46" />
             <el-table-column label="发件人" width="120" show-overflow-tooltip>
-              <template #default="{ row }">{{ row.fromUsername }}</template>
+              <template #default="{ row }"><UserName :user-id="row.fromId" :name="row.fromUsername" hide-badges /></template>
             </el-table-column>
             <el-table-column label="收件人" width="120" show-overflow-tooltip>
-              <template #default="{ row }">{{ row.toUsername }}</template>
+              <template #default="{ row }"><UserName :user-id="row.toId" :name="row.toUsername" hide-badges /></template>
             </el-table-column>
             <el-table-column label="内容" min-width="240" show-overflow-tooltip>
               <template #default="{ row }">

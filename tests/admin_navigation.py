@@ -31,8 +31,10 @@ def serve(route):
         elif path == '/api/admin/pm-reviews':
             data = dict(total=3, items=[], pendingCount=3, aiApprovedCount=0)
         elif path == '/api/admin/reports' and parse_qs(uri.query).get('status') == ['pending']:
-            data = [dict(id=1, targetType='discussion', status='pending', targetId=8),
+            data = [dict(id=1, targetType='discussion', status='pending', targetId=8, parentDiscussionId=8, targetTitle='示例举报', targetSnippet='正文摘要', targetAuthorId=42, targetAuthorName='作者'),
                     dict(id=2, targetType='reply', status='pending', targetId=9)]
+        elif path == '/api/admin/reports/1/content':
+            data = dict(text='原始  文本\n<div>仅显示原文</div>', attachmentName='example.txt')
         elif path == '/api/realname/pending':
             data = dict(total=4, items=[])
         elif path == '/api/solutions/pending-count':
@@ -68,6 +70,20 @@ with sync_playwright() as pw:
     expect(page).to_have_url('http://ojtime.test/admin/reports')
     expect(page.get_by_role('heading', name='举报处理')).to_be_visible()
     expect(menu.get_by_role('link', name='举报处理')).to_have_attribute('aria-current', 'page')
+    reported_row = page.locator('tr').filter(has_text='示例举报')
+    expect(reported_row.get_by_role('link', name='作者')).to_have_attribute('href', '/user/42')
+    with page.expect_request('**/api/admin/reports/1/content'):
+        reported_row.get_by_role('button', name='查看原文').click()
+    preview = page.get_by_role('dialog', name='示例举报')
+    expect(preview.locator('pre')).to_be_visible()
+    assert preview.locator('pre').text_content() == '原始  文本\n<div>仅显示原文</div>'
+    assert preview.locator('pre div').count() == 0
+    expect(preview.get_by_text('附件 example.txt')).to_be_visible()
+    with page.expect_popup() as new_tab:
+        preview.get_by_role('link', name='打开讨论').click()
+    new_tab.value.close()
+    expect(page).to_have_url('http://ojtime.test/admin/reports')
+    preview.get_by_role('button', name='关闭', exact=True).last.click()
     expect(review).to_have_attribute('aria-expanded', 'true')
 
     page.goto('http://ojtime.test/admin/review-todo?tab=reply')

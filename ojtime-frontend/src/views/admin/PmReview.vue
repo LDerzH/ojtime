@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
+import AdminTextPreview from '@/components/admin/AdminTextPreview.vue'
 /**
  * 私信内容复审（阶段212）。
  *
@@ -133,15 +135,16 @@ onMounted(load)
       <el-table-column label="发件人 → 收件人" width="200">
         <template #default="{ row }">
           <div class="pm-users">
-            <span class="pm-from">{{ row.fromName || 'uid ' + row.fromId }}</span>
+            <UserName :user-id="row.fromId" :name="row.fromName || 'uid ' + row.fromId" hide-badges />
             <span class="pm-arrow">→</span>
-            <span class="pm-to">{{ row.toName || 'uid ' + row.toId }}</span>
+            <UserName :user-id="row.toId" :name="row.toName || 'uid ' + row.toId" hide-badges />
           </div>
         </template>
       </el-table-column>
       <el-table-column label="内容" min-width="320" show-overflow-tooltip>
         <template #default="{ row }">
           <div class="content">{{ row.content || ('[文件] ' + (row.fileName || '')) }}</div>
+          <AdminTextPreview title="私信原文" :text="row.content" :attachment-name="row.fileName" />
         </template>
       </el-table-column>
       <el-table-column label="命中" width="150">

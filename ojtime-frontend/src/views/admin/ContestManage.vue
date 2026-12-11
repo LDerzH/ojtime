@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RLink from '@/components/RLink.vue'
 import UserName from '@/components/UserName.vue'
 import { onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -218,7 +219,7 @@ onMounted(async () => {
 
       <el-table v-loading="loading" :data="items" stripe>
         <el-table-column label="标题" min-width="200">
-          <template #default="{ row }">{{ row.title }}</template>
+          <template #default="{ row }"><RLink :to="`/contests/${row.id}`" class="admin-object-link" target="_blank">{{ row.title }}</RLink></template>
         </el-table-column>
         <el-table-column label="类型" width="80" align="center">
           <template #default="{ row }">

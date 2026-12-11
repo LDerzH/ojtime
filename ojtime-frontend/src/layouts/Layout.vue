@@ -191,6 +191,8 @@ async function backToOwner() {
 }
 
 .admin-page { min-width: 0; }
+.admin-page :deep(.admin-object-link) { color: var(--el-color-primary); }
+.admin-page :deep(.admin-object-link:hover) { text-decoration: underline; }
 @media (max-width: 960px) {
   .admin-wrapper { grid-template-columns: minmax(0, 1fr); }
 }

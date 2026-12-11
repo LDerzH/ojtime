@@ -36,6 +36,11 @@ public class AdminReportController {
         return ApiResult.ok(reportService.adminList(status, userId));
     }
 
+    @GetMapping("/{id}/content")
+    public ApiResult<ReportService.TargetContent> content(@PathVariable Long id) {
+        return ApiResult.ok(reportService.targetContent(id));
+    }
+
     /** POST /api/admin/reports/{id}/handle 处理举报（delete / ignore）。 */
     @PostMapping("/{id}/handle")
     public ApiResult<ReportVO> handle(@PathVariable Long id,

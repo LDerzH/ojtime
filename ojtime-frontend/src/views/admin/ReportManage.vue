@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { adminListReports, handleReport } from '@/api/report'
+import { adminListReports, getReportTargetContent, handleReport } from '@/api/report'
 import type { ReportStatus, ReportVO } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
 import RLink from '@/components/RLink.vue'
+import UserName from '@/components/UserName.vue'
+import AdminTextPreview from '@/components/admin/AdminTextPreview.vue'
 
 const userStore = useUserStore()
 
@@ -102,22 +104,33 @@ onMounted(load)
               <div v-if="row.targetTitle" class="target-title">{{ row.targetTitle }}</div>
               <div class="target-snippet">{{ row.targetSnippet || '（无内容）' }}</div>
             </div>
-            <RLink
-              v-if="row.parentDiscussionId"
-              :to="`/discussions/${row.parentDiscussionId}`"
-              class="target-link"
-            >查看讨论 →</RLink>
+            <div class="target-actions">
+              <AdminTextPreview
+                :title="row.targetTitle || '被举报内容'"
+                :load="() => getReportTargetContent(row.id)"
+              >
+                <template v-if="row.parentDiscussionId && !row.targetDeleted" #actions>
+                  <RLink :to="`/discussions/${row.parentDiscussionId}`" target="_blank" class="target-link">打开讨论</RLink>
+                </template>
+              </AdminTextPreview>
+              <RLink
+                v-if="row.parentDiscussionId && !row.targetDeleted"
+                :to="`/discussions/${row.parentDiscussionId}`"
+                target="_blank"
+                class="target-link"
+              >打开讨论</RLink>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="作者" width="120">
           <template #default="{ row }">
-            <span v-if="row.targetAuthorName">{{ row.targetAuthorName }}</span>
+            <UserName v-if="row.targetAuthorId" :user-id="row.targetAuthorId" :name="row.targetAuthorName" hide-badges />
             <span v-else class="cell-muted">—</span>
           </template>
         </el-table-column>
         <el-table-column label="举报人" width="120">
           <template #default="{ row }">
-            <span v-if="row.reporterName">{{ row.reporterName }}</span>
+            <UserName v-if="row.reporterId" :user-id="row.reporterId" :name="row.reporterName" hide-badges />
             <span v-else class="cell-muted">—</span>
           </template>
         </el-table-column>
@@ -167,6 +180,7 @@ onMounted(load)
   color: var(--oj-text-muted);
 }
 
+.target-actions { display: flex; align-items: center; gap: 12px; }
 .target-link {
   color: var(--el-color-primary);
   font-size: 13px;

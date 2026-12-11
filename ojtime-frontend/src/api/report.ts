@@ -15,6 +15,11 @@ export function adminListReports(params: { status?: string; userId?: number } = 
   return request.get<unknown, ReportVO[]>('/admin/reports', { params })
 }
 
+/** 查看举报目标的原文及附件名称。 */
+export function getReportTargetContent(id: number) {
+  return request.get<unknown, { text: string | null; attachmentName: string | null }>(`/admin/reports/${id}/content`)
+}
+
 /** 处理举报（content.moderate）：delete 删除内容 / ignore 忽略 */
 export function handleReport(id: number, data: ReportHandleRequest) {
   return request.post<unknown, ReportVO>(`/admin/reports/${id}/handle`, data)

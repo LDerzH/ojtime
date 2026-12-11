@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AdminTextPreview from '@/components/admin/AdminTextPreview.vue'
 import UserName from '@/components/UserName.vue'
 /**
  * 内容复审（阶段211）。
@@ -139,10 +140,15 @@ onMounted(load)
       <el-table-column prop="content" label="内容" min-width="300" show-overflow-tooltip>
         <template #default="{ row }">
           <div class="content">{{ row.content }}</div>
+          <AdminTextPreview title="讨论回复原文" :text="row.content">
+            <template v-if="row.discussionId" #actions>
+              <RouterLink :to="`/discussions/${row.discussionId}`" target="_blank">打开讨论</RouterLink>
+            </template>
+          </AdminTextPreview>
         </template>
       </el-table-column>
       <el-table-column label="作者" width="130">
-        <template #default="{ row }"><UserName :user-id="row.authorId" :name="row.authorName || ('uid ' + row.authorId)" plain /></template>
+        <template #default="{ row }"><UserName :user-id="row.authorId" :name="row.authorName || ('uid ' + row.authorId)" hide-badges /></template>
       </el-table-column>
       <el-table-column label="命中" width="150">
         <template #default="{ row }">

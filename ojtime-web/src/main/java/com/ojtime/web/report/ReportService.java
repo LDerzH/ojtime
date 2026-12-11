@@ -166,6 +166,34 @@ public class ReportService {
                 .toList();
     }
 
+    public record TargetContent(String text, String attachmentName) {}
+
+    /** 按举报单读取目标原文，避免在列表中传输全文。 */
+    public TargetContent targetContent(Long id) {
+        PermissionService.require(PermKeys.CONTENT_MODERATE, "无权查看举报原文");
+        Report report = reportMapper.selectById(id);
+        if (report == null) {
+            throw new ResourceNotFoundException("举报不存在: id=" + id);
+        }
+        Long targetId = report.getTargetId();
+        return switch (report.getTargetType()) {
+            case TYPE_DISCUSSION -> {
+                Discussion target = discussionMapper.selectById(targetId);
+                yield new TargetContent(target == null ? null : target.getContent(), null);
+            }
+            case TYPE_REPLY -> {
+                DiscussionReply target = discussionReplyMapper.selectById(targetId);
+                yield new TargetContent(target == null ? null : target.getContent(), null);
+            }
+            case TYPE_PM -> {
+                Message target = messageMapper.selectById(targetId);
+                yield target == null ? new TargetContent(null, null)
+                        : new TargetContent(target.getContent(), target.getFileName());
+            }
+            default -> new TargetContent(null, null);
+        };
+    }
+
     /** 处理举报（content.moderate）：delete=删除内容并置 resolved，ignore=置 ignored。 */
     @Transactional
     @Audit(action = "report.handle", targetType = "report", idArg = 0)
