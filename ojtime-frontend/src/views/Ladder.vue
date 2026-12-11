@@ -86,7 +86,8 @@ onMounted(() => {
     <div class="page-head">
       <div class="oj-eyebrow">ladder</div>
       <h1 class="page-title">天梯</h1>
-      <p class="page-sub">公平的实力分：只看名次，赢强手加分多，稳定发挥稳步上升。</p>
+      <p class="page-sub">根据排位胜负和对手的天梯分计算 Elo。</p>
+      <RouterLink v-if="userStore.isLoggedIn" to="/duels">参加双人对战 →</RouterLink>
     </div>
 
     <!-- 我的天梯 -->
@@ -112,7 +113,7 @@ onMounted(() => {
         </div>
         <div class="my-stat">
           <div class="my-stat-num oj-num">{{ me.contestsCount }}</div>
-          <div class="my-stat-label">已计赛场次</div>
+          <div class="my-stat-label">排位场次</div>
         </div>
         <div class="my-stat">
           <div

@@ -208,6 +208,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/Ladder.vue'),
         meta: { title: '天梯' },
       },
+      {
+        path: 'duels',
+        name: 'duels',
+        component: () => import('@/views/Duels.vue'),
+        meta: { title: '双人对战' },
+      },
       // ---- 状态页（入口在页脚） ----
       {
         path: 'status',

@@ -149,6 +149,7 @@ const navItems: NavItem[] = [
   // 2026-11-11 旧训练系统软下线（个性化学习规划替代）：移除「训练」「我的训练」入口，路由同步摘除
   { path: '/contests', label: '比赛' },
   { path: '/ranking', label: '排行榜' },
+  { path: '/duels', label: '对战', loginOnly: true },
   { path: '/ladder', label: '天梯' },
   { path: '/announcements', label: '公告' },
   { path: '/discussions', label: '讨论' },
