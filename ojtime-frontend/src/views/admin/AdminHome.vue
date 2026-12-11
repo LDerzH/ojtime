@@ -48,7 +48,7 @@ interface AdminCard {
 
 /** 分区元数据（顺序即展示顺序） */
 const ZONES: { key: ZoneKey; title: string; sub: string }[] = [
-  { key: 'teaching', title: '教学管理', sub: '布置作业、维护题库与班级、查看学生进度' },
+  { key: 'teaching', title: '教学管理', sub: '维护班级和题目标签、查看学生进度' },
   // 2026-11-18 plan 模块未整体上线，学习规划分区摘除（卡片同步摘除），后端部署齐后恢复
   // { key: 'plan', title: '学习规划', sub: '精编知识点、题目标注与班级掌握看板，支撑个性化训练任务' },
   { key: 'risk', title: '用户与风控', sub: '名册实名、审核队列、违规处置、积分与角色' },
@@ -59,30 +59,6 @@ const ZONES: { key: ZoneKey; title: string; sub: string }[] = [
 /** 管理控制台卡片（二期：按「教学 / 用户与风控 / 运营 / 系统」四区组织；perm 判定逻辑保持不变） */
 const otherCards: AdminCard[] = [
   // —— 教学区 ——
-  {
-    path: '/admin/contests',
-    title: '作业与比赛',
-    desc: '新建和管理作业、比赛',
-    perm: 'contest.create',
-    icon: Trophy,
-    zone: 'teaching',
-  },
-  {
-    path: '/admin/training',
-    title: '题单管理',
-    desc: '编排和维护题单',
-    perm: 'training.create',
-    icon: Collection,
-    zone: 'teaching',
-  },
-  {
-    path: '/admin/problems',
-    title: '题目管理',
-    desc: '维护题面、测试数据和题目配置',
-    perm: 'problem.create',
-    icon: Files,
-    zone: 'teaching',
-  },
   {
     path: '/admin/stats',
     title: '学习进度',
