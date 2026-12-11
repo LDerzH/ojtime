@@ -679,10 +679,10 @@ onMounted(async () => {
             驳回原因：{{ row.reviewReason || '未记录' }}
           </p>
           <div v-if="previewMap[row.id] !== undefined" class="review-preview">
-            <pre>{{ previewMap[row.id] }}</pre>
+            <pre v-text="previewMap[row.id]" />
           </div>
           <div class="review-actions">
-            <el-button size="small" text type="primary" @click="togglePreview(row)">
+            <el-button size="small" text type="primary" :loading="previewLoading[row.id]" @click="togglePreview(row)">
               {{ previewMap[row.id] !== undefined ? '收起内容' : '查看内容' }}
             </el-button>
             <el-button v-if="reviewStatus === 'pending'" size="small" type="success" @click="approveReview(row)">通过</el-button>
@@ -1020,8 +1020,7 @@ onMounted(async () => {
 
 .review-preview pre {
   margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
+  white-space: pre;
   font-size: 13px;
   color: var(--oj-text-secondary);
   font-family: var(--oj-font-mono, monospace);
