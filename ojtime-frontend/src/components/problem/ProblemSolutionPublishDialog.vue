@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, reactive, ref } from 'vue'
+import SolutionBodyEditor from '@/components/SolutionBodyEditor.vue'
+import { confirmSolutionFormat } from '@/utils/solutionFormat'
+import { computed, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { createSolution } from '@/api/solution'
 import type { ProblemVO } from '@/types/api'
 import { limitOf } from '@/composables/useContentLimits'
 import { useDialogDraft } from '@/composables/useDialogDraft'
 
-// 编辑器体积较大，懒加载（不进主包）
-const MarkdownEditor = defineAsyncComponent(() => import('@/components/MarkdownEditor.vue'))
 
 const props = defineProps<{
   problem: ProblemVO | null
@@ -64,6 +64,7 @@ async function submitSolution() {
     ElMessage.warning('内容超出字数上限，请删减后再发布')
     return
   }
+  if (!await confirmSolutionFormat(solForm.content)) return
   solSubmitting.value = true
   try {
     const created = await createSolution({
@@ -111,7 +112,7 @@ defineExpose({ open })
         />
       </el-form-item>
       <el-form-item label="正文">
-        <MarkdownEditor v-model="solForm.content" placeholder="支持 Markdown 与 $LaTeX$ 公式" :rows="12" :maxlength="solContentMax" />
+        <SolutionBodyEditor v-model="solForm.content" :maxlength="solContentMax" />
       </el-form-item>
     </el-form>
     <template #footer>

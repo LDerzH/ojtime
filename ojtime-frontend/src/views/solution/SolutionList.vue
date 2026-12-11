@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import SolutionBodyEditor from '@/components/SolutionBodyEditor.vue'
+import { confirmSolutionFormat } from '@/utils/solutionFormat'
 import UserName from '@/components/UserName.vue'
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import MarkdownView from '@/components/MarkdownView.vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { CircleCheck, EditPen, Search } from '@element-plus/icons-vue'
@@ -18,8 +21,6 @@ import { useListQuery } from '@/composables/useListQuery'
 defineOptions({ name: 'SolutionList' })
 
 
-// 编辑器体积较大，懒加载（不进主包）
-const MarkdownEditor = defineAsyncComponent(() => import('@/components/MarkdownEditor.vue'))
 
 const route = useRoute()
 const router = useRouter()
@@ -242,6 +243,7 @@ async function submitCreate() {
     ElMessage.warning('内容超出字数上限，请删减后再发布')
     return
   }
+  if (!await confirmSolutionFormat(formData.value.content)) return
   submitting.value = true
   try {
     const created = await createSolution({
@@ -638,7 +640,7 @@ onMounted(async () => {
           />
         </el-form-item>
         <el-form-item label="正文">
-          <MarkdownEditor v-model="formData.content" placeholder="支持 Markdown 与 $LaTeX$ 公式" :rows="12" :maxlength="solContentMax" />
+          <SolutionBodyEditor v-model="formData.content" :maxlength="solContentMax" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -675,11 +677,19 @@ onMounted(async () => {
               ? '驳回于 ' + formatDateTime(row.reviewedAt)
               : '提交于 ' + formatDateTime(row.createdAt) }}</span>
           </div>
+          <el-tag v-if="row.reviewRound" size="small" effect="plain">第 {{ row.reviewRound }} 轮送审</el-tag>
           <p v-if="reviewStatus === 'rejected'" class="review-reason">
             驳回原因：{{ row.reviewReason || '未记录' }}
           </p>
-          <div v-if="previewMap[row.id] !== undefined" class="review-preview">
-            <pre v-text="previewMap[row.id]" />
+          <div v-if="previewMap[row.id] !== undefined" class="review-comparison">
+            <section>
+              <h4>提交原文</h4>
+              <div class="review-preview"><pre v-text="previewMap[row.id]" /></div>
+            </section>
+            <section>
+              <h4>发布预览</h4>
+              <div class="review-preview"><MarkdownView :content="previewMap[row.id]" /></div>
+            </section>
           </div>
           <div class="review-actions">
             <el-button size="small" text type="primary" :loading="previewLoading[row.id]" @click="togglePreview(row)">
@@ -1008,6 +1018,23 @@ onMounted(async () => {
   margin: 0 6px;
 }
 
+.review-comparison {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 10px;
+}
+
+.review-comparison h4 {
+  margin: 0;
+  color: var(--oj-text-secondary);
+  font-size: 13px;
+}
+
+@media (max-width: 650px) {
+  .review-comparison { grid-template-columns: minmax(0, 1fr); }
+}
+
 .review-preview {
   margin-top: 8px;
   padding: 10px 12px;
@@ -1018,7 +1045,7 @@ onMounted(async () => {
   overflow: auto;
 }
 
-.review-preview pre {
+.review-preview > pre {
   margin: 0;
   white-space: pre;
   font-size: 13px;

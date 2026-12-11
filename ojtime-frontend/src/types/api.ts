@@ -1715,6 +1715,7 @@ export interface SolutionListItemVO {
   status?: SolutionStatus
   reviewReason?: string | null
   reviewedAt?: string | null
+  reviewRound?: number
   /** 点赞数 */
   likeCount?: number
   /** 当前用户是否已赞 */
@@ -1742,6 +1743,7 @@ export interface SolutionDetailVO {
   reviewReason?: string | null
   /** 审核时间 */
   reviewedAt?: string | null
+  reviewRound?: number
   /** 审核人 id */
   reviewedBy?: number | null
   /** 点赞数 */

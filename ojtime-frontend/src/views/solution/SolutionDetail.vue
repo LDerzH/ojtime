@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SolutionBodyEditor from '@/components/SolutionBodyEditor.vue'
+import { confirmSolutionFormat } from '@/utils/solutionFormat'
 import { computed, defineAsyncComponent, onMounted, reactive, ref, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -351,6 +353,18 @@ function openEdit() {
   editVisible.value = true
 }
 
+watch(
+  () => [route.query.edit, route.params.id, detail.value?.id, isAuthor.value] as const,
+  ([edit, routeId, id, author]) => {
+    if (edit !== '1' || !author || id !== Number(routeId)) return
+    openEdit()
+    const query = { ...route.query }
+    delete query.edit
+    void router.replace({ query })
+  },
+  { flush: 'post' },
+)
+
 async function submitEdit() {
   if (!detail.value || !editFormRef.value) return
   try {
@@ -370,14 +384,15 @@ async function submitEdit() {
     ElMessage.warning('内容超出字数上限，请删减后再保存')
     return
   }
+  if (!await confirmSolutionFormat(editForm.content)) return
   editSubmitting.value = true
   try {
-    await updateSolution(detail.value.id, {
+    const updated = await updateSolution(detail.value.id, {
       title: editForm.title.trim(),
       content: editForm.content,
       problemId: editForm.problemId,
     })
-    ElMessage.success('已保存')
+    ElMessage.success(updated.status === 'pending' ? '已保存，等待审核' : '已保存')
     editVisible.value = false
     await load()
   } catch {
@@ -622,7 +637,7 @@ watchEffect(() => {
           <el-input v-model="editForm.title" :maxlength="solTitleMax" show-word-limit />
         </el-form-item>
         <el-form-item label="正文">
-          <MarkdownEditor v-model="editForm.content" :rows="12" :maxlength="solContentMax" />
+          <SolutionBodyEditor v-model="editForm.content" :maxlength="solContentMax" />
         </el-form-item>
       </el-form>
       <template #footer>

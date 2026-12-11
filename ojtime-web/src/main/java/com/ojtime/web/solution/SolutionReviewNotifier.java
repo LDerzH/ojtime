@@ -15,7 +15,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 public class SolutionReviewNotifier {
-    public record Pending(Long solutionId, Long authorId) {}
+    public record Pending(Long solutionId, Long authorId, int reviewRound) {}
+    public record Rejected(Long solutionId, Long authorId, String reason) {}
 
     private static final Logger log = LoggerFactory.getLogger(SolutionReviewNotifier.class);
     private final JdbcTemplate jdbc;
@@ -35,10 +36,7 @@ public class SolutionReviewNotifier {
     @TransactionalEventListener
     public void deliver(Pending event) {
         try {
-            Long sender = jdbc.queryForList("""
-                    SELECT id FROM users WHERE is_system IS TRUE OR username = 'admin'
-                    ORDER BY (is_system IS TRUE) DESC, id LIMIT 1
-                    """, Long.class).stream().findFirst().orElse(null);
+            Long sender = systemSender();
             if (sender == null) {
                 log.warn("题解审核通知缺少系统发件人: solution={}", event.solutionId());
                 return;
@@ -53,25 +51,52 @@ public class SolutionReviewNotifier {
                     )
                     """, Long.class, sender, event.authorId(), PermKeys.SOLUTION_MODERATE);
             for (Long recipient : recipients) {
-                try {
-                    transaction.executeWithoutResult(status -> {
-                        Long conversation = conversations.findOrCreateDirect(sender, recipient);
-                        Message message = new Message();
-                        message.setFromId(sender);
-                        message.setToId(recipient);
-                        message.setConversationId(conversation);
-                        message.setContent("有新题解等待审核。"
-                                + " [查看题解 #" + event.solutionId() + "](/solutions/" + event.solutionId() + ")"
-                                + " · [打开审核列表](/solutions?review=1)");
-                        messages.insert(message);
-                        conversations.touch(conversation, message.getCreatedAt());
-                    });
-                } catch (RuntimeException e) {
-                    log.warn("发送题解审核通知失败: solution={} recipient={}", event.solutionId(), recipient, e);
-                }
+                send(sender, recipient, event.solutionId(), "有题解等待第 " + event.reviewRound() + " 轮审核。"
+                        + " [查看题解 #" + event.solutionId() + "](/solutions/" + event.solutionId() + ")"
+                        + " · [打开审核列表](/solutions?review=1)");
             }
         } catch (RuntimeException e) {
             log.warn("查询题解审核通知接收人失败: solution={}", event.solutionId(), e);
+        }
+    }
+    @TransactionalEventListener
+    public void deliverRejection(Rejected event) {
+        try {
+            Long sender = systemSender();
+            if (sender == null || sender.equals(event.authorId())) return;
+            // 驳回理由按纯文本引用，防止理由中的 Markdown 改变通知链接。
+            String reason = event.reason().replaceAll("[\\r\\n]+", " ")
+                    .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                    .replace("[", "&#91;").replace("]", "&#93;");
+            send(sender, event.authorId(), event.solutionId(), "你的题解 #" + event.solutionId()
+                    + " 已被驳回。\n\n驳回原因：" + reason
+                    + "\n\n[修改后重新送审](/solutions/" + event.solutionId() + "?edit=1)");
+        } catch (RuntimeException e) {
+            log.warn("题解驳回通知失败: solution={}", event.solutionId(), e);
+        }
+    }
+
+    private Long systemSender() {
+        return jdbc.queryForList("""
+                SELECT id FROM users WHERE is_system IS TRUE OR username = 'admin'
+                ORDER BY (is_system IS TRUE) DESC, id LIMIT 1
+                """, Long.class).stream().findFirst().orElse(null);
+    }
+
+    private void send(Long sender, Long recipient, Long solutionId, String body) {
+        try {
+            transaction.executeWithoutResult(status -> {
+                Long conversation = conversations.findOrCreateDirect(sender, recipient);
+                Message message = new Message();
+                message.setFromId(sender);
+                message.setToId(recipient);
+                message.setConversationId(conversation);
+                message.setContent(body);
+                messages.insert(message);
+                conversations.touch(conversation, message.getCreatedAt());
+            });
+        } catch (RuntimeException e) {
+            log.warn("发送题解审核通知失败: solution={} recipient={}", solutionId, recipient, e);
         }
     }
 }

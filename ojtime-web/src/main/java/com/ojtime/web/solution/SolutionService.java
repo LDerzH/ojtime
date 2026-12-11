@@ -208,6 +208,7 @@ public class SolutionService {
             if (mine || mod) {
                 it.setReviewReason(sol.getReviewReason());
                 it.setReviewedAt(sol.getReviewedAt());
+                it.setReviewRound(sol.getReviewRound());
             }
             vo.getItems().add(it);
         }
@@ -295,6 +296,7 @@ public class SolutionService {
         sol.setViews(0);
         sol.setDeleted(false);
         sol.setStatus(teacherIdentity ? STATUS_APPROVED : STATUS_PENDING);
+        sol.setReviewRound(1);
         if (teacherIdentity) {
             // 免审直接通过，记录审核信息以便追溯
             sol.setReviewedAt(OffsetDateTime.now());
@@ -358,6 +360,8 @@ public class SolutionService {
                 || !Objects.equals(oldProblemId, sol.getProblemId());
         boolean needsReview = changed && cu.id().equals(sol.getAuthorId()) && !roleService.isTeacherIdentity(cu.id());
         if (needsReview) {
+            boolean requeued = !STATUS_PENDING.equals(previousStatus);
+            if (requeued) sol.setReviewRound(sol.getReviewRound() + 1);
             solutionMapper.update(null, new LambdaUpdateWrapper<Solution>()
                     .eq(Solution::getId, id)
                     .set(Solution::getTitle, sol.getTitle())
@@ -365,10 +369,11 @@ public class SolutionService {
                     .set(Solution::getProblemId, sol.getProblemId())
                     .set(Solution::getUpdatedAt, sol.getUpdatedAt())
                     .set(Solution::getStatus, STATUS_PENDING)
+                    .set(Solution::getReviewRound, sol.getReviewRound())
                     .set(Solution::getReviewReason, null)
                     .set(Solution::getReviewedBy, null)
                     .set(Solution::getReviewedAt, null));
-            if (!STATUS_PENDING.equals(previousStatus)) publishPending(sol);
+            if (requeued) publishPending(sol);
             return buildDetail(solutionMapper.selectById(id));
         }
         solutionMapper.updateById(sol);
@@ -434,6 +439,10 @@ public class SolutionService {
                 .set(Solution::getReviewedAt, now)
                 .set(Solution::getReviewedBy, cu.id())
                 .set(Solution::getUpdatedAt, now));
+        if (STATUS_REJECTED.equals(newStatus) && (!STATUS_REJECTED.equals(sol.getStatus())
+                || !Objects.equals(sol.getReviewReason(), newReason))) {
+            events.publishEvent(new SolutionReviewNotifier.Rejected(id, sol.getAuthorId(), newReason));
+        }
         return buildDetail(solutionMapper.selectById(id));
     }
 
@@ -541,6 +550,7 @@ public class SolutionService {
         vo.setUpdatedAt(sol.getUpdatedAt());
         vo.setStatus(sol.getStatus());
         vo.setReviewReason(sol.getReviewReason());
+        vo.setReviewRound(sol.getReviewRound());
         vo.setReviewedAt(sol.getReviewedAt());
         vo.setReviewedBy(sol.getReviewedBy());
         vo.setLikeCount(reactionService.count(ReactionService.TYPE_SOLUTION, sol.getId()));
@@ -604,7 +614,7 @@ public class SolutionService {
     }
 
     private void publishPending(Solution solution) {
-        events.publishEvent(new SolutionReviewNotifier.Pending(solution.getId(), solution.getAuthorId()));
+        events.publishEvent(new SolutionReviewNotifier.Pending(solution.getId(), solution.getAuthorId(), solution.getReviewRound()));
     }
 
     private void requireProblemExists(Long id) {

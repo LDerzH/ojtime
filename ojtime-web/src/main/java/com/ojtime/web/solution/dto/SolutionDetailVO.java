@@ -47,6 +47,8 @@ public class SolutionDetailVO {
     /** 驳回理由（作者/审核者可见） */
     private String reviewReason;
 
+    private Integer reviewRound;
+
     /** 审核时间 */
     private OffsetDateTime reviewedAt;
 

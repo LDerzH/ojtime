@@ -40,6 +40,8 @@ public class SolutionListItemVO {
 
     private String reviewReason;
 
+    private Integer reviewRound;
+
     private OffsetDateTime reviewedAt;
 
     /** 点赞数 */

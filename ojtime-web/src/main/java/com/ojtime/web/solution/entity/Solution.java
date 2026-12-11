@@ -55,6 +55,8 @@ public class Solution {
     /** 驳回理由（rejected 时填写，作者可见） */
     private String reviewReason;
 
+    private Integer reviewRound;
+
     /** 审核时间 */
     private OffsetDateTime reviewedAt;
 
