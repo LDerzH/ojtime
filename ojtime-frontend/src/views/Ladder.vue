@@ -130,9 +130,7 @@ onMounted(() => {
         <el-table :data="me.changes" size="small" stripe max-height="320">
           <el-table-column label="对战" min-width="200">
             <template #default="{ row }">
-              <router-link class="contest-link" :to="`/contests/${row.contestId}`">
-                {{ row.contestTitle || `比赛 #${row.contestId}` }}
-              </router-link>
+              {{ row.contestTitle || `对战 #${row.contestId}` }}
             </template>
           </el-table-column>
           <el-table-column label="名次" width="90" align="center">

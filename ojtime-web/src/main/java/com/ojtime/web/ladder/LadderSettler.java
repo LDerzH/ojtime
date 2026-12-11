@@ -12,7 +12,6 @@ import com.ojtime.web.ladder.entity.UserRating;
 import com.ojtime.web.ladder.mapper.LadderSettledContestMapper;
 import com.ojtime.web.ladder.mapper.RatingChangeMapper;
 import com.ojtime.web.ladder.mapper.UserRatingMapper;
-import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
@@ -37,7 +36,6 @@ import java.util.Set;
  * 占位（{@code ON CONFLICT DO NOTHING}），认领成功才写明细；整场在单个事务内完成，
  * 崩溃回滚后下次可重来，并发只有一方赢。</p>
  */
-@Service
 public class LadderSettler {
 
     private static final int MAX_DETAIL_ROWS = 100;

@@ -402,18 +402,7 @@ onBeforeUnmount(() => {
           v-model:maxPixels="fileMaxPixels"
         />
 
-        <LadderSettingsSection
-          v-model:enabled="ladderEnabled"
-          v-model:initialRating="ladderInitialRating"
-          v-model:k="ladderK"
-          v-model:minRating="ladderMinRating"
-          v-model:maxRating="ladderMaxRating"
-          v-model:minParticipants="ladderMinParticipants"
-          v-model:includeKinds="ladderIncludeKinds"
-          v-model:rules="ladderRules"
-          v-model:tiers="ladderTiers"
-          v-model:note="ladderNote"
-        />
+        <LadderSettingsSection v-model:tiers="ladderTiers" />
 
         <AntiAiSettingsSection
           v-model:enabled="antiAiEnabled"
