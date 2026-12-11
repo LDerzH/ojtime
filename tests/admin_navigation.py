@@ -1,0 +1,94 @@
+import mimetypes
+import os
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from playwright.sync_api import expect, sync_playwright
+
+build = Path(__file__).resolve().parents[1] / 'ojtime-frontend/dist'
+owner_permissions = [
+    'discuss.moderate', 'content.moderate', 'user.view', 'realname.review', 'solution.moderate',
+    'stats.view', 'system.setting', 'system.sensitive', 'system.monitor', 'system.audit',
+    'system.backup', 'pm.view', 'mute.view', 'ai.manage', 'paste.manage',
+]
+limited_requests = []
+
+def serve(route):
+    uri = urlparse(route.request.url)
+    path = uri.path
+    limited = route.request.headers.get('authorization') == 'Bearer limited'
+    if path.startswith('/api/'):
+        if limited:
+            limited_requests.append(path)
+        data = []
+        if path == '/api/auth/me':
+            data = dict(id=99, username='fixture', permissions=['content.moderate'] if limited else owner_permissions,
+                        realnameStatus=2, isOwner=not limited)
+        elif path in ('/api/settings', '/api/admin/settings'):
+            data = {}
+        elif path == '/api/admin/reply-reviews':
+            data = dict(total=2, items=[], pendingCount=2, aiApprovedCount=0)
+        elif path == '/api/admin/pm-reviews':
+            data = dict(total=3, items=[], pendingCount=3, aiApprovedCount=0)
+        elif path == '/api/admin/reports' and parse_qs(uri.query).get('status') == ['pending']:
+            data = [dict(id=1, targetType='discussion', status='pending', targetId=8),
+                    dict(id=2, targetType='reply', status='pending', targetId=9)]
+        elif path == '/api/realname/pending':
+            data = dict(total=4, items=[])
+        elif path == '/api/solutions/pending-count':
+            data = dict(count=5)
+        route.fulfill(json=dict(code=0, data=data))
+        return
+    asset = build / path.lstrip('/')
+    if not asset.is_file():
+        asset = build / 'index.html'
+    route.fulfill(path=str(asset), content_type=mimetypes.guess_type(asset)[0] or 'application/octet-stream')
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'), args=['--no-sandbox'])
+    page = browser.new_page(viewport=dict(width=1440, height=900))
+    page.route('http://ojtime.test/**', serve)
+    page.add_init_script("localStorage.setItem('ojtime_token','owner')")
+    page.goto('http://ojtime.test/admin')
+    menu = page.get_by_role('navigation', name='管理菜单')
+    expect(menu.get_by_role('link', name='功能总览')).to_be_visible()
+    expect(page.get_by_role('heading', name='审核待办')).to_be_visible()
+    expect(page.locator('.queue-card').filter(has_text='题解审核')).to_have_text('题解审核5')
+    expect(page.locator('.queue-card').filter(has_text='私信复审')).to_have_text('私信复审3')
+    page.locator('.queue-card').filter(has_text='举报处理').click()
+    expect(page).to_have_url('http://ojtime.test/admin/reports')
+    expect(page.get_by_role('heading', name='举报处理')).to_be_visible()
+    expect(menu.get_by_role('link', name='举报处理')).to_have_attribute('aria-current', 'page')
+
+    page.goto('http://ojtime.test/admin/review-todo?tab=reply')
+    expect(page).to_have_url('http://ojtime.test/admin/reply-reviews')
+    expect(page.get_by_role('heading', name='内容复审', exact=False)).to_be_visible()
+    page.goto('http://ojtime.test/admin/audit-center?tab=report')
+    expect(page).to_have_url('http://ojtime.test/admin/reports')
+    page.goto('http://ojtime.test/admin/content-rules')
+    expect(page.get_by_role('heading', name='自动审核配置')).to_be_visible()
+    page.get_by_role('button', name='去「AI 答疑配置」设置模型').click()
+    expect(page).to_have_url('http://ojtime.test/admin/ai-hub?tab=settings')
+    expect(page.get_by_role('tab', name='AI 答疑配置')).to_have_attribute('aria-selected', 'true')
+
+    mobile = browser.new_page(viewport=dict(width=390, height=840))
+    mobile.route('http://ojtime.test/**', serve)
+    mobile.add_init_script("localStorage.setItem('ojtime_token','limited')")
+    mobile.goto('http://ojtime.test/admin')
+    mobile_menu = mobile.get_by_role('navigation', name='管理菜单')
+    expect(mobile_menu).not_to_be_visible()
+    mobile.get_by_role('button', name='管理菜单').click()
+    expect(mobile_menu.get_by_role('link', name='举报处理')).to_be_visible()
+    expect(mobile_menu.get_by_role('link', name='私信复审')).to_have_count(0)
+    expect(mobile_menu.get_by_role('link', name='站长设置')).to_have_count(0)
+    mobile_menu.get_by_role('link', name='举报处理').click()
+    expect(mobile).to_have_url('http://ojtime.test/admin/reports')
+    expect(mobile_menu).not_to_be_visible()
+    mobile.goto('http://ojtime.test/admin/pm-reviews')
+    expect(mobile).to_have_url('http://ojtime.test/dashboard')
+    assert not set(limited_requests).intersection({
+        '/api/admin/reply-reviews', '/api/admin/pm-reviews', '/api/solutions/pending-count',
+        '/api/realname/pending', '/api/admin/settings',
+    }), limited_requests
+    browser.close()
+print('Verified admin desktop and mobile navigation, work queue counts, legacy links and limited reviewer access.')

@@ -355,7 +355,7 @@ const timelineEvents = computed<ViolationEvent[]>(() => {
       link: null,
       // 二期：禁言无独立规则实体，跳用户风控禁言 Tab 并按用户名定位其禁言记录
       ruleLink: m.username
-        ? `/admin/user-risk?tab=mute&kw=${encodeURIComponent(m.username)}`
+        ? `/admin/mute?kw=${encodeURIComponent(m.username)}`
         : null,
       ruleLinkText: '查看禁言记录',
       currentPenalty: penalty?.currentPenalty ?? null,

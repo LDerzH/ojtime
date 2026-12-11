@@ -226,7 +226,7 @@ export const featureModules: FeatureModule[] = [
       { name: 'AI 对话', desc: '与 AI 助手讨论题目/算法', roles: '学生（有额度）', frontend: '/ai', backend: 'POST /api/ai/chat', related: 'ai_conversation, ai_message' },
       { name: '兑换 AI 额度', desc: '用哇点兑换 AI 对话额度', roles: '已登录用户', frontend: 'AI 页面', backend: 'POST /api/ai/credit/exchange', related: 'ai_credit_balance' },
       { name: '对话历史', desc: '历史对话列表与详情', roles: '已登录用户', frontend: 'AI 页面', backend: 'GET /api/ai/conversations', related: 'ai_conversation' },
-      { name: 'AI 管理', desc: '管理员查看/删除用户对话', roles: '管理员', frontend: '/admin/user-risk (AI Tab)', backend: 'GET/DELETE /api/admin/ai', related: 'ai_conversation' },
+      { name: 'AI 管理', desc: '管理员查看/删除用户对话', roles: '管理员', frontend: '/admin/ai-conversations', backend: 'GET/DELETE /api/admin/ai', related: 'ai_conversation' },
     ],
   },
   {
@@ -327,7 +327,7 @@ export const featureModules: FeatureModule[] = [
       { name: '轮询静默刷新（防闪烁）', desc: '私信页每 5 秒轮询新消息时，会话列表与消息区静默合并数据：轮询不触发加载遮罩、无新消息不替换消息数组，页面不再周期性闪烁；首屏加载与手动切换会话仍正常显示加载态', roles: '已登录用户', frontend: '/messages（Messages.vue 轮询逻辑）', backend: '纯前端', related: '' },
       { name: '私信表情面板', desc: '分类选表情（表情 / 手势 / 爱心 / 动物 / 美食 / 日常，共 246 个，同类近似表情只留一个），支持按中文名搜索（如「笑哭」「点赞」「代码」）；自动记忆最近使用的 24 个并置顶「常用」分类', roles: '已登录用户', frontend: '/messages 输入框表情按钮', backend: '纯前端（src/constants/emojis.ts）', related: 'localStorage: oj.pm.recentEmoji' },
       { name: '未读数', desc: '未读消息数', roles: '已登录用户', frontend: '顶部导航', backend: 'GET /api/messages/unread-count', related: 'pm_message' },
-      { name: '私信管理', desc: '管理员查看/删除/恢复私信', roles: '管理员', frontend: '/admin/user-risk (私信 Tab)', backend: 'GET/DELETE/POST /api/admin/pm', related: 'pm_message' },
+      { name: '私信管理', desc: '管理员查看/删除/恢复私信', roles: '管理员', frontend: '/admin/pm', backend: 'GET/DELETE/POST /api/admin/pm', related: 'pm_message' },
       { name: '内部回复接口', desc: '系统内部（OpenClaw）自动回私信', roles: '系统', backend: 'POST /api/internal/pm-reply', related: 'pm_message' },
       { name: '群聊会话（混排）', desc: '单聊与群聊统一进会话模型，会话列表一条 SQL 聚合混排，按最后消息时间倒序，含未读数/最后摘要/成员数，无 N+1；历史一对一私信无损迁移', roles: '已登录用户', frontend: '/messages（左侧会话列表）', backend: 'GET /api/messages/conversations、GET /api/messages/conversations/{id}', related: 'pm_conversation, pm_conversation_member, pm_message.conversation_id' },
       { name: '建群 / 拉人 / 移出 / 退群', desc: '仅站长本人（id=2 且 isOwner=true 硬身份双条件，不读角色权限点，admin 全权限点也被 403）可建群、拉人、移出成员；群主不可退群不可被踢；普通成员可主动退群，退群/被踢后会话对其 404 不泄露存在性；群名 ≤50 字、成员上限 200', roles: '站长（管理）/ 成员（退群）', frontend: '/messages 发起群聊、成员管理弹窗', backend: 'POST /api/messages/groups、POST /api/messages/groups/{id}/members、DELETE /api/messages/groups/{id}/members/{userId}、POST /api/messages/groups/{id}/leave', related: 'pm_conversation, pm_conversation_member' },
@@ -338,12 +338,12 @@ export const featureModules: FeatureModule[] = [
     id: 'risk',
     name: '用户风控（禁言）',
     features: [
-      { name: '禁言/解禁', desc: '禁止/恢复用户发言', roles: '管理员', frontend: '/admin/user-risk (禁言 Tab)', backend: 'POST /api/admin/mute, POST /api/admin/mute/:uid/lift', related: 'user_mute' },
+      { name: '禁言/解禁', desc: '禁止/恢复用户发言', roles: '管理员', frontend: '/admin/mute', backend: 'POST /api/admin/mute, POST /api/admin/mute/:uid/lift', related: 'user_mute' },
       { name: '禁言列表/历史', desc: '查看禁言记录与用户历史', roles: '管理员', frontend: '用户风控页', backend: 'GET /api/admin/mute/{list,users,history}', related: 'user_mute' },
       { name: '批量禁言/解禁', desc: '批量操作', roles: '管理员', frontend: '用户风控页', backend: 'POST /api/admin/mute/{batch,batch-lift}', related: 'user_mute' },
       { name: '用户360档案', desc: '以人为中心一页聚合单个学生的身份/实名/角色、OJ评分构成（题目/比赛/行为/违规扣分/档位）、哇点流水、违规时间线（敏感词命中+禁言+举报按时间合并）、反AI作弊独立分区、近期做题记录；各模块按权限独立显隐，反AI与OJ违规扣分并列不混算', roles: '教师/管理员', frontend: '/admin/user-360/:id（用户名册「档案」按钮、待办/违规记录中的用户名进入）', backend: '复用 GET /api/admin/users/{id}/detail、/api/rating/users/{id}、/api/coin/transactions、/api/admin/sensitive/hits、/api/admin/mute/{uid}/history、/api/admin/reports、/api/admin/anti-ai/violations、/api/records（纯前端聚合，无新接口）', related: 'users, oj_rating, coin_transaction, sensitive_hit_log, user_mute, report, anti_ai_violation, record' },
-      { name: '统一待办工作台', desc: '把内容复审、私信复审、头像审核、举报四类分散审核合并为一个待处理队列，顶部实时计数（只统计待处理，不受筛选影响），处置复用原接口、结果与各原页面一致；各 Tab 自带状态筛选（内容/私信：待处理/已通过/已拒绝/全部，头像：待检查/已下架/全部，举报：待处理/已处理/全部），非待处理行只显示处理结果与处理时间、不再给处置按钮；当事人可点进用户360档案。管理控制台已移除原三张独立审核卡片，入口统一为本卡（三个老路由保留，书签不 404）', roles: '管理员（按各审核权限点显隐 Tab）', frontend: '/admin/review-todo（管理控制台「用户与风控」区卡片）', backend: 'GET/POST /api/admin/reply-reviews（status: pending/approved/rejected/aiApproved/all）、/api/admin/pm-reviews（同）、/api/admin/avatars（status: all/visible/rejected）、/api/admin/reports（status: pending/resolved/ignored，不传=全部；「已处理」= resolved+ignored 前端合并）（纯前端聚合，无新接口、无新状态表）', related: 'discussion_reply, pm_message, users, report' },
-      { name: '规则↔事件双向跳转', desc: '用户360违规时间线每条敏感词事件可跳敏感词管理对应词条（?tab=words&keyword=），禁言事件可跳用户风控禁言 Tab 并按用户名定位（?tab=mute&kw=）；敏感词管理词库每行加「命中记录」反查该词全部命中（命中日志新增命中词精确过滤），命中日志用户名可进用户360时间线；参数失效有友好提示不白屏', roles: '管理员（按 system.sensitive / mute.* 权限点显隐）', frontend: '/admin/user-360/:id 违规时间线、/admin/sensitive（词库/命中日志 Tab）、/admin/user-risk?tab=mute', backend: 'GET /api/admin/sensitive/hits 新增 word 精确匹配参数（其余复用现有接口）', related: 'sensitive_hit_log, sensitive_word, user_mute' },
+      { name: '审核待办', desc: '后台首页汇总当前有权限查看的待办，点击进入对应审核页面。', roles: '按审核权限显示', frontend: '/admin', backend: '复用各审核队列接口', related: 'discussion_reply, pm_message, report' },
+      { name: '规则↔事件双向跳转', desc: '用户360违规时间线每条敏感词事件可跳敏感词管理对应词条（?tab=words&keyword=），禁言事件可跳用户风控禁言 Tab 并按用户名定位（?tab=mute&kw=）；敏感词管理词库每行加「命中记录」反查该词全部命中（命中日志新增命中词精确过滤），命中日志用户名可进用户360时间线；参数失效有友好提示不白屏', roles: '管理员（按 system.sensitive / mute.* 权限点显隐）', frontend: '/admin/user-360/:id 违规时间线、/admin/sensitive（词库/命中日志 Tab）、/admin/mute', backend: 'GET /api/admin/sensitive/hits 新增 word 精确匹配参数（其余复用现有接口）', related: 'sensitive_hit_log, sensitive_word, user_mute' },
     ],
   },
   {
@@ -417,7 +417,6 @@ export const featureModules: FeatureModule[] = [
     name: '管理后台信息架构',
     features: [
       { name: '管理后台四区重组（2026-11-11）', desc: '首页卡片从平铺改为「教学 / 用户与风控 / 运营 / 系统」四区展示，右侧分区标题与说明；卡片权限显隐与跳转不变，无权限卡片照样隐藏、空分区不渲染；拖拽排序保留但限定同分区内重排', roles: '教师/管理员', frontend: '/admin（AdminHome.vue）', backend: '沿用原 ui-prefs 接口保存顺序', related: 'user_ui_pref' },
-      { name: '统一待办工作台', desc: '内容复审 / 私信复审 / 头像审核 / 举报处理四类审核聚合为一页，按权限显隐 Tab；顶部四类待处理计数徽标；各 Tab 支持待处理/已通过/已拒绝/全部筛选（非待处理行不显示处置按钮）', roles: '教师/管理员（按权限点显隐）', frontend: '/admin/review-todo', backend: 'GET /api/admin/reply-reviews、/api/admin/pm-reviews、/api/admin/avatars、/api/admin/reports（均为既有接口）', related: 'discussion_reply, pm_message, users, report' },
       { name: '用户 360 档案', desc: '单页聚合用户详情、OJ 评分与 tier、哇点流水、违规时间线（敏感词/禁言/举报）、反 AI 独立分区（不与违规扣分并账）、做题记录；各模块按权限点独立显隐，单模块失败不阻塞整页', roles: '管理员（按权限点拆分）', frontend: '/admin/user-360/:id', backend: '聚合既有接口（用户/评分/哇点/违规/举报/记录）', related: 'users, oj_rating, coin_transaction, sensitive_hit_log, user_mute, report, record' },
       { name: '题目 360 档案', desc: '单页聚合题面、标签、测试数据、附件、题解、提交统计与状态分布（点击才加载）、被哪些比赛/题单引用（反向引用）；支持从题目管理直接跳转，带 pid 时首屏直取题面', roles: '教师/管理员（problem.create）', frontend: '/admin/problem-360/:id?pid=', backend: 'GET /api/admin/problems/:id/references 等既有接口', related: 'problem, problem_tag, problem_data, solution, record, contest_problem, training_problem' },
       { name: '规则 ↔ 事件双向跳转', desc: '违规时间线的敏感词事件可定位到词库对应词条（词已删除时友好提示），禁言事件定位到用户风控页；词库每行可反查命中记录，命中日志里的用户名可跳用户 360 并自动滚动到时间线', roles: '管理员', frontend: '用户360 / 敏感词管理', backend: 'GET /api/admin/sensitive/hits（支持 word 参数过滤）', related: 'sensitive_word, sensitive_hit_log, user_mute' },

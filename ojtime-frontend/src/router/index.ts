@@ -1,10 +1,18 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import type { RouteRecordRaw } from 'vue-router'
+import type { RouteLocationNormalized, RouteRecordRaw } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useSettingsStore } from '@/stores/settings'
 import { useFeaturesStore } from '@/stores/features'
 
-import { USER_DIRECTORY_PERMISSIONS, AI_MANAGEMENT_PERMISSIONS, AUDIT_CENTER_PERMISSIONS, USER_RISK_PERMISSIONS } from '@/constants/adminPermissions'
+import { USER_DIRECTORY_PERMISSIONS, AI_MANAGEMENT_PERMISSIONS } from '@/constants/adminPermissions'
+
+function redirectAdminTab(destinations: Readonly<Record<string, string>>) {
+  return ({ query: { tab, ...query }, hash }: RouteLocationNormalized) => ({
+    path: typeof tab === 'string' && Object.hasOwn(destinations, tab) ? destinations[tab] : '/admin',
+    query,
+    hash,
+  })
+}
 
 const routes: RouteRecordRaw[] = [
   {
@@ -446,6 +454,7 @@ const routes: RouteRecordRaw[] = [
         path: 'admin/reply-reviews',
         name: 'admin-reply-reviews',
         component: () => import('@/views/admin/ReplyReview.vue'),
+        meta: { title: '讨论回复复审', perm: 'discuss.moderate' },
       },
       {
         // 阶段212 私信复审：按年级送审的私信命中后拦截，AI 复审 + 人工确认
@@ -476,7 +485,7 @@ const routes: RouteRecordRaw[] = [
         path: 'admin/reports',
         name: 'admin-reports',
         component: () => import('@/views/admin/ReportManage.vue'),
-        meta: { title: '内容审核', perm: 'content.moderate' },
+        meta: { title: '举报处理', perm: 'content.moderate' },
       },
       {
         path: 'admin/goods',
@@ -563,11 +572,8 @@ const routes: RouteRecordRaw[] = [
       },
       // 2026-11-11 旧训练模块软下线：admin/teacher-ai 路由已摘除（TeacherAiGrant.vue 保留磁盘，入口已从 AiHub Tab 移除）
       {
-        // 阶段99：私信管理 + 禁言管理 合并为「用户风控」页（权限为两者并集）
         path: 'admin/user-risk',
-        name: 'admin-user-risk',
-        component: () => import('@/views/admin/UserRiskHub.vue'),
-        meta: { title: '用户风控', perm: USER_RISK_PERMISSIONS },
+        redirect: redirectAdminTab({ pm: '/admin/pm', mute: '/admin/mute', ai: '/admin/ai-conversations' }),
       },
       {
         // 强制弹窗通知（教师/管理员群发，用户必须确认）
@@ -577,14 +583,22 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '强制通知', perm: 'force.notice.send' },
       },
       {
-        // 旧「私信管理」入口重定向到合并页（保留书签兼容）
         path: 'admin/pm',
-        redirect: '/admin/user-risk',
+        name: 'admin-pm',
+        component: () => import('@/views/admin/PmManage.vue'),
+        meta: { title: '私信记录', perm: 'pm.view' },
       },
       {
-        // 旧「禁言管理」入口重定向到合并页（保留书签兼容）
         path: 'admin/mute',
-        redirect: '/admin/user-risk',
+        name: 'admin-mute',
+        component: () => import('@/views/admin/MuteManage.vue'),
+        meta: { title: '禁言管理', perm: ['mute.view', 'mute.apply', 'mute.lift'] },
+      },
+      {
+        path: 'admin/ai-conversations',
+        name: 'admin-ai-conversations',
+        component: () => import('@/views/admin/AiManage.vue'),
+        meta: { title: 'AI 对话记录', perm: 'ai.manage' },
       },
       {
         // 敏感词过滤 + 自动禁言（词库 / 豁免词 / 命中日志 / 统计 / 策略）
@@ -600,11 +614,11 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'AI作弊记录', perm: 'antiai.view' },
       },
       {
-        // 信息架构重构一期：统一待办工作台（四类审核聚合，Tab 按各自权限显隐）
         path: 'admin/review-todo',
-        name: 'admin-review-todo',
-        component: () => import('@/views/admin/ReviewTodo.vue'),
-        meta: { title: '待办工作台', perm: ['discuss.moderate', 'content.moderate', 'user.view'] },
+        redirect: redirectAdminTab({
+          reply: '/admin/reply-reviews', pm: '/admin/pm-reviews',
+          avatar: '/admin/avatars', report: '/admin/reports',
+        }),
       },
       { path: 'admin/user-360/:id', redirect: '/admin/users' },
       // —— 三大合并入口（Tab 聚合页） ——
@@ -616,18 +630,41 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'AI 管理', perm: AI_MANAGEMENT_PERMISSIONS },
       },
       {
-        // 审核中心：内容审核 / 用户风控 / 敏感词 / 字数限制
         path: 'admin/audit-center',
-        name: 'admin-audit-center',
-        component: () => import('@/views/admin/AuditCenter.vue'),
-        meta: { title: '审核中心', perm: AUDIT_CENTER_PERMISSIONS },
+        redirect: redirectAdminTab({
+          report: '/admin/reports', risk: '/admin/user-risk', sensitive: '/admin/sensitive',
+          paste: '/admin/pastes', antiai: '/admin/anti-ai', limit: '/admin/content-limits',
+        }),
       },
       {
-        // 系统工具：运行监控 / 审计 / 备份恢复
+        path: 'admin/content-rules',
+        name: 'admin-content-rules',
+        component: () => import('@/views/admin/ContentRules.vue'),
+        meta: { title: '自动审核配置', perm: 'system.setting' },
+      },
+      {
+        path: 'admin/content-limits',
+        name: 'admin-content-limits',
+        component: () => import('@/views/admin/ContentLimits.vue'),
+        meta: { title: '字数限制', perm: 'system.setting' },
+      },
+      {
+        path: 'admin/pastes',
+        name: 'admin-pastes',
+        component: () => import('@/views/admin/PasteManage.vue'),
+        meta: { title: '云剪贴板', perm: 'paste.manage' },
+      },
+      {
         path: 'admin/system-tools',
-        name: 'admin-system-tools',
-        component: () => import('@/views/admin/SystemTools.vue'),
-        meta: { title: '系统工具', perm: ['system.monitor', 'system.audit', 'system.backup'] },
+        redirect: redirectAdminTab({
+          monitor: '/admin/monitor', audit: '/admin/audit', backup: '/admin/backup', features: '/admin/features',
+        }),
+      },
+      {
+        path: 'admin/features',
+        name: 'admin-features',
+        component: () => import('@/components/admin/FeaturesPanel.vue'),
+        meta: { title: '功能总览', ownerOnly: true },
       },
     ],
   },

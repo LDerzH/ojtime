@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, defineAsyncComponent } from 'vue'
+import { useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import AppHeader from '@/components/layout/AppHeader.vue'
 import AppFooter from '@/components/layout/AppFooter.vue'
@@ -13,6 +15,9 @@ import ForceNoticePopup from '@/components/ForceNoticePopup.vue'
  * 顶部导航与页脚已抽为子组件，本组件仅保留整体骨架与内容区容器；结构 / 样式 / 行为不变。
  */
 const userStore = useUserStore()
+const route = useRoute()
+const isAdmin = computed(() => route.path === '/admin' || route.path.startsWith('/admin/'))
+const AdminNavigation = defineAsyncComponent(() => import('@/components/layout/AdminNavigation.vue'))
 
 /** 退出代登：恢复站长身份并回到管理页。 */
 async function backToOwner() {
@@ -49,8 +54,11 @@ async function backToOwner() {
 
     <!-- 通栏内容区（两侧大留白） -->
     <main class="layout-main">
-      <div class="content-wrapper">
-        <router-view />
+      <div class="content-wrapper" :class="{ 'admin-wrapper': isAdmin }">
+        <AdminNavigation v-if="isAdmin" />
+        <div :class="{ 'admin-page': isAdmin }">
+          <router-view />
+        </div>
       </div>
 
       <AppFooter />
@@ -171,6 +179,20 @@ async function backToOwner() {
   max-width: 1280px;
   margin: 0 auto;
   padding: 40px 48px 80px;
+}
+
+.admin-wrapper {
+  display: grid;
+  grid-template-columns: 188px minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(16px, 2vw, 30px);
+  max-width: 1540px;
+  padding: 26px clamp(18px, 3vw, 42px) 60px;
+}
+
+.admin-page { min-width: 0; }
+@media (max-width: 960px) {
+  .admin-wrapper { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 768px) {

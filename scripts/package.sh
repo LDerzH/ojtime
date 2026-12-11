@@ -9,6 +9,7 @@ git -C "$root" archive "$rev" | tar -x -C "$scratch"
 "$scratch/scripts/test-postgres.sh"
 python3 "$scratch/tests/leader_nav.py"
 python3 "$scratch/tests/ranking.py"
+python3 "$scratch/tests/admin_navigation.py"
 out="$root/release/$rev"
 mkdir -p "$root/release"
 stage=$(mktemp -d "$root/release/.bundle.XXXXXX")

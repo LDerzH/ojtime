@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import AiMaker from '@/views/admin/AiMaker.vue'
 // 2026-11-11 旧训练模块软下线：移除「训练AI授权」Tab（TeacherAiGrant 视图文件保留在磁盘上，不再被引用）
 import AiSettingsSection from '@/components/admin/AiSettingsSection.vue'
-import AuditAiSettings from '@/components/admin/AuditAiSettings.vue'
 import { useUserStore } from '@/stores/user'
 import { adminGetSettings, adminUpdateSettings } from '@/api/setting'
 import type { AiProvider } from '@/types/api'
@@ -20,23 +20,28 @@ import RLink from '@/components/RLink.vue'
  * Tab 按权限显隐；无任何权限则 403。
  */
 const userStore = useUserStore()
+const route = useRoute()
 
 const canAiMaker = computed(() => userStore.can(['identity.teacher', 'identity.admin']))
 const canAiSettings = computed(() => userStore.can('system.setting'))
 
-type HubTab = 'maker' | 'settings' | 'audit'
+type HubTab = 'maker' | 'settings'
 
 const availableTabs = computed<HubTab[]>(() => {
   const arr: HubTab[] = []
   if (canAiMaker.value) arr.push('maker')
   if (canAiSettings.value) arr.push('settings')
-  if (canAiSettings.value) arr.push('audit')
   return arr
 })
 
 const allTabs = computed<HubTab[]>(() => availableTabs.value)
 
-const activeTab = ref<HubTab>(availableTabs.value[0] ?? 'maker')
+const activeTab = ref<HubTab>(route.query.tab === 'settings' && canAiSettings.value
+  ? 'settings' : availableTabs.value[0] ?? 'maker')
+
+watch(() => route.query.tab, (tab) => {
+  if (tab === 'settings' && canAiSettings.value) activeTab.value = 'settings'
+})
 
 watch(availableTabs, (v) => {
   if (v.length && !v.includes(activeTab.value)) {
@@ -126,7 +131,7 @@ watch(activeTab, (t) => {
   if (t === 'settings' && !aiProviders.value.length && !aiLoading.value) {
     loadAiSettings()
   }
-})
+}, { immediate: true })
 </script>
 
 <template>
@@ -162,9 +167,6 @@ watch(activeTab, (t) => {
             </el-form-item>
           </el-form>
         </el-card>
-      </el-tab-pane>
-      <el-tab-pane v-if="canAiSettings" label="内容审核 AI" name="audit" lazy>
-        <AuditAiSettings @goto-settings="activeTab = 'settings'" />
       </el-tab-pane>
     </el-tabs>
 

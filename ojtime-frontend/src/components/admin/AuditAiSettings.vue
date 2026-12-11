@@ -6,7 +6,7 @@ import { listAllGrades, listEnabledGrades } from '@/api/grade'
 import type { GradeVO } from '@/types/api'
 
 /**
- * 内容审核 AI 配置（AI 管理 → 内容审核 AI）。
+ * 内容审核 AI 配置（内容规则 → 自动审核配置）。
  *
  * 主备双引擎自动切换：
  * - 主方案：阿里云内容安全（专用签名协议）

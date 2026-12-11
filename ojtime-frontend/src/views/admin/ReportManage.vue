@@ -12,7 +12,7 @@ const userStore = useUserStore()
 const loading = ref(false)
 const items = ref<ReportVO[]>([])
 
-const statusFilter = ref<'' | ReportStatus>('')
+const statusFilter = ref<'' | ReportStatus>('pending')
 
 async function load() {
   loading.value = true
@@ -78,6 +78,7 @@ onMounted(load)
 
 <template>
   <div class="report-manage">
+    <h1>举报处理</h1>
     <el-card shadow="never">
       <div class="toolbar">
         <el-radio-group v-model="statusFilter">

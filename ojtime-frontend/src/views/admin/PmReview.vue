@@ -22,7 +22,7 @@ const items = ref<PmReviewItem[]>([])
 const total = ref(0)
 const page = ref(1)
 const size = ref(20)
-const status = ref<'pending' | 'rejected' | 'aiApproved' | 'all'>('pending')
+const status = ref<'pending' | 'approved' | 'rejected' | 'aiApproved' | 'all'>('pending')
 const pendingCount = ref(0)
 const aiApprovedCount = ref(0)
 
@@ -120,6 +120,7 @@ onMounted(load)
           <el-radio-button value="aiApproved">
             AI 已放行{{ aiApprovedCount > 0 ? ` (${aiApprovedCount})` : '' }}
           </el-radio-button>
+          <el-radio-button value="approved">已通过</el-radio-button>
           <el-radio-button value="rejected">已驳回</el-radio-button>
           <el-radio-button value="all">全部记录</el-radio-button>
         </el-radio-group>
