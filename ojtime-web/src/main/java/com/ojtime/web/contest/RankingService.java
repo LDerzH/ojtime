@@ -281,13 +281,9 @@ public class RankingService {
         }
 
         Set<Long> teacherIds = userRoleService.staffUserIds();
-        List<Record> studentRecords = new ArrayList<>();
-        List<Record> teacherRecords = new ArrayList<>();
-        for (Record record : records) {
-            if (userIds.contains(record.getUserId())) {
-                (teacherIds.contains(record.getUserId()) ? teacherRecords : studentRecords).add(record);
-            }
-        }
+        List<Record> studentRecords = records.stream()
+                .filter(record -> userIds.contains(record.getUserId()) && !teacherIds.contains(record.getUserId()))
+                .toList();
 
         // 表头题目
         List<RankingProblemVO> header = new ArrayList<>();
@@ -307,7 +303,6 @@ public class RankingService {
             int maxScore = problemMaxMap.getOrDefault(cp.getProblemId(), 100);
             hp.setFirstAcUserId(findFirstAcUserId(records, cp, maxScore));
             hp.setStudentFirstAcUserId(findFirstAcUserId(studentRecords, cp, maxScore));
-            hp.setTeacherFirstAcUserId(findFirstAcUserId(teacherRecords, cp, maxScore));
             header.add(hp);
         }
 

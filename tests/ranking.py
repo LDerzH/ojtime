@@ -6,9 +6,9 @@ from playwright.sync_api import sync_playwright, expect
 build=Path(__file__).resolve().parents[1]/'ojtime-frontend/dist'
 rows=[
  dict(rank=1,userId=104,username='teacher104',realname='',teacher=True,solvedCount=1,penalty=0,totalScore=100),
- dict(rank=1,userId=101,username='alpha101',realname='',clazzId=10,clazzName='甲班',groupId=21,solvedCount=1,penalty=0,totalScore=100),
- dict(rank=2,userId=102,username='alpha102',realname='',clazzId=10,clazzName='甲班',groupId=None,solvedCount=1,penalty=0,totalScore=75),
- dict(rank=3,userId=103,username='beta103',realname='',clazzId=11,clazzName='乙班',groupId=None,solvedCount=1,penalty=0,totalScore=50),
+ dict(rank=2,userId=101,username='alpha101',realname='',clazzId=10,clazzName='甲班',groupId=21,solvedCount=1,penalty=0,totalScore=100),
+ dict(rank=3,userId=102,username='alpha102',realname='',clazzId=10,clazzName='甲班',groupId=None,solvedCount=1,penalty=0,totalScore=75),
+ dict(rank=4,userId=103,username='beta103',realname='',clazzId=11,clazzName='乙班',groupId=None,solvedCount=1,penalty=0,totalScore=50),
 ]
 for row in rows:
  row['cells']=[dict(attempts=1, solved=True, score=row['totalScore'],earnedScore=row['totalScore'])]
@@ -67,26 +67,35 @@ with sync_playwright() as pw:
  classes.click()
  page.get_by_role('option',name='甲班').click()
  expect(scope.get_by_text('共 2 人')).to_be_visible()
- expect(scope.get_by_text('学生榜名次',exact=True)).to_be_visible()
+ expect(scope.get_by_text('全榜名次',exact=True)).to_be_visible()
+ teacher_switch = scope.get_by_role('switch', name='显示教师')
+ switch_core = scope.locator('.clazz-filter .el-switch__core')
+ expect(teacher_switch).not_to_be_checked()
  expect(scope.get_by_text('teacher104',exact=True)).to_have_count(0)
- scope.get_by_text('教师榜',exact=True).click()
+ switch_core.click()
+ expect(teacher_switch).to_be_checked()
+ expect(scope.get_by_text('teacher104',exact=True)).to_have_count(0)
+ expect(classes).to_be_visible()
+ expect(groups).to_be_visible()
+ classes.click()
+ page.get_by_role('option', name='全部班级').click()
  expect(scope.get_by_text('teacher104',exact=True)).to_be_visible()
- expect(scope.get_by_text('教师榜名次',exact=True)).to_be_visible()
- expect(classes).to_have_count(0)
- expect(groups).to_have_count(0)
- expect(scope.get_by_text('共 1 人')).to_be_visible()
+ expect(scope.get_by_text('alpha101',exact=True)).to_be_visible()
+ expect(scope.get_by_text('共 4 人')).to_be_visible()
+ teacher_row = scope.locator('.ranking-total-table tbody tr').filter(has_text='teacher104')
+ expect(teacher_row.locator('td').nth(2)).to_have_text('—')
  scope.get_by_text('单题榜',exact=True).click()
  expect(scope.get_by_text('teacher104',exact=True)).to_be_visible()
- expect(scope.get_by_text('alpha101',exact=True)).to_have_count(0)
- scope.get_by_text('学生榜',exact=True).click()
  expect(scope.get_by_text('alpha101',exact=True)).to_be_visible()
+ switch_core.click()
  expect(scope.get_by_text('teacher104',exact=True)).to_have_count(0)
+ expect(scope.get_by_text('alpha101',exact=True)).to_be_visible()
  page.goto('http://ojtime.test/contests/13/ranking')
- expect(scope.get_by_text('alpha101',exact=True)).to_be_visible()
+ expect(teacher_switch).not_to_be_checked()
  expect(scope.get_by_text('teacher104',exact=True)).to_have_count(0)
- scope.get_by_text('教师榜',exact=True).click()
+ switch_core.click()
  expect(scope.get_by_text('teacher104',exact=True)).to_be_visible()
- expect(classes).to_have_count(0)
+ expect(scope.get_by_text('alpha101',exact=True)).to_be_visible()
  page.goto('http://ojtime.test/contests/12/ranking')
  mode='denied'
  page.reload()
@@ -98,5 +107,5 @@ with sync_playwright() as pw:
  mode='empty'
  scope.get_by_role('button',name='重试').click()
  expect(scope.get_by_text('暂无上榜记录',exact=True)).to_be_visible()
- print('Browser verified: homework and contest teacher boards, total and problem ranks, class/groups and error states')
+ print('Browser verified: default-off teacher visibility on homework and contest boards, total and problem ranks, class/groups and error states')
  browser.close()

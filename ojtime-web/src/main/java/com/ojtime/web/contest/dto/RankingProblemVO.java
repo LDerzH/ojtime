@@ -28,6 +28,4 @@ public class RankingProblemVO {
     private Long firstAcUserId;
 
     private Long studentFirstAcUserId;
-
-    private Long teacherFirstAcUserId;
 }
