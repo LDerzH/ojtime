@@ -90,7 +90,10 @@ function formatDuration(seconds: number) {
 }
 
 function apply(next: State) {
-  if (next.match) clockOffset.value = Date.parse(next.match.serverTime) - Date.now()
+  if (next.match) {
+    now.value = Date.now()
+    clockOffset.value = Date.parse(next.match.serverTime) - now.value
+  }
   if (next.queuedDifficulty) difficulty.value = next.queuedDifficulty
   state.value = next
 }
@@ -171,7 +174,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="duels">
-    <header class="duel-banner">
+    <header class="duel-banner" :class="{ compact: match && !outcome }">
       <div class="banner-copy">
         <h1>双人对战</h1>
         <p>同题对决，率先通过即获胜。</p>
@@ -246,7 +249,7 @@ onBeforeUnmount(() => {
         <div class="arena">
           <article class="panel problem">
             <header class="pane-header"><el-icon><Reading /></el-icon><h2>{{ match.problem.pid }} {{ match.problem.title }}</h2></header>
-            <MarkdownView :content="match.problem.content" class="statement" />
+            <div class="statement"><MarkdownView :content="match.problem.content" /></div>
           </article>
 
           <section class="panel submission">
@@ -292,6 +295,11 @@ onBeforeUnmount(() => {
 }
 .banner-copy h1 { font-size: clamp(32px, 5.3vw, 62px); letter-spacing: -.045em; margin: 0 0 10px; line-height: 1.06; }
 .banner-copy p { margin: 0; color: #c4d3ef; }
+.duel-banner.compact { padding: 14px 20px; gap: 12px; }
+.compact .banner-copy h1 { font-size: 26px; margin: 0; }
+.compact .banner-copy p { display: none; }
+.compact .banner-rating { padding: 7px 12px; }
+.compact .banner-rating strong { font-size: 19px; }
 .banner-rating {
   display: flex; align-items: center; gap: 14px; border: 1px solid #a9c2ff55;
   border-radius: 12px; background: #101c3dc9; padding: 14px 18px;
@@ -348,5 +356,6 @@ h2 { margin: 0; font-size: 21px; line-height: 1.32; }
 @media (max-width: 850px) {
   .lobby-grid, .arena { grid-template-columns: minmax(0, 1fr); }
   .statement { max-height: none; }
+  .compact .banner-rating { border: 0; background: none; padding: 0; }
 }
 </style>
