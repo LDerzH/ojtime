@@ -72,9 +72,11 @@ async function fetchPending() {
     const fresh = list.filter((n) => !known.has(n.id) && shouldShowHere(n))
     if (fresh.length === 0) return
     const hadNone = queue.value.length === 0
-    queue.value.push(...fresh)
+    const warnings = fresh.filter((notice) => notice.title === 'AI 作弊警告')
+    queue.value.push(...fresh.filter((notice) => notice.title !== 'AI 作弊警告'))
+    queue.value.unshift(...warnings)
     const userId = userStore.userInfo?.id
-    if (userId && fresh.some((notice) => notice.title === 'AI 作弊警告')) {
+    if (userId && warnings.length) {
       badges.invalidate(userId)
       badges.ensure(userId)
     }
@@ -114,7 +116,7 @@ async function ack() {
     /* 即使失败也放行，避免卡住用户；下一轮若仍返回会再弹 */
   } finally {
     acking.value = false
-    queue.value.shift()
+    queue.value = queue.value.filter((notice) => notice.id !== n.id)
     if (queue.value.length > 0) playSound()
   }
 }

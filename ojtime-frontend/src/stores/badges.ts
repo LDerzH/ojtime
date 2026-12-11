@@ -52,9 +52,10 @@ export const useBadgeStore = defineStore('badges', {
     async flush() {
       const ids = [...new Set(this.pending)]
       this.pending = []
-      const need = ids.filter((id) => this.cache[id] === undefined).slice(0, 200)
-      if (ids.length > 200) {
-        this.pending.push(...ids.slice(200))
+      const uncached = ids.filter((id) => this.cache[id] === undefined)
+      const need = uncached.slice(0, 200)
+      if (uncached.length > 200) {
+        this.pending.push(...uncached.slice(200))
         this.schedule()
       }
       if (need.length === 0) return

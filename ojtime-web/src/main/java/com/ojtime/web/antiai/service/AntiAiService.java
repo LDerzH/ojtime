@@ -395,8 +395,18 @@ public class AntiAiService {
             if (!WEEKLY_MARK.equals(v.getActionTaken()) || originalRoles != null) {
                 restoreUserRolesOrFallback(userId, originalRoles);
             }
+        } else if (WEEKLY_MARK.equals(v.getActionTaken())) {
+            AntiAiViolation latest = violationMapper.selectOne(new LambdaQueryWrapper<AntiAiViolation>()
+                    .eq(AntiAiViolation::getUserId, userId)
+                    .and(w -> w.eq(AntiAiViolation::getRevoked, false).or().isNull(AntiAiViolation::getRevoked))
+                    .orderByDesc(AntiAiViolation::getCreatedAt)
+                    .last("LIMIT 1"));
+            if (latest != null) {
+                userMapper.update(null, new LambdaUpdateWrapper<User>()
+                        .eq(User::getId, userId)
+                        .set(User::getCheaterUntil, latest.getCreatedAt().plusHours(168)));
+            }
         }
-        // 还有其他违规：保留作弊者标记和角色
 
         log.info("AI作弊处罚已撤销：violation={} user={} admin={}", id, userId, adminId);
     }
@@ -466,7 +476,7 @@ public class AntiAiService {
         unflagCheater(userId);
 
         // 恢复角色（无原始记录时兜底恢复为「学生」）
-        if (originalRoleIds != null || activeViolations.stream().anyMatch(v -> !WEEKLY_MARK.equals(v.getActionTaken()))) {
+        if (activeViolations.stream().anyMatch(v -> !WEEKLY_MARK.equals(v.getActionTaken()))) {
             restoreUserRolesOrFallback(userId, originalRoleIds);
         }
 

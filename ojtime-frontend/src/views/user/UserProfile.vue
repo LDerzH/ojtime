@@ -11,6 +11,7 @@ import MarkdownView from '@/components/MarkdownView.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import UserName from '@/components/UserName.vue'
+import { useBadgeStore } from '@/stores/badges'
 import { useUserStore } from '@/stores/user'
 import RLink from '@/components/RLink.vue'
 import { formatDateTime } from '@/utils/format'
@@ -29,6 +30,8 @@ const router = useRouter()
 const userStore = useUserStore()
 
 const userId = computed(() => Number(route.params.id))
+const badgeStore = useBadgeStore()
+const isCheater = computed(() => badgeStore.cheaters[userId.value] > Date.now())
 
 const loading = ref(false)
 const notFound = ref(false)
@@ -490,7 +493,7 @@ watch(userId, () => {
         <!-- 右：侧栏 -->
         <div class="col-side">
           <!-- 徽章墙 -->
-          <el-card shadow="never" class="section-card">
+          <el-card v-if="!isCheater" shadow="never" class="section-card">
             <template #header>
               <div class="card-head">
                 <span class="card-title">徽章墙</span>
