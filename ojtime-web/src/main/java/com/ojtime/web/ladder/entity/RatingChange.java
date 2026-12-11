@@ -14,7 +14,7 @@ import java.time.OffsetDateTime;
  * <p>唯一键 {@code (user_id, contest_id)} 保证同一场比赛同一用户只结算一次（重算会先清空）。</p>
  */
 @Data
-@TableName("rating_change")
+@TableName("duel_rating_change")
 public class RatingChange {
 
     @TableId(type = IdType.AUTO)

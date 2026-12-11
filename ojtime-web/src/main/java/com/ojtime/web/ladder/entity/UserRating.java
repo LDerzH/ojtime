@@ -14,7 +14,7 @@ import java.time.OffsetDateTime;
  * <p>行在「首次有效结算」时创建（用当前配置的初始分兜底）；未参与过任何有效比赛的用户没有行，不上天梯榜。</p>
  */
 @Data
-@TableName("user_rating")
+@TableName("duel_user_rating")
 public class UserRating {
 
     /** 用户 id（主键） */

@@ -498,6 +498,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '站长设置', ownerOnly: true },
       },
       {
+        path: 'admin/duel-preview',
+        name: 'admin-duel-preview',
+        component: () => import('@/views/admin/DuelPreview.vue'),
+        meta: { title: '双人对战预览', ownerOnly: true },
+      },
+      {
         // 测评配置：判题器运行参数（仅站点所有者，与系统工具同区）
         path: 'admin/judge-config',
         name: 'admin-judge-config',

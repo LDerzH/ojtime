@@ -128,7 +128,7 @@ onMounted(() => {
       <div v-if="me && me.changes.length" class="my-detail">
         <div class="my-detail-title">涨跌明细</div>
         <el-table :data="me.changes" size="small" stripe max-height="320">
-          <el-table-column label="比赛" min-width="200">
+          <el-table-column label="对战" min-width="200">
             <template #default="{ row }">
               <router-link class="contest-link" :to="`/contests/${row.contestId}`">
                 {{ row.contestTitle || `比赛 #${row.contestId}` }}
@@ -159,7 +159,7 @@ onMounted(() => {
           </el-table-column>
         </el-table>
       </div>
-      <div v-else-if="me" class="my-empty">还没有计分记录，参加一场比赛后就能看到涨跌明细。</div>
+      <div v-else-if="me" class="my-empty">还没有正式排位对战的计分记录。</div>
     </el-card>
 
     <!-- 天梯榜 -->
@@ -226,7 +226,7 @@ onMounted(() => {
       <template #header>
         <span class="note-title">这分怎么算的？</span>
       </template>
-      <p class="note-text">{{ ladder?.note || '天梯分按每场比赛的名次结算：名次靠前加分，发挥失常掉分；多打比赛、稳定发挥，分数稳步上升。' }}</p>
+      <p class="note-text">{{ ladder?.note || '天梯分按正式排位对战的胜负及赛前分差结算。' }}</p>
     </el-card>
   </div>
 </template>

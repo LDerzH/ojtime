@@ -459,6 +459,11 @@ const isOwner = computed(() => userStore.userInfo?.isOwner === true)
           <el-icon class="el-icon--left"><MagicStick /></el-icon>
           站长设置
         </RLink>
+        <RLink
+          v-if="isOwner"
+          to="/admin/duel-preview"
+          class="owner-btn el-button el-button--default"
+        >双人对战预览</RLink>
         <el-button
           v-if="displayCards.length"
           class="reset-btn"
