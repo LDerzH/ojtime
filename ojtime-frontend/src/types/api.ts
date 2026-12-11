@@ -5113,6 +5113,7 @@ export interface UserViolationItemVO {
   /** sensitiveText / sensitiveImage / mute / report */
   type: 'sensitiveText' | 'sensitiveImage' | 'mute' | 'report'
   reason: string
+  triggerLocation?: string
   eventTime: string
   originalPenalty: number
   currentPenalty: number

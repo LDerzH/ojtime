@@ -11,4 +11,6 @@ public class ViolationEventRow {
     /** text / image */
     private String source;
     private OffsetDateTime createdAt;
+    private Long eventId;
+    private String scope;
 }

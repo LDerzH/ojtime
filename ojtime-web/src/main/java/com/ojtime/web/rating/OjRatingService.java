@@ -416,6 +416,7 @@ public class OjRatingService {
             UserViolationItemVO item = new UserViolationItemVO();
             item.setType(image ? "sensitiveImage" : "sensitiveText");
             item.setReason(image ? "图片敏感词命中" : "文本敏感词命中");
+            item.setTriggerLocation(withEventId(hitLocation(e.getScope()), e.getEventId()));
             item.setEventTime(e.getCreatedAt());
             item.setOriginalPenalty(round2(pen));
             item.setCurrentPenalty(round2(decayed(pen, cfg, e.getCreatedAt(), now)));
@@ -427,6 +428,7 @@ public class OjRatingService {
             UserViolationItemVO item = new UserViolationItemVO();
             item.setType("mute");
             item.setReason("禁言处罚");
+            item.setTriggerLocation(withEventId(muteLocation(e.getScope()), e.getEventId()));
             item.setEventTime(e.getMutedAt());
             item.setOriginalPenalty(round2(mutePen));
             item.setCurrentPenalty(round2(decayed(mutePen, cfg, e.getMutedAt(), now)));
@@ -438,6 +440,10 @@ public class OjRatingService {
             UserViolationItemVO item = new UserViolationItemVO();
             item.setType("report");
             item.setReason("举报成立（被举报内容已处理）");
+            String target = "reply".equals(e.getTargetType()) ? "讨论回复" : "讨论帖";
+            String discussion = e.getDiscussionTitle() == null || e.getDiscussionTitle().isBlank()
+                    ? "" : " · " + e.getDiscussionTitle();
+            item.setTriggerLocation(withEventId(target, e.getTargetId()) + discussion);
             item.setEventTime(e.getCreatedAt());
             item.setOriginalPenalty(round2(reportPen));
             item.setCurrentPenalty(round2(decayed(reportPen, cfg, e.getCreatedAt(), now)));
@@ -453,6 +459,37 @@ public class OjRatingService {
         vo.setItems(items);
         vo.setTotalCurrentPenalty(round2(total));
         return vo;
+    }
+
+    private static String withEventId(String location, Long id) {
+        return id == null ? location : location + " #" + id;
+    }
+
+    private static String hitLocation(String scope) {
+        if (scope == null || scope.isBlank()) return "来源未记录";
+        return switch (scope) {
+            case "post", "discussion", "reply" -> "讨论区发帖或回复";
+            case "solution" -> "题解";
+            case "pm" -> "站内私信";
+            case "announcement" -> "公告";
+            case "file" -> "文件";
+            case "report" -> "举报";
+            case "paste" -> "云剪贴板";
+            default -> scope;
+        };
+    }
+
+    private String muteLocation(String scope) {
+        if (scope == null || scope.isBlank()) return "禁言记录";
+        try {
+            var scopes = objectMapper.readValue(scope, String[].class);
+            if (scopes == null || scopes.length == 0) return "禁言记录";
+            return java.util.Arrays.stream(scopes)
+                    .map(com.ojtime.web.message.mute.MuteScope::labelZh)
+                    .collect(java.util.stream.Collectors.joining("、"));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+            return "禁言记录";
+        }
     }
 
     private Map<Long, Double> computeViolations(OjRatingSettings.Cfg cfg) {

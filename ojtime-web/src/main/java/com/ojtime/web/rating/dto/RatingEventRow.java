@@ -9,4 +9,8 @@ import java.time.OffsetDateTime;
 public class RatingEventRow {
     private Long userId;
     private OffsetDateTime createdAt;
+    private Long targetId;
+    private String targetType;
+    private Long discussionId;
+    private String discussionTitle;
 }

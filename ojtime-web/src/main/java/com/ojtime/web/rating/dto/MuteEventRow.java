@@ -9,4 +9,6 @@ import java.time.OffsetDateTime;
 public class MuteEventRow {
     private Long userId;
     private OffsetDateTime mutedAt;
+    private Long eventId;
+    private String scope;
 }

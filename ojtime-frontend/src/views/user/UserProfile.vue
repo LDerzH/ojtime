@@ -389,7 +389,7 @@ watch(userId, () => {
         v-if="isSelf"
         v-model="violationOpen"
         title="OJ 积分扣分说明"
-        width="min(620px, calc(100vw - 32px))"
+        width="min(780px, calc(100vw - 32px))"
         append-to-body
       >
         <div v-loading="violationLoading" style="min-height: 100px">
@@ -402,6 +402,9 @@ watch(userId, () => {
               <p>按当前规则合计扣 {{ violations.totalCurrentPenalty }} 分，扣分会随时间衰减。</p>
               <el-table :data="currentDeductions" size="small">
                 <el-table-column prop="reason" label="原因" min-width="150" />
+                <el-table-column label="触发位置" min-width="180">
+                  <template #default="{ row }">{{ row.triggerLocation || '来源未记录' }}</template>
+                </el-table-column>
                 <el-table-column label="发生时间" min-width="145">
                   <template #default="{ row }">{{ formatDateTime(row.eventTime) }}</template>
                 </el-table-column>

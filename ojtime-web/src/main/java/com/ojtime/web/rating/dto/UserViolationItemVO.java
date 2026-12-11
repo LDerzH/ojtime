@@ -21,4 +21,5 @@ public class UserViolationItemVO {
     private Double originalPenalty;
     /** 衰减后的当前扣分 */
     private Double currentPenalty;
+    private String triggerLocation;
 }
