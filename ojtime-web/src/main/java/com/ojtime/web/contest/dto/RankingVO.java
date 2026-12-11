@@ -43,6 +43,10 @@ public class RankingVO {
     /** 题目表头（顺序与行内 problems 对齐） */
     private List<RankingProblemVO> problems = new ArrayList<>();
 
+    public record ClassOption(Long id, String name) {}
+
+    private List<ClassOption> clazzOptions = List.of();
+
     private Map<Long, List<Group>> clazzGroups = Map.of();
 
     private List<RankingRowVO> rows = new ArrayList<>();

@@ -35,6 +35,7 @@ const isHomework = computed(() => ranking.value?.kind === 'homework')
 const clazzFilter = ref<number | ''>('')
 const groupFilter = ref<number | '' | 'ungrouped'>('')
 const clazzOptions = computed(() => {
+  if (ranking.value?.clazzOptions) return ranking.value.clazzOptions
   const classes = new Map<number, string>()
   for (const row of ranking.value?.rows ?? []) {
     if (row.clazzId != null && row.clazzName) classes.set(row.clazzId, row.clazzName)

@@ -1,6 +1,16 @@
+import com.baomidou.mybatisplus.annotation.DbType;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.clazz.ClazzGroupService;
 import com.ojtime.web.clazz.ClazzService;
+import com.ojtime.web.clazz.entity.Clazz;
+import com.ojtime.web.clazz.mapper.ClazzMapper;
+import org.mybatis.spring.SqlSessionTemplate;
 import com.ojtime.web.role.UserRoleService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -29,10 +39,25 @@ class GroupSmoke {
         }
         throw new AssertionError("Expected " + type.getSimpleName());
     }
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         var source = new DriverManagerDataSource("jdbc:postgresql://127.0.0.1:" + System.getenv("PGPORT") + "/ojtime_ranking_groups",
             System.getProperty("user.name"), "");
         var jdbc = new JdbcTemplate(source);
+        var mapperFactory = new MybatisSqlSessionFactoryBean();
+        mapperFactory.setDataSource(source);
+        var config = new MybatisConfiguration();
+        config.addMapper(ClazzMapper.class);
+        mapperFactory.setConfiguration(config);
+        var interceptor = new MybatisPlusInterceptor();
+        interceptor.addInnerInterceptor(new PaginationInnerInterceptor(DbType.POSTGRE_SQL));
+        mapperFactory.setPlugins(interceptor);
+        var clazzMapper = new SqlSessionTemplate(mapperFactory.getObject()).getMapper(ClazzMapper.class);
+        var sortedPage = clazzMapper.selectPage(new Page<>(1, 3), new LambdaQueryWrapper<Clazz>()
+                .eq(Clazz::getDeleted, false).last(ClazzMapper.DISPLAY_ORDER));
+        check(sortedPage.getTotal() == 5);
+        check(sortedPage.getRecords().stream().map(Clazz::getId).toList().equals(List.of(20L, 30L, 40L)));
+        check(clazzMapper.selectInDisplayOrder(Set.of(50L, 40L, 20L, 10L)).stream()
+                .map(Clazz::getId).toList().equals(List.of(20L, 40L, 10L, 50L)));
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
         var roles = mock(UserRoleService.class);
         when(roles.staffUserIds()).thenReturn(Set.of(6L));
@@ -79,6 +104,6 @@ class GroupSmoke {
         tx.execute(status -> service.delete(10L, b));
         check(jdbc.queryForObject("SELECT count(*) FROM clazz_group_member", Long.class) == 0);
         check(jdbc.queryForObject("SELECT count(*) FROM clazz_member WHERE clazz_id = 10", Long.class) == 4);
-        System.out.println("Class-group and leader permission smoke test passed");
+        System.out.println("Class grade ordering, pagination, and group permissions verified");
     }
 }

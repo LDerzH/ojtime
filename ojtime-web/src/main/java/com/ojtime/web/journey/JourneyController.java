@@ -6,6 +6,7 @@ import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.clazz.ClazzService;
+import com.ojtime.web.clazz.mapper.ClazzMapper;
 import com.ojtime.web.common.ApiResult;
 import com.ojtime.web.contest.ContestService;
 import com.ojtime.web.contest.dto.ContestCreateRequest;
@@ -57,7 +58,7 @@ public class JourneyController {
     @GetMapping("/classes")
     public ApiResult<?> classes() {
         long id=teacher();
-        return ApiResult.ok(db.queryForList("select id,name from clazz where not deleted and (owner_id=? or ?) order by name,id",id,admin()));
+        return ApiResult.ok(db.queryForList("SELECT id, name FROM clazz WHERE NOT deleted AND (owner_id = ? OR ?) " + ClazzMapper.DISPLAY_ORDER, id, admin()));
     }
     private void ownClass(long clazz) {
         long id=teacher();

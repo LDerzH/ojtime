@@ -18,7 +18,7 @@ def serve(route):
    route.fulfill(status=403 if mode=='denied' else 503,json=dict(code=1,message='test'))
    return
   if path=='/api/contests/12/ranking':
-   data=dict(contestId=12,kind='homework',rule='OI',frozen=False,generatedAt='2026-12-10T00:00:00Z',problems=[dict(problemId=1,pid=1,title='Fixture',score=100)],rows=[] if mode=="empty" else rows,clazzGroups={'10':[dict(id=21,name='第一组'),dict(id=22,name='空小组')]})
+   data=dict(contestId=12,kind='homework',rule='OI',frozen=False,generatedAt='2026-12-10T00:00:00Z',problems=[dict(problemId=1,pid=1,title='Fixture',score=100)],rows=[] if mode=="empty" else rows,clazzOptions=[dict(id=11,name='乙班'),dict(id=10,name='甲班')],clazzGroups={'10':[dict(id=21,name='第一组'),dict(id=22,name='空小组')]})
   elif path=='/api/auth/me':
    data=dict(id=99,username='fixture',permissions=[],realnameStatus=2)
   elif path=='/api/settings':
@@ -44,6 +44,7 @@ with sync_playwright() as pw:
  expect(scope.get_by_text('alpha101')).to_be_visible()
  expect(groups).to_have_count(0)
  classes.click()
+ assert page.get_by_role('option').all_text_contents() == ['全部班级', '乙班', '甲班']
  page.get_by_role('option',name='甲班').click()
  expect(groups).to_be_visible()
  groups.click()

@@ -196,14 +196,13 @@ public class AdminUserService {
             item.setRoles(rolesByUser.getOrDefault(u.getId(), new ArrayList<>()));
             item.setIsStaff(staffIds.contains(u.getId()));
             item.setIsTeacher(roleService.isTeacherIdentity(u.getId()));
-            for (Long cid : clazzIdsByUser.getOrDefault(u.getId(), List.of())) {
-                String name = clazzNameById.get(cid);
-                if (name == null) {
-                    continue;
+            Set<Long> memberships = Set.copyOf(clazzIdsByUser.getOrDefault(u.getId(), List.of()));
+            clazzNameById.forEach((cid, name) -> {
+                if (memberships.contains(cid) && name != null) {
+                    item.getClazzIds().add(cid);
+                    item.getClazzNames().add(name);
                 }
-                item.getClazzIds().add(cid);
-                item.getClazzNames().add(name);
-            }
+            });
             vo.getItems().add(item);
         }
         return vo;
@@ -322,13 +321,12 @@ public class AdminUserService {
         // 班级回读（改班后前端需就地刷新班级列）
         List<Long> clazzIds = clazzService.memberClazzIds(id);
         Map<Long, String> clazzNameById = loadClazzNames(List.of(clazzIds));
-        for (Long cid : clazzIds) {
-            String name = clazzNameById.get(cid);
+        clazzNameById.forEach((cid, name) -> {
             if (name != null) {
                 vo.getClazzIds().add(cid);
                 vo.getClazzNames().add(name);
             }
-        }
+        });
         return vo;
     }
 
@@ -620,12 +618,10 @@ public class AdminUserService {
         if (ids.isEmpty()) {
             return map;
         }
-        List<Clazz> clazzes = clazzMapper.selectList(
-                new LambdaQueryWrapper<Clazz>()
-                        .in(Clazz::getId, ids)
-                        .eq(Clazz::getDeleted, false));
-        for (Clazz c : clazzes) {
-            map.put(c.getId(), c.getName());
+        for (Clazz c : clazzMapper.selectInDisplayOrder(ids)) {
+            if (!Boolean.TRUE.equals(c.getDeleted())) {
+                map.put(c.getId(), c.getName());
+            }
         }
         return map;
     }
@@ -712,7 +708,7 @@ public class AdminUserService {
         vo.setGradeId(u.getGradeId());
         List<Long> clazzIds = clazzService.memberClazzIds(id);
         if (!clazzIds.isEmpty()) {
-            List<Clazz> clazzes = clazzMapper.selectBatchIds(clazzIds);
+            List<Clazz> clazzes = clazzMapper.selectInDisplayOrder(clazzIds);
             for (Clazz c : clazzes) {
                 if (c != null && c.getName() != null) {
                     vo.getClazzNames().add(c.getName());

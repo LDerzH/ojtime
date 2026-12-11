@@ -103,7 +103,7 @@ public class ClazzService {
         if (gradeId != null) {
             qw.eq(Clazz::getGradeId, gradeId);
         }
-        qw.orderByAsc(Clazz::getName).orderByAsc(Clazz::getId);
+        qw.last(ClazzMapper.DISPLAY_ORDER);
         List<com.ojtime.web.clazz.dto.ClazzBriefVO> out = new ArrayList<>();
         for (Clazz c : clazzMapper.selectList(qw)) {
             com.ojtime.web.clazz.dto.ClazzBriefVO v = new com.ojtime.web.clazz.dto.ClazzBriefVO();
@@ -146,7 +146,7 @@ public class ClazzService {
             }
         }
 
-        qw.orderByDesc(Clazz::getCreatedAt);
+        qw.last(ClazzMapper.DISPLAY_ORDER);
         Page<Clazz> result = clazzMapper.selectPage(new Page<>(p, s), qw);
 
         ClazzPageVO vo = new ClazzPageVO();

@@ -8,6 +8,7 @@ import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.clazz.TeachingScope;
+import com.ojtime.web.clazz.mapper.ClazzMapper;
 import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.forcenotice.dto.ForceNoticeCreateRequest;
 import com.ojtime.web.forcenotice.dto.ForceNoticeVO;
@@ -194,7 +195,7 @@ public class ForceNoticeService {
         CurrentUser me = PermissionService.require(PermKeys.FORCE_NOTICE_SEND);
         boolean global = me.hasPermission(PermKeys.FORCE_NOTICE_ALL);
         Set<Long> allowed = global ? Set.of() : teachingScope.classes(me);
-        return jdbcTemplate.query("SELECT id, name FROM clazz WHERE NOT deleted ORDER BY name, id",
+        return jdbcTemplate.query("SELECT id, name FROM clazz WHERE NOT deleted " + ClazzMapper.DISPLAY_ORDER,
                 (rs, row) -> new TargetClass(rs.getLong("id"), rs.getString("name")))
                 .stream().filter(clazz -> global || allowed.contains(clazz.id())).toList();
     }

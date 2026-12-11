@@ -766,6 +766,7 @@ export interface RankingVO {
   unfreezeAt?: string | null
   generatedAt: string
   problems: RankingProblemVO[]
+  clazzOptions?: { id: number; name: string }[]
   clazzGroups?: Record<number, { id: number; name: string }[]>
   rows: RankingRowVO[]
 }

@@ -424,7 +424,9 @@ public class RankingService {
 
         Set<Long> realnamePeers = allowFreeze && cu != null && !entries.isEmpty()
                 ? clazzGroupService.rankingRealnamePeers(cu.id()) : Set.of();
-        Map<Long, Clazz> userClasses = loadUserClazzMap(entries.stream().map(e -> e.userId).collect(Collectors.toSet()));
+        RankingClasses rankingClasses = loadRankingClasses(entries.stream().map(e -> e.userId).collect(Collectors.toSet()));
+        Map<Long, Clazz> userClasses = rankingClasses.byUser();
+        vo.setClazzOptions(rankingClasses.options());
         Map<Long, Long> rankingGroupsByUser = new HashMap<>();
         if (allowFreeze) {
             Set<Long> classIds = userClasses.values().stream().map(Clazz::getId).collect(Collectors.toSet());
@@ -651,24 +653,24 @@ public class RankingService {
         return max;
     }
 
-    /** 学生唯一班级；多条取第一个存在的班级（按 clazz_id 升序）。 */
-    private Map<Long, Clazz> loadUserClazzMap(Set<Long> userIds) {
+    private record RankingClasses(Map<Long, Clazz> byUser, List<RankingVO.ClassOption> options) {}
+
+    /** 多班所属者沿用原有归班规则，筛选框独立按展示顺序排序。 */
+    private RankingClasses loadRankingClasses(Set<Long> userIds) {
         if (userIds.isEmpty()) {
-            return Map.of();
+            return new RankingClasses(Map.of(), List.of());
         }
         List<ClazzMember> members = clazzMemberMapper.selectList(
                 new LambdaQueryWrapper<ClazzMember>()
                         .in(ClazzMember::getUserId, new ArrayList<>(userIds))
                         .orderByAsc(ClazzMember::getClazzId));
-        if (members.isEmpty()) {
-            return Map.of();
-        }
         Set<Long> clazzIds = new LinkedHashSet<>();
         for (ClazzMember m : members) {
             clazzIds.add(m.getClazzId());
         }
         Map<Long, Clazz> clazzById = new HashMap<>();
-        for (Clazz clazz : clazzMapper.selectBatchIds(new ArrayList<>(clazzIds))) {
+        List<Clazz> orderedClasses = clazzMapper.selectInDisplayOrder(clazzIds);
+        for (Clazz clazz : orderedClasses) {
             clazzById.put(clazz.getId(), clazz);
         }
         Map<Long, Clazz> result = new HashMap<>();
@@ -678,7 +680,12 @@ public class RankingService {
                 result.putIfAbsent(member.getUserId(), clazz);
             }
         }
-        return result;
+        Set<Long> displayed = result.values().stream().map(Clazz::getId).collect(Collectors.toSet());
+        var options = orderedClasses.stream()
+                .filter(clazz -> displayed.contains(clazz.getId()) && clazz.getName() != null)
+                .map(clazz -> new RankingVO.ClassOption(clazz.getId(), clazz.getName()))
+                .toList();
+        return new RankingClasses(result, options);
     }
 
     private Map<Long, User> loadUserMap(Set<Long> userIds) {

@@ -399,11 +399,13 @@ public class TeachPlanService {
                 .eq(ClazzTeachPlan::getTeachPlanId, planId));
         List<ClazzComparisonRowVO> rows = new ArrayList<>();
         int count = 0;
-        for (ClazzTeachPlan bind : binds) {
-            Clazz clazz = clazzMapper.selectById(bind.getClazzId());
-            if (clazz == null || Boolean.TRUE.equals(clazz.getDeleted())) {
+        Map<Long, ClazzTeachPlan> bindingByClass = new HashMap<>();
+        for (ClazzTeachPlan bind : binds) bindingByClass.put(bind.getClazzId(), bind);
+        for (Clazz clazz : clazzMapper.selectInDisplayOrder(bindingByClass.keySet())) {
+            if (Boolean.TRUE.equals(clazz.getDeleted())) {
                 continue;
             }
+            ClazzTeachPlan bind = bindingByClass.get(clazz.getId());
             Map<Integer, TeachStageProgress> bySeq = new HashMap<>();
             for (TeachStageProgress pr : progressMapper.selectList(new LambdaQueryWrapper<TeachStageProgress>()
                     .eq(TeachStageProgress::getClazzId, clazz.getId())

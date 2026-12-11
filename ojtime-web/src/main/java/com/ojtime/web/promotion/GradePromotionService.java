@@ -249,7 +249,7 @@ public class GradePromotionService {
         // ---- 教学班 ----
         List<Clazz> clazzes = clazzMapper.selectList(new LambdaQueryWrapper<Clazz>()
                 .eq(Clazz::getDeleted, false)
-                .orderByAsc(Clazz::getId));
+                .last(ClazzMapper.DISPLAY_ORDER));
         int renamed = 0, softDeleted = 0;
         for (Clazz c : clazzes) {
             Long gid = c.getGradeId();

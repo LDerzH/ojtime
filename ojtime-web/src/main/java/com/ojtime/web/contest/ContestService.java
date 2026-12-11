@@ -276,9 +276,9 @@ public class ContestService {
         vo.setAllowLateSubmit(contest.getAllowLateSubmit() == null || contest.getAllowLateSubmit());
         vo.setClazzId(contest.getClazzId());
         vo.setClazzName(clazzNameOf(contest.getClazzId()));
-        List<Long> detailClazzIds = clazzIdsOf(contest.getId(), contest.getClazzId());
-        vo.setClazzIds(detailClazzIds);
-        vo.setClazzNames(detailClazzIds.stream().map(this::clazzNameOf).filter(java.util.Objects::nonNull).toList());
+        List<Clazz> detailClasses = clazzMapper.selectInDisplayOrder(clazzIdsOf(contest.getId(), contest.getClazzId()));
+        vo.setClazzIds(detailClasses.stream().map(Clazz::getId).toList());
+        vo.setClazzNames(detailClasses.stream().map(Clazz::getName).toList());
         vo.setLadderEnabled(contest.getLadderEnabled());
         vo.setBannerUrl(contest.getBannerUrl());
         vo.setOwnerId(contest.getOwnerId());
