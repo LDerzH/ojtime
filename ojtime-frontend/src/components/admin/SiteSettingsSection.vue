@@ -20,6 +20,8 @@ interface CountdownRow {
 const siteName = defineModel<string>('siteName', { required: true })
 const siteVersion = defineModel<string>('siteVersion', { required: true })
 const allowRegister = defineModel<boolean>('allowRegister', { required: true })
+defineProps<{ duelEnabled: boolean; duelSaving: boolean }>()
+const emit = defineEmits<{ 'update:duelEnabled': [value: boolean | string | number] }>()
 const footerTagline = defineModel<string>('footerTagline', { required: true })
 const footerText = defineModel<string>('footerText', { required: true })
 const footerIcp = defineModel<string>('footerIcp', { required: true })
@@ -58,6 +60,16 @@ function removeCountdown(i: number) {
     <span class="switch-hint">
       关闭后登录页隐藏「注册」，公开注册接口被拒；管理员仍可通过「添加用户 / 批量导入」建号
     </span>
+  </el-form-item>
+
+  <el-form-item label="开放双人对战">
+    <el-switch
+      :model-value="duelEnabled"
+      :loading="duelSaving"
+      aria-label="开放双人对战"
+      @change="emit('update:duelEnabled', $event)"
+    />
+    <span class="switch-hint">即时生效。关闭后隐藏入口并取消排队，已开赛的对局照常结算。</span>
   </el-form-item>
 
   <el-divider id="sec-footer" content-position="left">页脚</el-divider>

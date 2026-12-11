@@ -3,9 +3,11 @@ package com.ojtime.web.setting;
 import com.ojtime.web.common.ApiResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 系统设置公开接口。
@@ -25,7 +27,7 @@ public class SettingController {
 
     /** GET /api/settings 返回所有公开设置项 map。 */
     @GetMapping
-    public ApiResult<Map<String, String>> getAll() {
-        return ApiResult.ok(settingService.getAll());
+    public ApiResult<Map<String, String>> getAll(@RequestParam(required = false) Set<String> keys) {
+        return ApiResult.ok(keys == null ? settingService.getAll() : settingService.getBatch(keys));
     }
 }

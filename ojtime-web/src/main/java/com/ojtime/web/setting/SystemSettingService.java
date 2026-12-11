@@ -6,6 +6,7 @@ import com.ojtime.web.audit.AuditContext;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.setting.mapper.SystemSettingMapper;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -69,6 +70,8 @@ import java.util.regex.Pattern;
  */
 @Service
 public class SystemSettingService {
+    public static final String DUEL_ENABLED = "duel.enabled";
+    public static final String DUEL_MATCHMAKING_LOCK = "SELECT pg_advisory_xact_lock(619814720311)";
 
     /** 单值最大长度（字符） */
     private static final int MAX_VALUE_LENGTH = 2000;
@@ -142,13 +145,15 @@ public class SystemSettingService {
     private final SystemSettingMapper settingMapper;
     private final AiProviderSettings aiProviderSettings;
     private final MailSettings mailSettings;
+    private final JdbcTemplate jdbc;
 
     public SystemSettingService(SystemSettingMapper settingMapper,
                                 AiProviderSettings aiProviderSettings,
-                                MailSettings mailSettings) {
+                                MailSettings mailSettings, JdbcTemplate jdbc) {
         this.settingMapper = settingMapper;
         this.aiProviderSettings = aiProviderSettings;
         this.mailSettings = mailSettings;
+        this.jdbc = jdbc;
     }
 
     /** 返回所有公开设置项（含默认值兜底；不含私有项）。 */
@@ -196,6 +201,10 @@ public class SystemSettingService {
         return resolve(key);
     }
 
+    public boolean isDuelEnabled() {
+        return SettingDefaults.parseBool(resolve(DUEL_ENABLED), true);
+    }
+
     /** 批量写入（仅管理员，仅接受白名单 key）。返回写入后的全部设置（管理端视角）。 */
     @Audit(action = "system.setting.update", targetType = "setting")
     @Transactional
@@ -203,6 +212,14 @@ public class SystemSettingService {
         requireAdmin();
         if (updates == null || updates.isEmpty()) {
             throw new IllegalArgumentException("没有要保存的设置项");
+        }
+        if (updates.containsKey(DUEL_ENABLED)) {
+            String value = updates.get(DUEL_ENABLED);
+            if (!"true".equals(value) && !"false".equals(value)) {
+                throw new IllegalArgumentException("无效的对战开关值");
+            }
+            jdbc.execute(DUEL_MATCHMAKING_LOCK);
+            if ("false".equals(value)) jdbc.update("DELETE FROM duel_queue");
         }
         // 审计：记录被修改的键名 + 改前旧值（键名 / 值里的敏感信息由 AuditJson 自动脱敏）
         Map<String, String> before = new LinkedHashMap<>();

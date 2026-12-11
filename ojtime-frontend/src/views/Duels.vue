@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { Aim, Clock, DataAnalysis, Flag, Reading, Trophy } from '@element-plus/icons-vue'
 import request from '@/api/request'
 import { getLadderMe } from '@/api/ladder'
@@ -7,6 +8,7 @@ import CodeEditor from '@/components/CodeEditor.vue'
 import MarkdownView from '@/components/MarkdownView.vue'
 import RLink from '@/components/RLink.vue'
 import UserName from '@/components/UserName.vue'
+import { useSettingsStore } from '@/stores/settings'
 
 interface Attempt {
   status: string
@@ -37,10 +39,13 @@ interface Match {
   }
 }
 interface State {
+  enabled: boolean
   queuedDifficulty: number | null
   match: Match | null
 }
 
+const router = useRouter()
+const settingsStore = useSettingsStore()
 const difficulty = ref(2)
 const state = ref<State>()
 const rating = ref<number>()
@@ -96,6 +101,8 @@ function apply(next: State) {
   }
   if (next.queuedDifficulty) difficulty.value = next.queuedDifficulty
   state.value = next
+  settingsStore.setDuelAvailability(next.enabled)
+  if (!next.enabled && !next.match) void router.replace('/ladder')
 }
 
 async function refresh() {
@@ -103,7 +110,9 @@ async function refresh() {
   updating = true
   const startedRevision = revision
   try {
-    const next = await request.get<unknown, State>('/duels')
+    const next = await request.get<unknown, State>('/duels', {
+      params: { matchId: match.value?.id },
+    })
     if (revision === startedRevision) {
       apply(next)
       failed.value = false
@@ -207,7 +216,7 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <div v-if="!match || outcome" class="lobby-grid">
+      <div v-if="state?.enabled && (!match || outcome)" class="lobby-grid">
         <section class="panel lobby">
           <div class="section-icon"><el-icon><Aim /></el-icon></div>
           <h2>{{ queued ? '正在寻找对手' : '排位匹配' }}</h2>
@@ -236,7 +245,7 @@ onBeforeUnmount(() => {
         </aside>
       </div>
 
-      <template v-else>
+      <template v-else-if="match && !outcome">
         <section class="panel match-bar">
           <div><span>对战 #{{ match.id }} · 难度 {{ match.difficulty }}</span>
             <strong>你 <small>对阵</small> <UserName :user-id="match.opponentId" :name="match.opponent" /></strong>

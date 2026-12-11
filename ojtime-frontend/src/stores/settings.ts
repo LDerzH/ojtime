@@ -37,6 +37,7 @@ const DEFAULTS: Record<string, string> = {
   'judge.cpp.defaultStd': 'c++17',
   'judge.cpp.defaultOptimize': 'true',
   'auth.allowRegister': 'true',
+  'duel.enabled': 'true',
 }
 
 /** 布尔设置解析（与后端 parseBool 一致：true/1/on/yes 为真，false/0/off/no 为假，其余回退默认） */
@@ -134,6 +135,8 @@ export const useSettingsStore = defineStore('settings', {
         parseBoolSetting(DEFAULTS['judge.cpp.defaultOptimize'], true),
       ),
 
+    duelEnabled: (state): boolean => parseBoolSetting(state.settings['duel.enabled'], true),
+
     /** 是否开放注册（默认 true；关闭时登录页隐藏注册 tab） */
     allowRegister: (state): boolean =>
       parseBoolSetting(state.settings['auth.allowRegister'], true),
@@ -154,6 +157,23 @@ export const useSettingsStore = defineStore('settings', {
       } finally {
         this.loaded = true
       }
+    },
+
+    async refreshDuelAvailability() {
+      try {
+        const data = await getSettings('duel.enabled')
+        if (typeof data?.['duel.enabled'] === 'string') {
+          this.setDuelAvailability(parseBoolSetting(data['duel.enabled'], true))
+        }
+      } catch {
+        // 保留最近一次状态。
+      }
+    },
+
+    setDuelAvailability(enabled: boolean) {
+      if (this.settings['duel.enabled'] === String(enabled)) return
+      this.settings['duel.enabled'] = String(enabled)
+      writeCached(this.settings)
     },
 
     /** 合并一批设置值并持久化（管理端保存后调用，无需重新拉取） */

@@ -6,7 +6,9 @@ import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.record.dto.RecordDetailVO;
 import com.ojtime.web.record.dto.SubmitRequest;
 import com.ojtime.web.record.service.RecordService;
+import com.ojtime.web.setting.SystemSettingService;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,11 +22,13 @@ public class DuelMatchService {
     private final JdbcTemplate jdbc;
     private final RecordService records;
     private final ObjectMapper json;
+    private final SystemSettingService settings;
 
-    public DuelMatchService(JdbcTemplate jdbc, RecordService records, ObjectMapper json) {
+    public DuelMatchService(JdbcTemplate jdbc, RecordService records, ObjectMapper json, SystemSettingService settings) {
         this.jdbc = jdbc;
         this.records = records;
         this.json = json;
+        this.settings = settings;
     }
 
     public record Match(long id, long a, long b, int difficulty, long problemId,
@@ -37,7 +41,7 @@ public class DuelMatchService {
     }
     public record Performance(boolean accepted, int passed, int cases, double seconds) {}
     public record Outcome(DuelRules.Result rating, Performance a, Performance b) {}
-    public record State(Integer queuedDifficulty, MatchView match) {}
+    public record State(boolean enabled, Integer queuedDifficulty, MatchView match) {}
     public record MatchView(long id, int difficulty, String side, long opponentId, String opponent,
                             OffsetDateTime endsAt, OffsetDateTime serverTime, Problem problem,
                             List<Attempt> attempts, Outcome outcome) {}
@@ -45,9 +49,10 @@ public class DuelMatchService {
     @Transactional
     public State join(long user, int difficulty) {
         if (difficulty < 1 || difficulty > 10) throw new IllegalArgumentException("请选择 1 至 10 级难度");
-        jdbc.execute("SELECT pg_advisory_xact_lock(619814720311)");
+        jdbc.execute(SystemSettingService.DUEL_MATCHMAKING_LOCK);
+        if (!settings.isDuelEnabled()) throw new AccessDeniedException("双人对战暂未开放");
         Match current = latest(user);
-        if (current != null && current.result() == null) return view(user, current);
+        if (current != null && current.result() == null) return view(user, current, true);
         if (Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT contest_mode FROM users WHERE id = ?", Boolean.class, user))) {
             throw new IllegalArgumentException("备赛模式暂不可参加排位对战");
@@ -81,7 +86,7 @@ public class DuelMatchService {
                                   THEN duel_queue.queued_at ELSE now() END,
                       heartbeat_at = now()
                     """, user, difficulty);
-            return new State(difficulty, null);
+            return new State(true, difficulty, null);
         }
         long peer = peers.getFirst();
         long problemId = candidates.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(candidates.size()));
@@ -90,16 +95,23 @@ public class DuelMatchService {
                 VALUES (?, ?, ?, ?, clock_timestamp(), clock_timestamp() + make_interval(secs => ?))
                 """, peer, user, difficulty, problemId, DuelRules.ROUND_SECONDS);
         jdbc.update("DELETE FROM duel_queue WHERE user_id IN (?, ?)", user, peer);
-        return view(user, latest(user));
+        return view(user, latest(user), true);
     }
 
     @Transactional
-    public State state(long user) {
+    public State state(long user, Long matchId) {
+        if (!settings.isDuelEnabled()) {
+            Match match = latest(user);
+            if (match != null && (match.result() == null || Objects.equals(match.id(), matchId))) {
+                return view(user, match, false);
+            }
+            return new State(false, null, null);
+        }
         var queued = jdbc.queryForList("""
                 UPDATE duel_queue SET heartbeat_at = now()
                 WHERE user_id = ? AND heartbeat_at > now() - interval '25 seconds' RETURNING difficulty
                 """, Integer.class, user);
-        return queued.isEmpty() ? view(user, latest(user)) : new State(queued.getFirst(), null);
+        return queued.isEmpty() ? view(user, latest(user), true) : new State(true, queued.getFirst(), null);
     }
 
     public void leave(long user) {
@@ -244,8 +256,8 @@ public class DuelMatchService {
                 (rs, n) -> rs.getObject(1, OffsetDateTime.class)));
     }
 
-    private State view(long user, Match match) {
-        if (match == null) return new State(null, null);
+    private State view(long user, Match match, boolean enabled) {
+        if (match == null) return new State(enabled, null, null);
         boolean sideA = match.a() == user;
         long opponentId = sideA ? match.b() : match.a();
         var opponent = jdbc.queryForObject("SELECT username FROM users WHERE id = ?", String.class, opponentId);
@@ -260,7 +272,7 @@ public class DuelMatchService {
                 throw new IllegalStateException(e);
             }
         }
-        return new State(null, new MatchView(match.id(), match.difficulty(), sideA ? "A" : "B",
+        return new State(enabled, null, new MatchView(match.id(), match.difficulty(), sideA ? "A" : "B",
                 opponentId, opponent, match.end(), databaseTime(), problem, attempts, outcome));
     }
 }

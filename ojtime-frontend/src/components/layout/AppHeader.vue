@@ -163,6 +163,7 @@ const navItems: NavItem[] = [
 const visibleNavItems = computed(() =>
   navItems.filter(
     (item) =>
+      (item.path !== '/duels' || settingsStore.duelEnabled) &&
       (!item.perm || userStore.can(item.perm)) &&
       (!item.loginOnly || userStore.isLoggedIn) &&
       !(item.hideForStaff && userStore.isTeacherIdentity),
@@ -246,6 +247,20 @@ onMounted(async () => {
     }
     // 未读红点由 usePmUnread 在挂载时自动拉取并每 15s 轮询（见 composable）
   }
+})
+
+function refreshDuelAvailability() {
+  if (userStore.isLoggedIn && !document.hidden) void settingsStore.refreshDuelAvailability()
+}
+
+let duelAvailabilityTimer = 0
+onMounted(() => {
+  duelAvailabilityTimer = window.setInterval(refreshDuelAvailability, 30000)
+  window.addEventListener('focus', refreshDuelAvailability)
+})
+onUnmounted(() => {
+  window.clearInterval(duelAvailabilityTimer)
+  window.removeEventListener('focus', refreshDuelAvailability)
 })
 
 // 路由切换（如读完私信离开消息页）时刷新未读

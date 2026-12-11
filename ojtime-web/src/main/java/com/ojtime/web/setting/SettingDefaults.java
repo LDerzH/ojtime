@@ -143,6 +143,7 @@ final class SettingDefaults {
         m.put("mail.ssl", "true");
         // 是否开放注册（默认开启；关闭时公开注册被拒，登录页隐藏注册 tab）
         m.put("auth.allowRegister", "true");
+        m.put(SystemSettingService.DUEL_ENABLED, "true");
         // 实名认证三态角色绑定（阶段49）：值为角色 id 的字符串；空 = 未绑定。
         // 默认由迁移脚本 schema-stage49-realname.sql 回填（未实名组 / 待审组 / 内置学生）。
         m.put("realname.role.unverified", "");

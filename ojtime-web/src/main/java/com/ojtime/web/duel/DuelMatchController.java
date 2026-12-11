@@ -15,8 +15,8 @@ public class DuelMatchController {
     }
 
     @GetMapping
-    public ApiResult<DuelMatchService.State> state() {
-        return ApiResult.ok(duels.state(AuthUtils.requireUser().id()));
+    public ApiResult<DuelMatchService.State> state(@RequestParam(required = false) Long matchId) {
+        return ApiResult.ok(duels.state(AuthUtils.requireUser().id(), matchId));
     }
 
     @PostMapping("/queue")
@@ -28,7 +28,7 @@ public class DuelMatchController {
     public ApiResult<DuelMatchService.State> leave() {
         long user = AuthUtils.requireUser().id();
         duels.leave(user);
-        return ApiResult.ok(duels.state(user));
+        return ApiResult.ok(duels.state(user, null));
     }
 
     @PostMapping("/{id}/submissions")

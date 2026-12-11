@@ -50,6 +50,21 @@ const giftEnabled = ref(false)
 const renameCoinCost = ref(20)
 // 是否开放注册（auth.allowRegister，默认开启）
 const allowRegister = ref(true)
+const duelSaving = ref(false)
+
+async function setDuelEnabled(value: boolean | string | number) {
+  duelSaving.value = true
+  try {
+    const enabled = value === true
+    await adminUpdateSettings({ 'duel.enabled': String(enabled) })
+    settingsStore.setDuelAvailability(enabled)
+    ElMessage.success(enabled ? '双人对战已开放' : '双人对战已隐藏')
+  } catch {
+    // 请求层显示错误，开关保留原状态。
+  } finally {
+    duelSaving.value = false
+  }
+}
 
 // 签到运势 7 档（text + color + desc）
 const DEFAULT_LUCKS: { text: string; color: string; desc: string }[] = [
@@ -170,6 +185,7 @@ async function load() {
   loading.value = true
   try {
     const data = await adminGetSettings()
+    settingsStore.setDuelAvailability(data['duel.enabled'] !== 'false')
     siteName.value = data['site.name'] ?? ''
     siteVersion.value = data['site.version'] ?? '1.0.1'
     footerTagline.value = data['footer.tagline'] ?? ''
@@ -378,6 +394,9 @@ onBeforeUnmount(() => {
           v-model:siteName="siteName"
           v-model:siteVersion="siteVersion"
           v-model:allowRegister="allowRegister"
+          :duel-enabled="settingsStore.duelEnabled"
+          :duel-saving="duelSaving"
+          @update:duel-enabled="setDuelEnabled"
           v-model:footerTagline="footerTagline"
           v-model:footerText="footerText"
           v-model:footerIcp="footerIcp"

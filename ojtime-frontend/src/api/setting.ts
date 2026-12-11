@@ -11,8 +11,8 @@ import request from './request'
 export type SettingsMap = Record<string, string>
 
 /** 公开 GET /api/settings：返回所有公开设置项（含默认值兜底） */
-export function getSettings() {
-  return request.get<unknown, SettingsMap>('/settings')
+export function getSettings(key?: string) {
+  return request.get<unknown, SettingsMap>('/settings', { params: { keys: key } })
 }
 
 /** 管理员 GET /api/admin/settings：读取当前设置 */
