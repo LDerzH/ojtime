@@ -1,6 +1,6 @@
 package com.ojtime.web.duel;
 
-/** Scores and Elo settlement shared by preview and ranked duels. */
+/** Scoring and Elo settlement for ranked duels. */
 public final class DuelRules {
     public static final int INITIAL_RATING = 1000;
     public static final int ROUND_SECONDS = 900;
