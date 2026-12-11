@@ -34,6 +34,7 @@ import com.ojtime.web.record.entity.Record;
 import com.ojtime.web.record.entity.User;
 import com.ojtime.web.record.mapper.RecordMapper;
 import com.ojtime.web.record.mapper.UserMapper;
+import com.ojtime.web.role.UserRoleService;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -88,12 +89,14 @@ public class RankingService {
 
     private final ClazzMemberMapper clazzMemberMapper;
     private final ClazzMapper clazzMapper;
+    private final UserRoleService userRoleService;
 
     public RankingService(
                       RealnameMasker realnameMasker,
                       ClazzGroupService clazzGroupService,
                       ClazzMemberMapper clazzMemberMapper,
                       ClazzMapper clazzMapper,
+                      UserRoleService userRoleService,
                       ContestService contestService,
                           ContestMapper contestMapper,
                           ContestProblemMapper contestProblemMapper,
@@ -108,6 +111,7 @@ public class RankingService {
         this.clazzGroupService = clazzGroupService;
         this.clazzMemberMapper = clazzMemberMapper;
         this.clazzMapper = clazzMapper;
+        this.userRoleService = userRoleService;
         this.contestService = contestService;
         this.contestMapper = contestMapper;
         this.contestProblemMapper = contestProblemMapper;
@@ -276,6 +280,15 @@ public class RankingService {
                     .add(r);
         }
 
+        Set<Long> teacherIds = userRoleService.staffUserIds();
+        List<Record> studentRecords = new ArrayList<>();
+        List<Record> teacherRecords = new ArrayList<>();
+        for (Record record : records) {
+            if (userIds.contains(record.getUserId())) {
+                (teacherIds.contains(record.getUserId()) ? teacherRecords : studentRecords).add(record);
+            }
+        }
+
         // 表头题目
         List<RankingProblemVO> header = new ArrayList<>();
         for (ContestProblem cp : cps) {
@@ -291,7 +304,10 @@ public class RankingService {
             // 一血：该题首个达到满分（AC）的人的 userId。
             // records 已按 created_at 升序（SQL 排序）且已按比赛时间区间过滤，
             // 所以遍历到第一个满分提交即为「最早 AC」。
-            hp.setFirstAcUserId(findFirstAcUserId(records, cp, problemMaxMap.getOrDefault(cp.getProblemId(), 100)));
+            int maxScore = problemMaxMap.getOrDefault(cp.getProblemId(), 100);
+            hp.setFirstAcUserId(findFirstAcUserId(records, cp, maxScore));
+            hp.setStudentFirstAcUserId(findFirstAcUserId(studentRecords, cp, maxScore));
+            hp.setTeacherFirstAcUserId(findFirstAcUserId(teacherRecords, cp, maxScore));
             header.add(hp);
         }
 
@@ -424,7 +440,8 @@ public class RankingService {
 
         Set<Long> realnamePeers = allowFreeze && cu != null && !entries.isEmpty()
                 ? clazzGroupService.rankingRealnamePeers(cu.id()) : Set.of();
-        RankingClasses rankingClasses = loadRankingClasses(entries.stream().map(e -> e.userId).collect(Collectors.toSet()));
+        RankingClasses rankingClasses = loadRankingClasses(userIds.stream()
+                .filter(id -> !teacherIds.contains(id)).collect(Collectors.toSet()));
         Map<Long, Clazz> userClasses = rankingClasses.byUser();
         vo.setClazzOptions(rankingClasses.options());
         Map<Long, Long> rankingGroupsByUser = new HashMap<>();
@@ -448,6 +465,7 @@ public class RankingService {
             RankingRowVO row = new RankingRowVO();
             row.setRank(++rank);
             row.setUserId(e.userId);
+            row.setTeacher(teacherIds.contains(e.userId));
             row.setUsername(e.username);
             row.setRealname(realnamePeers.contains(e.userId)
                     ? e.realname : realnameMasker.mask(e.realname, e.userId, cu));

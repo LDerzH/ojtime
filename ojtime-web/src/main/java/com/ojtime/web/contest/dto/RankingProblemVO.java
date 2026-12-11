@@ -26,4 +26,8 @@ public class RankingProblemVO {
      * 取值口径：赛内提交（已按比赛时间区间过滤）中，首个达到满分的提交者。</p>
      */
     private Long firstAcUserId;
+
+    private Long studentFirstAcUserId;
+
+    private Long teacherFirstAcUserId;
 }

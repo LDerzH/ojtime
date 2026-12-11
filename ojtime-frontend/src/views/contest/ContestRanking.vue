@@ -32,25 +32,32 @@ const isAcm = () => ranking.value?.kind !== 'homework' && ranking.value?.rule ==
 /** 是否作业（作业榜单不展示赛制/罚时/封榜） */
 const isHomework = computed(() => ranking.value?.kind === 'homework')
 
+const audience = ref<'students' | 'teachers'>('students')
+const teacherBoard = computed(() => audience.value === 'teachers')
+const hasTeachers = computed(() => ranking.value?.rows.some(row => row.teacher) ?? false)
+const rankLabel = computed(() => teacherBoard.value ? '教师榜名次' : '学生榜名次')
 const clazzFilter = ref<number | ''>('')
 const groupFilter = ref<number | '' | 'ungrouped'>('')
 const clazzOptions = computed(() => {
   if (ranking.value?.clazzOptions) return ranking.value.clazzOptions
   const classes = new Map<number, string>()
   for (const row of ranking.value?.rows ?? []) {
-    if (row.clazzId != null && row.clazzName) classes.set(row.clazzId, row.clazzName)
+    if (!row.teacher && row.clazzId != null && row.clazzName) classes.set(row.clazzId, row.clazzName)
   }
   return Array.from(classes, ([id, name]) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
 })
-const groupOptions = computed(() => clazzFilter.value === ''
+const groupOptions = computed(() => teacherBoard.value || clazzFilter.value === ''
   ? []
   : ranking.value?.clazzGroups?.[clazzFilter.value] ?? [])
 
 watch(clazzFilter, () => { groupFilter.value = '' })
 
 const filteredRows = computed<RankingRowVO[]>(() => {
-  const rows = ranking.value?.rows ?? []
+  const rows = (ranking.value?.rows ?? [])
+    .filter(row => Boolean(row.teacher) === teacherBoard.value)
+    .map((row, index) => ({ ...row, rank: index + 1 }))
+  if (teacherBoard.value) return rows
   const clazzId = clazzFilter.value
   if (clazzId === '') return rows
   return rows.filter(row => {
@@ -70,6 +77,7 @@ async function load() {
     const data = await getContestRanking(Number(route.params.id))
     if (sequence !== latestLoad) return
     ranking.value = data
+    if (!hasTeachers.value) audience.value = 'students'
     // 默认选中第一题
     if (ranking.value.problems.length && selectedProblemId.value == null) {
       selectedProblemId.value = ranking.value.problems[0].problemId
@@ -141,15 +149,15 @@ function cellClass(cell: RankingCellVO, row?: RankingRowVO, idx?: number): strin
   return isFirstAc(row, idx) ? `${base} cell-first-ac` : base
 }
 
-/** 该格子是否是「本题第一个 AC」 */
+function firstAcUserId(idx: number) {
+  const problem = ranking.value?.problems[idx]
+  if (teacherBoard.value) return problem?.teacherFirstAcUserId
+  return problem?.studentFirstAcUserId === undefined ? problem?.firstAcUserId : problem.studentFirstAcUserId
+}
+
+/** 该格子是否是当前榜单中本题第一个 AC。 */
 function isFirstAc(row?: RankingRowVO, idx?: number): boolean {
-  if (!row || idx == null) return false
-  const hp = ranking.value?.problems?.[idx]
-  const first = hp?.firstAcUserId
-  if (first == null) return false
-  const cell = row.cells[idx]
-  if (!cell || !cell.solved) return false
-  return Number(first) === Number(row.userId)
+  return Boolean(row && idx != null && row.cells[idx]?.solved && firstAcUserId(idx) === row.userId)
 }
 
 /**
@@ -206,10 +214,6 @@ interface SingleRow {
   cell: RankingCellVO
 }
 
-/**
- * 单题榜的 cell-class-name：单题榜全表都是同一道题，
- * 把该行对应题目的那一列整格染绿即可（题目下标由 selectedProblemId 反查）。
- */
 function singleCellClassName({
   row,
   column,
@@ -217,17 +221,9 @@ function singleCellClassName({
   row: SingleRow
   column: { label?: string }
 }): string {
-  const label = column.label
-  if (!label || label.length !== 1) return ''
-  const idx = label.charCodeAt(0) - 65
-  if (idx < 0 || idx > 25) return ''
-  const rk = ranking.value
-  if (!rk) return ''
-  const hp = rk.problems[idx]
-  if (!hp || hp.problemId !== selectedProblemId.value) return ''
-  if (hp.firstAcUserId == null) return ''
-  if (!row.cell || !row.cell.solved) return ''
-  return Number(hp.firstAcUserId) === Number(row.userId) ? 'is-first-ac' : ''
+  if (column.label !== (isAcm() ? '状态' : '得分') || !row.cell.solved) return ''
+  const idx = ranking.value?.problems.findIndex(problem => problem.problemId === selectedProblemId.value) ?? -1
+  return firstAcUserId(idx) === row.userId ? 'is-first-ac' : ''
 }
 
 /** 单题榜是否只看有效提交者（有提交才上榜） */
@@ -335,7 +331,7 @@ function exportExcel() {
   const rk = ranking.value
   if (!rk) return
   const acm = rk.rule === 'ACM' && rk.kind !== 'homework'
-  const headers = ['全榜名次', '用户名', '姓名', '班级', ...rk.problems.map((p, i) => `${String.fromCharCode(65 + i)}(${p.pid})`)]
+  const headers = [rankLabel.value, '用户名', '姓名', ...(teacherBoard.value ? [] : ['班级']), ...rk.problems.map((p, i) => `${String.fromCharCode(65 + i)}(${p.pid})`)]
   if (acm) headers.push('解题数', '罚时')
   else if (rk.kind === 'homework') headers.push('解题数', '总分')
   else headers.push('总分')
@@ -361,7 +357,7 @@ function exportExcel() {
       row.rank,
       row.username ?? '',
       row.realname || '',
-      row.clazzName || '',
+      ...(teacherBoard.value ? [] : [row.clazzName || '']),
       ...cells,
     ]
     if (acm) line.push(row.solvedCount, row.penalty)
@@ -380,6 +376,7 @@ function exportExcel() {
 watch(() => route.params.id, () => {
   ranking.value = null
   selectedProblemId.value = null
+  audience.value = 'students'
   clazzFilter.value = ''
   groupFilter.value = ''
   load()
@@ -558,35 +555,41 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
           </el-select>
         </div>
 
-        <div v-if="clazzOptions.length" class="clazz-filter">
-          <span class="clazz-filter-label">班级</span>
-          <el-select
-            v-model="clazzFilter"
-            size="small"
-            class="clazz-select"
-            aria-label="筛选班级"
-            placeholder="全部班级"
-            :value-on-clear="''"
-            clearable
-          >
-            <el-option label="全部班级" value="" />
-            <el-option v-for="clazz in clazzOptions" :key="clazz.id" :label="clazz.name" :value="clazz.id" />
-          </el-select>
-          <template v-if="groupOptions.length">
-            <span class="clazz-filter-label">小组</span>
+        <div v-if="hasTeachers || clazzOptions.length" class="clazz-filter">
+          <el-radio-group v-if="hasTeachers" v-model="audience" size="small" aria-label="榜单身份">
+            <el-radio-button value="students">学生榜</el-radio-button>
+            <el-radio-button value="teachers">教师榜</el-radio-button>
+          </el-radio-group>
+          <template v-if="!teacherBoard && clazzOptions.length">
+            <span class="clazz-filter-label">班级</span>
             <el-select
-              v-model="groupFilter"
+              v-model="clazzFilter"
               size="small"
-              class="group-select"
-              aria-label="筛选小组"
-              placeholder="全部小组"
+              class="clazz-select"
+              aria-label="筛选班级"
+              placeholder="全部班级"
               :value-on-clear="''"
               clearable
             >
-              <el-option label="全部小组" value="" />
-              <el-option v-for="group in groupOptions" :key="group.id" :label="group.name" :value="group.id" />
-              <el-option label="未分组" value="ungrouped" />
+              <el-option label="全部班级" value="" />
+              <el-option v-for="clazz in clazzOptions" :key="clazz.id" :label="clazz.name" :value="clazz.id" />
             </el-select>
+            <template v-if="groupOptions.length">
+              <span class="clazz-filter-label">小组</span>
+              <el-select
+                v-model="groupFilter"
+                size="small"
+                class="group-select"
+                aria-label="筛选小组"
+                placeholder="全部小组"
+                :value-on-clear="''"
+                clearable
+              >
+                <el-option label="全部小组" value="" />
+                <el-option v-for="group in groupOptions" :key="group.id" :label="group.name" :value="group.id" />
+                <el-option label="未分组" value="ungrouped" />
+              </el-select>
+            </template>
           </template>
           <span class="clazz-filter-count">共 {{ filteredRows.length }} 人</span>
         </div>
@@ -617,13 +620,13 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
       <!-- 总榜 -->
       <el-card v-else-if="viewMode === 'total'" shadow="never" class="table-card">
         <el-table class="ranking-total-table" :empty-text="ranking.rows.length ? '当前筛选下没有上榜记录' : '暂无上榜记录'" :data="filteredRows" stripe border size="small" :cell-class-name="tableCellClassName">
-          <el-table-column prop="rank" label="全榜名次" width="90" align="center" fixed="left" />
+          <el-table-column prop="rank" :label="rankLabel" width="90" align="center" fixed="left" />
           <el-table-column label="用户" min-width="120" fixed="left" show-overflow-tooltip>
             <template #default="{ row }">
               <UserName class="ranking-user-link" :user-id="row.userId" :name="userName(row)" hide-badges />
             </template>
           </el-table-column>
-          <el-table-column label="班级" min-width="130" :fixed="isAcm() ? false : 'left'" show-overflow-tooltip>
+          <el-table-column v-if="!teacherBoard" label="班级" min-width="130" :fixed="isAcm() ? false : 'left'" show-overflow-tooltip>
             <template #default="{ row }">
               <span v-if="row.clazzName">{{ row.clazzName }}</span>
               <span v-else class="muted">—</span>
@@ -680,13 +683,13 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
       <el-card v-else shadow="never" class="table-card">
         <div class="single-title">{{ selectedProblemLabel }}</div>
         <el-table :data="singleRows" stripe border size="small" :cell-class-name="singleCellClassName">
-          <el-table-column prop="rank" :label="clazzFilter ? '筛选内单题名次' : '单题名次'" width="125" align="center" />
+          <el-table-column prop="rank" :label="!teacherBoard && clazzFilter ? '筛选内单题名次' : '单题名次'" width="125" align="center" />
           <el-table-column label="用户" min-width="160">
             <template #default="{ row }">
               <UserName class="ranking-user-link" :user-id="row.userId" :name="displayName(row)" hide-badges />
             </template>
           </el-table-column>
-          <el-table-column label="班级" min-width="130" show-overflow-tooltip>
+          <el-table-column v-if="!teacherBoard" label="班级" min-width="130" show-overflow-tooltip>
             <template #default="{ row }">
               <span v-if="row.clazzName">{{ row.clazzName }}</span>
               <span v-else class="muted">—</span>

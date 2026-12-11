@@ -5,6 +5,7 @@ from playwright.sync_api import sync_playwright, expect
 
 build=Path(__file__).resolve().parents[1]/'ojtime-frontend/dist'
 rows=[
+ dict(rank=1,userId=104,username='teacher104',realname='',teacher=True,solvedCount=1,penalty=0,totalScore=100),
  dict(rank=1,userId=101,username='alpha101',realname='',clazzId=10,clazzName='甲班',groupId=21,solvedCount=1,penalty=0,totalScore=100),
  dict(rank=2,userId=102,username='alpha102',realname='',clazzId=10,clazzName='甲班',groupId=None,solvedCount=1,penalty=0,totalScore=75),
  dict(rank=3,userId=103,username='beta103',realname='',clazzId=11,clazzName='乙班',groupId=None,solvedCount=1,penalty=0,totalScore=50),
@@ -17,8 +18,8 @@ def serve(route):
   if path=='/api/contests/12/ranking' and mode in ['denied','failed']:
    route.fulfill(status=403 if mode=='denied' else 503,json=dict(code=1,message='test'))
    return
-  if path=='/api/contests/12/ranking':
-   data=dict(contestId=12,kind='homework',rule='OI',frozen=False,generatedAt='2026-12-10T00:00:00Z',problems=[dict(problemId=1,pid=1,title='Fixture',score=100)],rows=[] if mode=="empty" else rows,clazzOptions=[dict(id=11,name='乙班'),dict(id=10,name='甲班')],clazzGroups={'10':[dict(id=21,name='第一组'),dict(id=22,name='空小组')]})
+  if path in ['/api/contests/12/ranking', '/api/contests/13/ranking']:
+   data=dict(contestId=12,kind='homework' if '/12/' in path else 'contest',rule='OI',frozen=False,generatedAt='2026-12-10T00:00:00Z',problems=[dict(problemId=1,pid=1,title='Fixture',score=100)],rows=[] if mode=="empty" else rows,clazzOptions=[dict(id=11,name='乙班'),dict(id=10,name='甲班')],clazzGroups={'10':[dict(id=21,name='第一组'),dict(id=22,name='空小组')]})
   elif path=='/api/auth/me':
    data=dict(id=99,username='fixture',permissions=[],realnameStatus=2)
   elif path=='/api/settings':
@@ -66,7 +67,27 @@ with sync_playwright() as pw:
  classes.click()
  page.get_by_role('option',name='甲班').click()
  expect(scope.get_by_text('共 2 人')).to_be_visible()
- expect(scope.get_by_text('全榜名次',exact=True)).to_be_visible()
+ expect(scope.get_by_text('学生榜名次',exact=True)).to_be_visible()
+ expect(scope.get_by_text('teacher104',exact=True)).to_have_count(0)
+ scope.get_by_text('教师榜',exact=True).click()
+ expect(scope.get_by_text('teacher104',exact=True)).to_be_visible()
+ expect(scope.get_by_text('教师榜名次',exact=True)).to_be_visible()
+ expect(classes).to_have_count(0)
+ expect(groups).to_have_count(0)
+ expect(scope.get_by_text('共 1 人')).to_be_visible()
+ scope.get_by_text('单题榜',exact=True).click()
+ expect(scope.get_by_text('teacher104',exact=True)).to_be_visible()
+ expect(scope.get_by_text('alpha101',exact=True)).to_have_count(0)
+ scope.get_by_text('学生榜',exact=True).click()
+ expect(scope.get_by_text('alpha101',exact=True)).to_be_visible()
+ expect(scope.get_by_text('teacher104',exact=True)).to_have_count(0)
+ page.goto('http://ojtime.test/contests/13/ranking')
+ expect(scope.get_by_text('alpha101',exact=True)).to_be_visible()
+ expect(scope.get_by_text('teacher104',exact=True)).to_have_count(0)
+ scope.get_by_text('教师榜',exact=True).click()
+ expect(scope.get_by_text('teacher104',exact=True)).to_be_visible()
+ expect(classes).to_have_count(0)
+ page.goto('http://ojtime.test/contests/12/ranking')
  mode='denied'
  page.reload()
  expect(scope.get_by_text('无权查看此榜单',exact=True)).to_be_visible()
@@ -77,5 +98,5 @@ with sync_playwright() as pw:
  mode='empty'
  scope.get_by_role('button',name='重试').click()
  expect(scope.get_by_text('暂无上榜记录',exact=True)).to_be_visible()
- print('Browser verified: class/group filters, rank header, denied state, failed request, retry and empty board')
+ print('Browser verified: homework and contest teacher boards, total and problem ranks, class/groups and error states')
  browser.close()

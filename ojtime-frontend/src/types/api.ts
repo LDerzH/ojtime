@@ -704,6 +704,8 @@ export interface RankingProblemVO {
   displayOrder: number
   /** 该题第一个 AC（满分）的 userId；无人 AC 为 null（前端用于浅绿一血格子） */
   firstAcUserId?: number | null
+  studentFirstAcUserId?: number | null
+  teacherFirstAcUserId?: number | null
 }
 
 /** 榜单某用户在单题上的表现（RankingCellVO） */
@@ -735,6 +737,7 @@ export interface RankingCellVO {
 /** 榜单行（RankingRowVO） */
 export interface RankingRowVO {
   rank: number
+  teacher?: boolean
   userId: number
   username: string
   realname: string

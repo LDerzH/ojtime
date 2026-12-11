@@ -19,6 +19,8 @@ public class RankingRowVO {
 
     private String realname;
 
+    private boolean teacher;
+
     /** 所属班级名（学生唯一；无班级为 null，阶段178） */
     private String clazzName;
 
