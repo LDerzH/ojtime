@@ -199,9 +199,9 @@ class OjRatingServiceTest {
         hit.setUserId(1L);
         hit.setSource("text");
         hit.setCreatedAt(OffsetDateTime.now());
-        when(mapper.sensitiveHits()).thenReturn(List.of(hit));
-        when(mapper.mutes()).thenReturn(List.of());
-        when(mapper.resolvedReports()).thenReturn(List.of());
+        when(mapper.sensitiveHits(null)).thenReturn(List.of(hit));
+        when(mapper.mutes(null)).thenReturn(List.of());
+        when(mapper.resolvedReports(null)).thenReturn(List.of());
 
         OjRatingService svc = serviceWith(mapper, settings, mock(UserMapper.class), new ObjectMapper());
         svc.recompute();
@@ -230,9 +230,9 @@ class OjRatingServiceTest {
             h.setCreatedAt(OffsetDateTime.now());
             hits.add(h);
         }
-        when(mapper.sensitiveHits()).thenReturn(hits);
-        when(mapper.mutes()).thenReturn(List.of());
-        when(mapper.resolvedReports()).thenReturn(List.of());
+        when(mapper.sensitiveHits(null)).thenReturn(hits);
+        when(mapper.mutes(null)).thenReturn(List.of());
+        when(mapper.resolvedReports(null)).thenReturn(List.of());
 
         OjRatingService svc = serviceWith(mapper, settings, mock(UserMapper.class), new ObjectMapper());
         svc.recompute();
