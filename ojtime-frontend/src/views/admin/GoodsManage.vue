@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { Star, Delete, Edit, List, Plus } from '@element-plus/icons-vue'
@@ -209,11 +210,16 @@ function openCoinGrant() {
 // 订单管理弹窗（权限点：coin.manage）
 // ---------------------------------------------------------------------------
 
+const route = useRoute()
 const orderManageRef = ref<InstanceType<typeof OrderManageDialog>>()
 
 function openOrderManage() {
   orderManageRef.value?.open()
 }
+
+watch(() => [route.query.orders, orderManageRef.value], () => {
+  if (route.query.orders === '1' && userStore.can('coin.manage')) openOrderManage()
+}, { flush: 'post' })
 
 onMounted(() => {
   load()

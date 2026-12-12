@@ -29,6 +29,7 @@ import com.ojtime.web.record.mapper.UserMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -95,6 +96,7 @@ public class ShopService {
     private static final Pattern COLOR_PATTERN = Pattern.compile("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$");
 
     private final ShopGoodsMapper shopGoodsMapper;
+    private final ApplicationEventPublisher events;
     private final ShopOrderMapper shopOrderMapper;
     private final CoinService coinService;
     private final UserMapper userMapper;
@@ -112,7 +114,8 @@ public class ShopService {
                        BadgeService badgeService,
                        ObjectMapper objectMapper,
                        ClazzFeatureService clazzFeatureService,
-                       com.ojtime.web.coin.mapper.GoodsCouponMapper goodsCouponMapper) {
+                       com.ojtime.web.coin.mapper.GoodsCouponMapper goodsCouponMapper,
+                       ApplicationEventPublisher events) {
         this.shopGoodsMapper = shopGoodsMapper;
         this.shopOrderMapper = shopOrderMapper;
         this.coinService = coinService;
@@ -121,6 +124,7 @@ public class ShopService {
         this.objectMapper = objectMapper;
         this.clazzFeatureService = clazzFeatureService;
         this.goodsCouponMapper = goodsCouponMapper;
+        this.events = events;
     }
 
     // ------------------------------------------------------------------
@@ -225,6 +229,8 @@ public class ShopService {
         // badge_auto：立即授予徽章（幂等，同一订单只发一次）
         if (GRANT_BADGE_AUTO.equals(grantType)) {
             badgeService.grantToUser(userId, goods.getBadgeKey());
+        } else {
+            events.publishEvent(new ShopExchangeNotifier.PendingOrder(order.getId(), userId, goods.getName(), qty));
         }
 
         return toOrderVO(order);
