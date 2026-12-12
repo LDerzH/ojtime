@@ -4,6 +4,8 @@ import com.ojtime.web.limit.ContentLimitService;
 import com.ojtime.web.limit.LimitSettings;
 import com.ojtime.web.sensitive.SensitiveGuard;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.ojtime.web.message.PmConversationService;
 import com.ojtime.web.audit.Audit;
 import com.ojtime.web.audit.AuditContext;
 import com.ojtime.web.auth.AuthUtils;
@@ -64,17 +66,19 @@ public class ReportService {
     private final DiscussionReplyMapper discussionReplyMapper;
     private final UserMapper userMapper;
     private final MessageMapper messageMapper;
+    private final PmConversationService conversations;
 
     public ReportService(ReportMapper reportMapper,
                          DiscussionMapper discussionMapper,
                          DiscussionReplyMapper discussionReplyMapper,
                          UserMapper userMapper,
-                         MessageMapper messageMapper) {
+                         MessageMapper messageMapper, PmConversationService conversations) {
         this.reportMapper = reportMapper;
         this.discussionMapper = discussionMapper;
         this.discussionReplyMapper = discussionReplyMapper;
         this.userMapper = userMapper;
         this.messageMapper = messageMapper;
+        this.conversations = conversations;
     }
 
     // ------------------------------------------------------------------
@@ -151,7 +155,7 @@ public class ReportService {
         LambdaQueryWrapper<Report> qw = new LambdaQueryWrapper<>();
         if (status != null && !status.isBlank()) {
             String s = status.trim().toLowerCase();
-            if (!STATUS_PENDING.equals(s) && !STATUS_RESOLVED.equals(s) && !STATUS_IGNORED.equals(s)) {
+            if (!STATUS_PENDING.equals(s) && !STATUS_RESOLVED.equals(s) && !STATUS_IGNORED.equals(s) && !"warned".equals(s)) {
                 throw new IllegalArgumentException("非法状态: " + status);
             }
             qw.eq(Report::getStatus, s);
@@ -198,24 +202,66 @@ public class ReportService {
     @Transactional
     @Audit(action = "report.handle", targetType = "report", idArg = 0)
     public ReportVO handle(Long id, ReportHandleRequest req) {
-        PermissionService.require(PermKeys.CONTENT_MODERATE, "仅教师或管理员可处理举报");
+        CurrentUser operator = PermissionService.require(PermKeys.CONTENT_MODERATE, "仅教师或管理员可处理举报");
+        String action = req == null ? "" : java.util.Objects.toString(req.getAction(), "");
+        String reason = req == null ? "" : java.util.Objects.toString(req.getReason(), "").strip();
+        if (reason.isBlank() || reason.length() > 255) {
+            throw new IllegalArgumentException("请填写处理理由（1 至 255 字）");
+        }
+        String status = switch (action) {
+            case "delete" -> STATUS_RESOLVED;
+            case "warn" -> "warned";
+            case "ignore" -> STATUS_IGNORED;
+            default -> throw new IllegalArgumentException("无效的处理方式");
+        };
+        Report report = reportMapper.selectById(id);
+        if (report == null) throw new ResourceNotFoundException("举报不存在: id=" + id);
+        AuditContext.before(report);
+        OffsetDateTime now = OffsetDateTime.now();
+        int written = reportMapper.update(null, new LambdaUpdateWrapper<Report>()
+                .eq(Report::getId, id).eq(Report::getStatus, STATUS_PENDING)
+                .set(Report::getStatus, status).set(Report::getResolutionReason, reason)
+                .set(Report::getHandledAt, now).set(Report::getHandledBy, operator.id()));
+        if (written != 1) throw new IllegalArgumentException("该举报已处理，请刷新列表");
+        if ("delete".equals(action)) softDeleteTarget(report.getTargetType(), report.getTargetId());
+        ReportVO result = buildVOs(List.of(reportMapper.selectById(id))).getFirst();
+        Long author = result.getTargetAuthorId();
+        if ("warn".equals(action) && (author == null || author.equals(1L) || result.getTargetDeleted() == Boolean.TRUE)) {
+            throw new IllegalArgumentException("该内容已删除或无法向作者发送警告");
+        }
+        String conclusion = switch (action) {
+            case "delete" -> "已删除被举报内容";
+            case "warn" -> "已向内容作者发出警告";
+            default -> "已结案，保留原内容";
+        };
+        String safeReason = reason.replaceAll("[\r\n]+", " ").replace("&", "&amp;")
+                .replace("<", "&lt;").replace(">", "&gt;").replace("[", "&#91;").replace("]", "&#93;");
+        String suffix = "\n\n处理理由：" + safeReason;
+        sendNotice(report.getReporterId(), "你的举报 #" + id + " 已处理，" + conclusion + "。" + suffix, now);
+        if (!"ignore".equals(action) && author != null && !author.equals(report.getReporterId())) {
+            String target = switch (report.getTargetType()) {
+                case TYPE_DISCUSSION -> "讨论";
+                case TYPE_REPLY -> "回复";
+                default -> "私信";
+            };
+            sendNotice(author, "你的" + target + " #" + report.getTargetId() + " 经举报复核，"
+                    + ("delete".equals(action) ? "已删除。" : "收到一次警告，原内容保留。") + suffix, now);
+        }
+        return result;
+    }
 
-        Report r = reportMapper.selectById(id);
-        if (r == null) {
-            throw new ResourceNotFoundException("举报不存在: id=" + id);
-        }
-        AuditContext.before(r);
-        String action = req == null || req.getAction() == null ? "" : req.getAction().trim().toLowerCase();
-        switch (action) {
-            case "delete" -> {
-                softDeleteTarget(r.getTargetType(), r.getTargetId());
-                r.setStatus(STATUS_RESOLVED);
-            }
-            case "ignore" -> r.setStatus(STATUS_IGNORED);
-            default -> throw new IllegalArgumentException("非法处理动作: " + action + "（应为 delete / ignore）");
-        }
-        reportMapper.updateById(r);
-        return buildVOs(List.of(reportMapper.selectById(id))).get(0);
+    private void sendNotice(Long recipient, String text, OffsetDateTime now) {
+        if (recipient == null || recipient.equals(1L)) return;
+        Long conversationId = conversations.findOrCreateDirect(1L, recipient);
+        Message message = new Message();
+        message.setFromId(1L);
+        message.setToId(recipient);
+        message.setConversationId(conversationId);
+        message.setReviewStatus("approved");
+        message.setContent(text);
+        message.setCreatedAt(now);
+        messageMapper.insert(message);
+        conversations.touch(conversationId, now);
     }
 
     // ------------------------------------------------------------------
@@ -369,6 +415,9 @@ public class ReportService {
             vo.setReason(r.getReason());
             vo.setStatus(r.getStatus());
             vo.setCreatedAt(r.getCreatedAt());
+            vo.setResolutionReason(r.getResolutionReason());
+            vo.setHandledAt(r.getHandledAt());
+            vo.setHandledBy(r.getHandledBy());
 
             if (TYPE_DISCUSSION.equals(r.getTargetType())) {
                 Discussion d = discussions.get(r.getTargetId());

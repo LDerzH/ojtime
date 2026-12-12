@@ -37,4 +37,10 @@ public class Report {
     private String status;
 
     private OffsetDateTime createdAt;
+
+    private String resolutionReason;
+
+    private OffsetDateTime handledAt;
+
+    private Long handledBy;
 }

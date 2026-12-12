@@ -13,4 +13,6 @@ public class ReportHandleRequest {
 
     /** delete | ignore */
     private String action;
+
+    private String reason;
 }

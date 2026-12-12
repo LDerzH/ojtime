@@ -49,6 +49,12 @@ public class ReportVO {
 
     private OffsetDateTime createdAt;
 
+    private String resolutionReason;
+
+    private OffsetDateTime handledAt;
+
+    private Long handledBy;
+
     /** 是否命中重复举报（仅举报接口返回时有意义） */
     private Boolean duplicated;
 }

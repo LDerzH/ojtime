@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { adminListReports, getReportTargetContent, handleReport } from '@/api/report'
-import type { ReportStatus, ReportVO } from '@/types/api'
+import type { ReportHandleRequest, ReportStatus, ReportVO } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
 import RLink from '@/components/RLink.vue'
@@ -34,13 +34,15 @@ watch(statusFilter, load)
 const statusText: Record<ReportStatus, string> = {
   pending: '待处理',
   resolved: '已删除',
-  ignored: '已忽略',
+  ignored: '已结案',
+  warned: '已警告',
 }
 
 const statusTag: Record<ReportStatus, 'warning' | 'success' | 'info'> = {
   pending: 'warning',
   resolved: 'success',
   ignored: 'info',
+  warned: 'warning',
 }
 
 function targetTypeText(t: ReportVO['targetType']): string {
@@ -49,29 +51,31 @@ function targetTypeText(t: ReportVO['targetType']): string {
   return '回复'
 }
 
-async function doHandle(row: ReportVO, action: 'delete' | 'ignore') {
-  const isDelete = action === 'delete'
+const selected = ref<ReportVO>()
+const dialogOpen = ref(false)
+const saving = ref(false)
+const action = ref<ReportHandleRequest['action']>('ignore')
+const resolutionReason = ref('')
+
+function openHandle(row: ReportVO) {
+  selected.value = row
+  action.value = 'ignore'
+  resolutionReason.value = ''
+  dialogOpen.value = true
+}
+
+async function doHandle() {
+  if (!selected.value || !resolutionReason.value.trim() || saving.value) return
+  saving.value = true
   try {
-    await ElMessageBox.confirm(
-      isDelete
-        ? `确定删除该${targetTypeText(row.targetType)}内容吗？删除后该内容将不再展示。`
-        : '确定忽略这条举报吗？',
-      isDelete ? '删除内容' : '忽略举报',
-      {
-        confirmButtonText: isDelete ? '删除' : '忽略',
-        cancelButtonText: '取消',
-        type: isDelete ? 'warning' : 'info',
-      },
-    )
+    await handleReport(selected.value.id, { action: action.value, reason: resolutionReason.value.trim() })
+    ElMessage.success('处理结果已保存，站内信已发送')
+    dialogOpen.value = false
+    await load()
   } catch {
-    return
-  }
-  try {
-    await handleReport(row.id, { action })
-    ElMessage.success(isDelete ? '已删除被举报内容' : '已忽略举报')
-    load()
-  } catch {
-    // 错误提示由 request 拦截器统一弹出
+    // 请求层显示错误，保留已填写的信息。
+  } finally {
+    saving.value = false
   }
 }
 
@@ -87,9 +91,10 @@ onMounted(load)
           <el-radio-button value="">全部</el-radio-button>
           <el-radio-button value="pending">待处理</el-radio-button>
           <el-radio-button value="resolved">已删除</el-radio-button>
-          <el-radio-button value="ignored">已忽略</el-radio-button>
+          <el-radio-button value="warned">已警告</el-radio-button>
+          <el-radio-button value="ignored">已结案</el-radio-button>
         </el-radio-group>
-        <span class="toolbar-hint">「删除」会软删被举报的讨论/回复；「忽略」仅关闭该举报。</span>
+
       </div>
 
       <el-table v-loading="loading" :data="items" stripe>
@@ -149,19 +154,39 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
-            <template v-if="row.status === 'pending' && userStore.can('content.moderate')">
-              <el-button size="small" type="danger" @click="doHandle(row, 'delete')">
-                删除内容
-              </el-button>
-              <el-button size="small" @click="doHandle(row, 'ignore')">忽略</el-button>
-            </template>
-            <span v-else class="cell-muted">已处理</span>
+            <el-button v-if="row.status === 'pending'" size="small" @click="openHandle(row)">处理举报</el-button>
+            <div v-else>
+              <div v-if="row.resolutionReason">{{ row.resolutionReason }}</div>
+              <small v-if="row.handledAt">{{ formatDateTime(row.handledAt) }}</small>
+              <UserName v-if="row.handledBy" :user-id="row.handledBy" :name="'处理人 #' + row.handledBy" hide-badges />
+              <span v-if="!row.handledAt" class="cell-muted">历史记录</span>
+            </div>
           </template>
         </el-table-column>
       </el-table>
 
       <el-empty v-if="!loading && items.length === 0" description="暂无举报" />
     </el-card>
+    <el-dialog v-model="dialogOpen" title="处理举报" width="min(520px, 94vw)" :close-on-click-modal="!saving">
+      <el-form label-position="top">
+        <el-form-item label="处理方式">
+          <el-radio-group v-model="action">
+            <el-radio value="ignore">结案并保留</el-radio>
+            <el-radio value="warn" :disabled="!selected?.targetAuthorId || !!selected?.targetDeleted">警告作者</el-radio>
+            <el-radio value="delete">删除内容</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="处理理由">
+          <el-input v-model="resolutionReason" type="textarea" :rows="4" maxlength="255" show-word-limit />
+        </el-form-item>
+        <p>举报人会收到处理结果。警告或删除时，作者也会收到处理理由。</p>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="saving" @click="dialogOpen = false">取消</el-button>
+        <el-button :type="action === 'delete' ? 'danger' : 'primary'" :loading="saving"
+          :disabled="!resolutionReason.trim()" @click="doHandle">确认处理</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 

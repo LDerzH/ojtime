@@ -2639,7 +2639,7 @@ export interface BannerUpsertRequest {
 export type ReportTargetType = 'discussion' | 'reply' | 'pm'
 
 /** 举报处理状态 */
-export type ReportStatus = 'pending' | 'resolved' | 'ignored'
+export type ReportStatus = 'pending' | 'resolved' | 'warned' | 'ignored'
 
 /** 举报请求体 */
 export interface ReportCreateRequest {
@@ -2650,7 +2650,8 @@ export interface ReportCreateRequest {
 
 /** 处理举报请求体 */
 export interface ReportHandleRequest {
-  action: 'delete' | 'ignore'
+  action: 'delete' | 'warn' | 'ignore'
+  reason: string
 }
 
 /** 举报视图对象（含目标摘要） */
@@ -2672,6 +2673,9 @@ export interface ReportVO {
   reporterName: string | null
   reason: string
   status: ReportStatus
+  resolutionReason?: string | null
+  handledAt?: string | null
+  handledBy?: number | null
   createdAt: string
   /** 是否命中重复举报（举报接口返回时有意义） */
   duplicated?: boolean
