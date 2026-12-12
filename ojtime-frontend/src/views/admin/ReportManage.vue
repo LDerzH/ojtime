@@ -8,6 +8,7 @@ import { useUserStore } from '@/stores/user'
 import RLink from '@/components/RLink.vue'
 import UserName from '@/components/UserName.vue'
 import AdminTextPreview from '@/components/admin/AdminTextPreview.vue'
+import ReportImages from '@/components/admin/ReportImages.vue'
 
 const userStore = useUserStore()
 
@@ -114,6 +115,9 @@ onMounted(load)
                 :title="row.targetTitle || '被举报内容'"
                 :load="() => getReportTargetContent(row.id)"
               >
+                <template #default="{ content }">
+                  <ReportImages :report-id="row.id" :text="content.text" :attachment-name="content.attachmentName" />
+                </template>
                 <template v-if="row.parentDiscussionId && !row.targetDeleted" #actions>
                   <RLink :to="`/discussions/${row.parentDiscussionId}`" target="_blank" class="target-link">打开讨论</RLink>
                 </template>

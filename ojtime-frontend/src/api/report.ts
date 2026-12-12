@@ -24,3 +24,11 @@ export function getReportTargetContent(id: number) {
 export function handleReport(id: number, data: ReportHandleRequest) {
   return request.post<unknown, ReportVO>(`/admin/reports/${id}/handle`, data)
 }
+
+/** 仅加载举报目标关联的图片，使用正常登录鉴权。 */
+export function getReportImage(id: number, fileId?: string) {
+  return request.get<unknown, Blob>('/admin/reports/' + id + '/image', {
+    params: { fileId },
+    responseType: 'blob',
+  })
+}

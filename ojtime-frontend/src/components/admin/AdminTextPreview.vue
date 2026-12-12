@@ -59,6 +59,7 @@ function close() {
         <pre v-if="content.text" class="preview-source">{{ content.text }}</pre>
         <p v-else class="preview-empty">暂无可查看的正文。</p>
         <p v-if="content.attachmentName">附件 {{ content.attachmentName }}</p>
+        <slot :content="content" />
       </template>
     </div>
     <template #footer>
