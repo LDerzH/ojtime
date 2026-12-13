@@ -82,7 +82,6 @@ const GROUPS: Group[] = [
     label: '用户（预留）',
     items: [
       { key: 'limit.user.nickname', label: '用户昵称', hint: '当前站点无昵称入口（预留）' },
-      { key: 'limit.user.signature', label: '用户签名', hint: '当前站点无签名入口（预留）' },
     ],
   },
   {

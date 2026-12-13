@@ -45,6 +45,8 @@ public class AuthService {
     private final SystemSettingService systemSettingService;
     private final RealnameService realnameService;
     private final com.ojtime.web.audit.AuditService auditService;
+    private static final int SIGNATURE_LIMIT = 1000;
+
     /**
      * 哇点服务（145）：改名扣费用。
      *
@@ -427,7 +429,7 @@ public class AuthService {
     /**
      * 自助修改个性签名（151）。
      *
-     * <p>规则：trim 后长度 ≤300；trim 后为空 = 清空（写回 null）。
+     * <p>规则：trim 后长度最多 1000 字符；trim 后为空 = 清空（写回 null）。
      * 超长 → 400。成功后返回更新后的用户信息。</p>
      *
      * @param req 含 signature（可为空串以清空）
@@ -443,8 +445,8 @@ public class AuthService {
         if (signature.isEmpty()) {
             signature = null; // 清空
         }
-        if (signature != null && signature.length() > 300) {
-            throw new IllegalArgumentException("个性签名不能超过 300 字");
+        if (signature != null && signature.length() > SIGNATURE_LIMIT) {
+            throw new IllegalArgumentException("个性签名不能超过 " + SIGNATURE_LIMIT + " 字符");
         }
         userMapper.update(null, new LambdaUpdateWrapper<User>()
                 .eq(User::getId, cu.id())

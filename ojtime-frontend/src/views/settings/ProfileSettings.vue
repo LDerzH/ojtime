@@ -87,6 +87,7 @@ async function onRenamed() {
 }
 
 // ---------------- 个性签名 ----------------
+const SIGNATURE_LIMIT = 1000
 const signatureDraft = ref('')
 const signatureSaving = ref(false)
 
@@ -101,8 +102,8 @@ watch(
 const signatureLen = computed(() => signatureDraft.value.length)
 
 async function saveSignature() {
-  if (signatureLen.value > 300) {
-    ElMessage.warning('个性签名不能超过 300 字')
+  if (signatureLen.value > SIGNATURE_LIMIT) {
+    ElMessage.warning(`个性签名不能超过 ${SIGNATURE_LIMIT} 字符`)
     return
   }
   signatureSaving.value = true
@@ -342,9 +343,9 @@ function goRealname() {
         <div class="row-body col">
           <MarkdownEditor
             v-model="signatureDraft"
-            placeholder="支持 Markdown 与 $LaTeX$（可用 HTML），展示在个人主页，所有人可见（≤300 字）"
+            placeholder="支持 Markdown 与 $LaTeX$（可用 HTML），展示在个人主页，所有人可见"
             :rows="4"
-            :maxlength="300"
+            :maxlength="SIGNATURE_LIMIT"
           />
           <div class="sig-actions">
             <span class="tip">展示你的个人主页，所有人可见。</span>
@@ -352,7 +353,7 @@ function goRealname() {
               type="primary"
               size="small"
               :loading="signatureSaving"
-              :disabled="signatureLen > 300"
+              :disabled="signatureLen > SIGNATURE_LIMIT"
               @click="saveSignature"
             >保存</el-button>
           </div>

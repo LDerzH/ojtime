@@ -1,0 +1,3 @@
+BEGIN;
+ALTER TABLE users ALTER COLUMN signature TYPE varchar(1000);
+COMMIT;
