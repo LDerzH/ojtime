@@ -21,13 +21,18 @@ import type { BadgeVO, OjRatingDetailVO, RecordListItemVO, UserProfileVO, UserVi
 /**
  * 个人主页 /user/:id（需登录，非自己也可看）。
  *
- * <p>布局（147 改版）：头部（头像 + 名称 + 佩戴徽章 + meta 标签）+ 统计卡 +
- * 两栏（左：TA 的题解 / 最近提交；右：徽章墙 / OJ 积分）。窄屏回归单列。
+ * 共享身份卡片，签名与学习数据通过页签切换。学习数据在窄屏上使用单列布局。
  * 风格沿用站点纸张风 + 亮暗双主题。</p>
  */
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const activeTab = computed({
+  get: () => route.query.tab === 'activity' ? 'activity' : 'profile',
+  set: (value: string) => {
+    void router.replace({ query: { ...route.query, tab: value === 'activity' ? 'activity' : undefined } })
+  },
+})
 
 const userId = computed(() => Number(route.params.id))
 const badgeStore = useBadgeStore()
@@ -367,9 +372,6 @@ watch(userId, () => {
             </span>
             <span class="meta-chip muted">加入于 {{ formatDateTime(profile.createdAt) }}</span>
           </div>
-          <div v-if="profile.signature" class="signature-line">
-            <MarkdownView :content="profile.signature" />
-          </div>
         </div>
         <div class="head-actions">
           <RLink
@@ -415,6 +417,19 @@ watch(userId, () => {
         </div>
       </el-dialog>
 
+      <el-tabs v-model="activeTab" class="profile-tabs">
+        <el-tab-pane label="个人主页" name="profile">
+          <el-card shadow="never" class="section-card signature-card">
+            <template #header>
+              <span class="card-title">个人签名</span>
+            </template>
+            <div v-if="profile.signature" class="signature-line">
+              <MarkdownView :content="profile.signature" />
+            </div>
+            <p v-else class="signature-empty">{{ isSelf ? '你还没有填写个人签名。' : '暂无个人签名。' }}</p>
+          </el-card>
+        </el-tab-pane>
+        <el-tab-pane label="学习数据" name="activity" lazy>
       <!-- 统计卡 -->
       <div class="stat-grid">
         <div class="stat-card">
@@ -660,6 +675,8 @@ watch(userId, () => {
           </el-card>
         </div>
       </div>
+        </el-tab-pane>
+      </el-tabs>
     </template>
   </div>
 </template>
@@ -748,8 +765,21 @@ watch(userId, () => {
   color: var(--oj-text-muted);
 }
 
+.profile-tabs :deep(.el-tabs__nav-wrap) {
+  margin-bottom: 0;
+}
+
+.signature-card {
+  min-width: 0;
+}
+
+.signature-empty {
+  margin: 0;
+  color: var(--oj-text-muted);
+}
+
 .signature-line {
-  margin: 10px 0 0;
+  margin: 0;
   font-size: 13.5px;
   color: var(--oj-text-secondary);
   line-height: 1.7;
