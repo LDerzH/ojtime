@@ -19,7 +19,7 @@ class JudgeRoundCheck {
  var bean=new SqlSessionFactoryBean();bean.setDataSource(ds); var factory=bean.getObject();
  factory.getConfiguration().addMapper(RecordMapper.class);factory.getConfiguration().addMapper(RecordCaseMapper.class);
  var sql=new SqlSessionTemplate(factory);var records=sql.getMapper(RecordMapper.class);
- var judge=new JudgeDispatcher(records,sql.getMapper(RecordCaseMapper.class),null,null,null,null,null,null,null,null,null);
+ var judge=new JudgeDispatcher(records,sql.getMapper(RecordCaseMapper.class),null,null,null,null,null,null,null,null,null,null);
  var field=JudgeDispatcher.class.getDeclaredField("transactions");field.setAccessible(true);
  field.set(judge,new TransactionTemplate(new DataSourceTransactionManager(ds)));
  var publish=JudgeDispatcher.class.getDeclaredMethod("publish",Record.class,Runnable.class);publish.setAccessible(true);

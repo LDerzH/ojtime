@@ -19,7 +19,6 @@ import com.ojtime.web.ai.entity.AiMessage;
 import com.ojtime.web.ai.mapper.AiConversationMapper;
 import com.ojtime.web.ai.mapper.AiCreditBalanceMapper;
 import com.ojtime.web.ai.mapper.AiMessageMapper;
-import com.ojtime.web.contest.OiContestGuard;
 import org.springframework.security.access.AccessDeniedException;
 import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
@@ -97,8 +96,7 @@ public class AiService {
     private final ObjectMapper objectMapper;
     private final AiCreditExchangeService creditExchangeService;
     private final AiCreditBalanceMapper creditMapper;
-    /** OI 赛中盲测判定 */
-    private final OiContestGuard oiContestGuard;
+    private final AiContestGuard contestGuard;
 
     /** 单次上游调用的输出上限（阶段214）：推理模型的思考也占 token，给足 4096 才够正文。 */
     private static final int UPSTREAM_MAX_TOKENS = 4096;
@@ -110,7 +108,7 @@ public class AiService {
                      ObjectMapper objectMapper,
                      AiCreditExchangeService creditExchangeService,
                      AiCreditBalanceMapper creditMapper,
-                     OiContestGuard oiContestGuard) {
+                     AiContestGuard contestGuard) {
         this.aiMessageMapper = aiMessageMapper;
         this.aiConversationMapper = aiConversationMapper;
         this.problemMapper = problemMapper;
@@ -118,7 +116,7 @@ public class AiService {
         this.objectMapper = objectMapper;
         this.creditExchangeService = creditExchangeService;
         this.creditMapper = creditMapper;
-        this.oiContestGuard = oiContestGuard;
+        this.contestGuard = contestGuard;
     }
 
     // ------------------------------------------------------------------
@@ -156,10 +154,6 @@ public class AiService {
         if (!settingService.isAiEnabled()) {
             throw new ServiceUnavailableException("管理员未开启 AI 答疑");
         }
-        // OI 赛中盲测（服务端自主判定）：题目属于进行中的 OI 比赛 → 禁用 AI 提问
-        if (req.getProblemId() != null && oiContestGuard.isBlindForProblem(req.getProblemId())) {
-            throw new AccessDeniedException("比赛进行中，AI 提问已禁用，请等待比赛结束");
-        }
         List<AiProvider> providers = usableProviders();
         if (providers.isEmpty()) {
             throw new ServiceUnavailableException("AI 答疑尚未配置可用的大模型，请联系管理员");
@@ -169,6 +163,11 @@ public class AiService {
         if (clean.isEmpty()) {
             throw new IllegalArgumentException("提问内容不能为空");
         }
+        AiConversation existing = findOwnedConversation(cu.id(), req.getConversationId());
+        Long requestedId = normalizeId(req.getProblemId());
+        Long associatedId = existing == null ? null : existing.getProblemId();
+        contestGuard.check(cu, requestedId, associatedId, clean.stream()
+                .filter(message -> "user".equals(message.getRole())).map(ChatMessage::getContent).toList());
 
         int limit = settingService.getAiDailyLimit();
         long used = aiMessageMapper.countTodayUserMessages(cu.id());
@@ -186,13 +185,10 @@ public class AiService {
         String question = clean.get(clean.size() - 1).getContent();
 
         // 归属会话：传了有效会话则续聊，否则新建（163）
-        AiConversation conv = resolveConversation(cu.id(), req, question);
+        AiConversation conv = existing == null ? createConversation(cu.id(), question, requestedId) : existing;
 
         // 题目上下文：优先请求参数，其次沿用会话记录的关联题目
-        Long problemId = normalizeId(req == null ? null : req.getProblemId());
-        if (problemId == null && conv.getProblemId() != null) {
-            problemId = conv.getProblemId();
-        }
+        Long problemId = requestedId == null ? associatedId : requestedId;
         String problemContext = buildProblemContext(problemId);
 
         // 存 user 消息（problemId 记在 user 侧；归属会话）
@@ -259,9 +255,6 @@ public class AiService {
         if (!settingService.isAiEnabled()) {
             throw new ServiceUnavailableException("管理员未开启 AI 答疑");
         }
-        if (req.getProblemId() != null && oiContestGuard.isBlindForProblem(req.getProblemId())) {
-            throw new AccessDeniedException("比赛进行中，AI 提问已禁用，请等待比赛结束");
-        }
         List<AiProvider> providers = usableProviders();
         if (providers.isEmpty()) {
             throw new ServiceUnavailableException("AI 答疑尚未配置可用的大模型，请联系管理员");
@@ -271,6 +264,11 @@ public class AiService {
         if (clean.isEmpty()) {
             throw new IllegalArgumentException("提问内容不能为空");
         }
+        AiConversation existing = findOwnedConversation(cu.id(), req.getConversationId());
+        Long requestedId = normalizeId(req.getProblemId());
+        Long associatedId = existing == null ? null : existing.getProblemId();
+        contestGuard.check(cu, requestedId, associatedId, clean.stream()
+                .filter(message -> "user".equals(message.getRole())).map(ChatMessage::getContent).toList());
 
         int limit = settingService.getAiDailyLimit();
         long used = aiMessageMapper.countTodayUserMessages(cu.id());
@@ -284,12 +282,9 @@ public class AiService {
         }
 
         String question = clean.get(clean.size() - 1).getContent();
-        AiConversation conv = resolveConversation(cu.id(), req, question);
+        AiConversation conv = existing == null ? createConversation(cu.id(), question, requestedId) : existing;
 
-        Long problemId = normalizeId(req == null ? null : req.getProblemId());
-        if (problemId == null && conv.getProblemId() != null) {
-            problemId = conv.getProblemId();
-        }
+        Long problemId = requestedId == null ? associatedId : requestedId;
         String problemContext = buildProblemContext(problemId);
 
         AiMessage userMsg = new AiMessage();
@@ -517,9 +512,8 @@ public class AiService {
     // 会话内部
     // ------------------------------------------------------------------
 
-    /** 会话归属：传了且属于本人且未删 → 续聊；否则新建一个会话。 */
-    private AiConversation resolveConversation(Long userId, AiChatRequest req, String question) {
-        Long cid = req == null ? null : req.getConversationId();
+    /** 仅使用当前用户可续聊的会话。 */
+    private AiConversation findOwnedConversation(Long userId, Long cid) {
         if (cid != null && cid > 0L) {
             AiConversation existing = aiConversationMapper.selectById(cid);
             if (existing != null
@@ -529,7 +523,7 @@ public class AiService {
             }
             // 非法 / 非本人 / 已删除 → 退化为新建（不报错，保证提问可用）
         }
-        return createConversation(userId, question, req == null ? null : req.getProblemId());
+        return null;
     }
 
     private AiConversation createConversation(Long userId, String question, Long problemId) {
