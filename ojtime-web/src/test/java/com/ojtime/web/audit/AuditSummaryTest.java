@@ -94,4 +94,16 @@ class AuditSummaryTest {
         assertFalse(AuditSummary.build("auth.login", true, "auth", "a", "a", null, null, null, null, "not-json").isBlank());
         assertTrue(AuditSummary.build("auth.login", true, null, null, null, null, null, null, null, null).contains("登录"));
     }
+    @Test
+    void 读取历史请求中的处理理由和失败信息() {
+        var detail = AuditSummary.parse("""
+                {"args":[21,{"action":"warn","reason":"不符合讨论规则"}],"error":"IllegalArgumentException: 已处理"}
+                """);
+        assertEquals("不符合讨论规则", AuditSummary.reason("report.handle", detail));
+        assertEquals("IllegalArgumentException: 已处理", AuditSummary.failure(detail));
+        assertEquals("材料不全", AuditSummary.reason("award.review",
+                AuditSummary.parse("""
+                        {"args":[9,"rejected","材料不全"]}
+                        """)));
+    }
 }

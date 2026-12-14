@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class JudgeDispatcherTest {
 
     private static final JudgeDispatcher DISPATCHER =
-            new JudgeDispatcher(null, null, null, null, null, null, null, null, null, null, null);
+            new JudgeDispatcher(null, null, null, null, null, null, null, null, null, null, null, null);
 
     private static Method privateMethod(String name, Class<?>... params) {
         try {
@@ -112,6 +112,6 @@ class JudgeDispatcherTest {
         SystemSettingService s = org.mockito.Mockito.mock(SystemSettingService.class);
         org.mockito.Mockito.when(s.getJudgeJudgingTimeoutMs(org.mockito.ArgumentMatchers.anyLong()))
                 .thenReturn(ms);
-        return new JudgeDispatcher(null, null, null, null, null, null, null, null, null, s, null);
+        return new JudgeDispatcher(null, null, null, null, null, null, null, null, null, s, null, null);
     }
 }

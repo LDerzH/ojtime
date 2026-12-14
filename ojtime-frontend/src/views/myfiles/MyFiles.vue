@@ -19,13 +19,14 @@ import {
   listMyFiles,
   listShares,
   myFileDownloadBlob,
+  myFileReferenceUrl,
+  setMyFileReferenceVisibility,
   renameMyFile,
   revokeShare,
   uploadMyFile,
 } from '@/api/myfile'
 import FilePreviewDialog, { type PreviewFile } from '@/components/myfile/FilePreviewDialog.vue'
 import { copyToClipboard } from '@/utils/clipboard'
-import { fileUrl } from '@/api/file'
 import { formatDateTime } from '@/utils/format'
 import { limitOf } from '@/composables/useContentLimits'
 import type { MyFileShareVO, MyFileVO } from '@/types/api'
@@ -224,12 +225,28 @@ async function copyText(text: string) {
   await copyToClipboard(text)
 }
 
-/**
- * 复制文件的站内引用链接：`/api/files/{id}`（图床直链，本站所有 Markdown 正文
- * 都能直接引用——贴 `![](链接)` 显示图片，贴 `[文字](链接)` 显示可点链接）。
- */
-async function copyFileLink(row: MyFileVO) {
-  await copyToClipboard(`${location.origin}${fileUrl(row.id)}`, '文件链接已复制，可贴到讨论/题解/公告等正文里引用')
+const visibilitySaving = ref(false)
+
+async function changeReferenceVisibility(row: MyFileVO) {
+  const enabled = !row.publicReference
+  visibilitySaving.value = true
+  try {
+    if (enabled) {
+      await ElMessageBox.confirm('公开后任何人无需登录即可访问该文件。确定公开这个文件？', '公开站内链接', {
+        confirmButtonText: '公开',
+        cancelButtonText: '取消',
+        type: 'warning',
+      })
+    }
+    await setMyFileReferenceVisibility(row.id, enabled)
+    row.publicReference = enabled
+    ElMessage.success(enabled ? '站内链接已公开' : '站内链接已恢复私有')
+    await load()
+  } catch {
+    // 取消确认或请求失败
+  } finally {
+    visibilitySaving.value = false
+  }
 }
 
 async function handleRevoke(s: MyFileShareVO) {
@@ -340,7 +357,9 @@ onMounted(load)
               预览
             </el-button>
             <el-button size="small" :icon="Download" @click="handleDownload(row)">下载</el-button>
-            <el-button size="small" :icon="CopyDocument" @click="copyFileLink(row)">链接</el-button>
+            <el-button size="small" :icon="CopyDocument" @click="copyText(myFileReferenceUrl(row.id))">
+              链接
+            </el-button>
             <el-button size="small" type="primary" plain :icon="Share" @click="openShare(row)">
               分享
             </el-button>
@@ -370,6 +389,12 @@ onMounted(load)
     <el-dialog v-model="shareDialog" title="分享文件" width="640px">
       <template v-if="shareFile">
         <div class="share-file">文件：<b>{{ shareFile.fileName }}</b></div>
+        <div class="share-file">
+          站内链接：{{ shareFile.publicReference ? '公开' : '私有' }}
+          <el-button size="small" :loading="visibilitySaving" @click="changeReferenceVisibility(shareFile)">
+            {{ shareFile.publicReference ? '恢复私有' : '公开站内链接' }}
+          </el-button>
+        </div>
         <div class="share-create">
           <el-select v-model="shareExpireDays" class="expire-select">
             <el-option label="7 天" :value="7" />

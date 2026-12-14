@@ -54,6 +54,24 @@ class IsolateSandboxAggregateTest {
     }
 
     @Test
+    void checkerPartialScore_isAppliedBeforeSubtaskAggregation() {
+        int[] scores = {20, 30, 50};
+        CaseResult first = c(1, JudgeStatus.WA);
+        first.setCheckerScorePercent(50);
+        List<SubtaskConfig> subtasks = List.of(
+                new SubtaskConfig("A", 50, "sum", null, List.of(1, 2)),
+                new SubtaskConfig("B", 50, "min", null, List.of(3)));
+
+        JudgeResult result = IsolateSandbox.aggregate(
+                List.of(first, c(2, JudgeStatus.AC), c(3, JudgeStatus.AC)), scores, subtasks);
+
+        assertEquals(10, result.getCases().get(0).getScore());
+        assertEquals(40, result.getSubtaskResults().get(0).getScore());
+        assertEquals(90, result.getScore());
+        assertEquals(100, result.getMaxScore());
+    }
+
+    @Test
     void withSubtasks_ifDependencyBlocksDownstream() {
         // 每点显式 [30,30,40]，A[1,2] 满分 60、B[3] 满分 40 依赖 A
         int[] scores = {30, 30, 40};

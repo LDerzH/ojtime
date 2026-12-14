@@ -1,5 +1,6 @@
 package com.ojtime.web.profile.mapper;
 
+import com.ojtime.web.profile.dto.ProblemActivityVO;
 import com.ojtime.web.profile.dto.SolutionSummaryVO;
 import com.ojtime.web.profile.dto.UserProfileStatsVO;
 import com.ojtime.web.record.dto.RecordListItemVO;
@@ -7,6 +8,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 /**
@@ -52,6 +54,20 @@ public interface ProfileMapper {
             WHERE t.user_id = #{userId}
             """)
     Long acRank(@Param("userId") Long userId);
+
+    @Select("""
+            SELECT (r.created_at AT TIME ZONE 'Asia/Shanghai')::date AS date,
+                   COUNT(DISTINCT r.problem_id) AS problem_count
+            FROM record r
+            JOIN problem p ON p.id = r.problem_id AND p.deleted = false
+            WHERE r.user_id = #{userId}
+              AND r.created_at >= #{start}
+              AND r.created_at < #{end}
+            GROUP BY 1
+            """)
+    List<ProblemActivityVO.Day> problemActivity(@Param("userId") Long userId,
+                                                @Param("start") OffsetDateTime start,
+                                                @Param("end") OffsetDateTime end);
 
     /** 某用户的提交记录（分页，按 id 倒序，题目未软删）。 */
     @Select("""

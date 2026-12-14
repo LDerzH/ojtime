@@ -2756,6 +2756,12 @@ export interface RecordListPageVO {
 }
 
 /** 个人主页（UserProfileVO）—— 仅公开资料，不含邮箱等隐私字段 */
+export interface ProblemActivityVO {
+  startDate: string
+  endDate: string
+  days: { date: string; problemCount: number }[]
+}
+
 export interface UserProfileVO {
   id: number
   username: string
@@ -2765,6 +2771,7 @@ export interface UserProfileVO {
   signature?: string | null
   /** 提交记录是否公开（172）：true=任何人可看（默认），false=仅本人+教师/管理员 */
   recordsPublic?: boolean | null
+  problemActivity?: ProblemActivityVO | null
   /** 角色提示：学生 / 教师 / 管理员 */
   permissionLevelHint: string | null
   /** 头像访问地址（135）：如 /api/files/12；未设置为 null */
@@ -3095,6 +3102,11 @@ export interface AuditLogVO {
   /** 操作人 user id；null = 系统 / 匿名 */
   actorId: number | null
   actorName: string | null
+  actorDisplayName?: string | null
+  targetUserId?: number | null
+  reason?: string | null
+  failure?: string | null
+  relatedUsers?: { id: number; displayName: string | null; relation: string }[]
   /** 动作标识，如 problem.create */
   action: string
   /** 动作中文名 */
@@ -3228,6 +3240,7 @@ export interface DataQualityOverview {
 
 /** 我的文件列表行（UserFileVO） */
 export interface MyFileVO {
+  publicReference: boolean
   id: number
   fileName: string
   ext: string

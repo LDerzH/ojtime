@@ -89,9 +89,10 @@ class DuelMatchCheck {
                 mock(MailSettings.class), db);
         var duel = new DuelMatchService(db, records, new ObjectMapper(), settings);
         var source = new DuelMatchService.Code("cpp", "example");
-        check(tx.execute(status -> duel.join(1, 2)).queuedDifficulty() == 2, "first user waits");
-        var match = tx.execute(status -> duel.join(2, 2)).match();
+        check(tx.execute(status -> duel.join(1)).queued(), "first user waits");
+        var match = tx.execute(status -> duel.join(2)).match();
         long id = match.id();
+        check(match.difficulty() == 2 && match.roundSeconds() == 900, "difficulty 2 uses 15 minutes");
         check(duel.state(1, null).match().id() == id, "both players see the same match");
         try {
             tx.execute(status -> duel.submit(3, id, source));
@@ -112,10 +113,10 @@ class DuelMatchCheck {
         check(result.winner().equals("A") && result.deltaA() == 16, "first AC must win with Elo +16");
         check(db.queryForObject("SELECT count(*) FROM duel_rating_change", Integer.class) == 2, "settlement is idempotent");
 
-        tx.execute(status -> duel.join(1, 2));
-        long second = tx.execute(status -> duel.join(2, 2)).match().id();
+        tx.execute(status -> duel.join(1));
+        long second = tx.execute(status -> duel.join(2)).match().id();
         submittedBy.set(1);
-        check(tx.execute(status -> duel.join(3, 2)).queuedDifficulty() == 2, "third user queues");
+        check(tx.execute(status -> duel.join(3)).queued(), "third user queues");
         var disabled = Map.of(SystemSettingService.DUEL_ENABLED, "false");
         try {
             SecurityContextHolder.getContext().setAuthentication(
@@ -134,7 +135,7 @@ class DuelMatchCheck {
         check(!duel.state(3, null).enabled() && duel.state(3, null).match() == null, "disabled lobby is hidden");
         check(duel.state(2, null).match().id() == second, "existing players can still resume");
         try {
-            tx.execute(status -> duel.join(3, 2));
+            tx.execute(status -> duel.join(3));
             throw new AssertionError("new queue accepted while disabled");
         } catch (AccessDeniedException expected) {
             check(!settings.isDuelEnabled(), "new queue rejected");
@@ -144,14 +145,34 @@ class DuelMatchCheck {
         b = tx.execute(status -> duel.submit(2, second, source)).getId();
         db.update("UPDATE record SET status = 'WA'");
         db.update("INSERT INTO record_case VALUES (?, 'AC'), (?, 'AC'), (?, 'AC'), (?, 'WA')", a, b, b, a);
-        db.update("UPDATE duel_match SET ends_at = now() - interval '1 second' WHERE id = ?", second);
+        db.update("""
+                UPDATE duel_match SET started_at = started_at - interval '16 minutes',
+                                      ends_at = ends_at - interval '16 minutes' WHERE id = ?
+                """, second);
+        db.update("UPDATE duel_submission SET submitted_at = submitted_at - interval '16 minutes' WHERE match_id = ?", second);
         tx.executeWithoutResult(status -> duel.settle(second));
         check(duel.state(2, null).match() == null, "direct visits cannot open a closed lobby");
         var partial = duel.state(2, second).match().outcome();
         check(partial.rating().winner().equals("B") && partial.b().passed() == 2, "more passed tests must win");
         tx.execute(status -> settings.set(Map.of(SystemSettingService.DUEL_ENABLED, "true")));
-        check(duel.state(3, null).enabled() && duel.state(3, null).queuedDifficulty() == null,
+        check(duel.state(3, null).enabled() && !duel.state(3, null).queued(),
                 "reenabling opens a fresh queue");
+        db.update("UPDATE problem SET difficulty = 8 WHERE id = 8");
+        check(tx.execute(status -> duel.join(1)).queued(), "fallback queues when preferred difficulty is empty");
+        var hard = tx.execute(status -> duel.join(2)).match();
+        check(hard.difficulty() == 8 && hard.roundSeconds() == 2700, "difficulty 8 uses 45 minutes");
+        check(duel.state(1, null).match().endsAt().equals(hard.endsAt()), "both players share one deadline");
+        db.update("""
+                UPDATE duel_match SET started_at = started_at - interval '20 minutes',
+                                      ends_at = ends_at - interval '20 minutes' WHERE id = ?
+                """, hard.id());
+        submittedBy.set(1);
+        long late = tx.execute(status -> duel.submit(1, hard.id(), source)).getId();
+        db.update("UPDATE record SET status = 'AC' WHERE id = ?", late);
+        tx.executeWithoutResult(status -> duel.settle(hard.id()));
+        var longOutcome = duel.state(1, hard.id()).match().outcome();
+        check(longOutcome.rating().winner().equals("A") && longOutcome.a().seconds() > 900,
+                "valid submission after 15 minutes must still settle");
         SecurityContextHolder.clearContext();
         System.out.println("Duel matchmaking, settlement, admin-only switch, queue reset and active rounds verified");
     }

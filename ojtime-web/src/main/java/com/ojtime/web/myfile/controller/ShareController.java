@@ -26,9 +26,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class ShareController {
 
     private final UserFileShareService shareService;
+    private final com.ojtime.web.myfile.service.UserFileService fileService;
 
-    public ShareController(UserFileShareService shareService) {
+    public ShareController(UserFileShareService shareService,
+                           com.ojtime.web.myfile.service.UserFileService fileService) {
         this.shareService = shareService;
+        this.fileService = fileService;
+    }
+
+    @GetMapping("/file/{id}")
+    public ResponseEntity<byte[]> downloadPublicReference(@PathVariable Long id) {
+        var file = fileService.requirePublicReference(id);
+        return MyFileController.binaryResponse(file.getFileName(), fileService.loadBytes(file));
     }
 
     /** 公开分享信息（不含 file_id / storage_path）。 */

@@ -283,6 +283,27 @@ public class UserFileService {
         return toVO(f);
     }
 
+    @Audit(action = "myfile.reference.visibility", targetType = "user_file", idArg = 1)
+    public void setPublicReference(Long ownerId, Long id, boolean enabled) {
+        int updated = mapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<UserFile>()
+                .eq(UserFile::getId, id)
+                .eq(UserFile::getOwnerId, ownerId)
+                .eq(UserFile::getDeleted, false)
+                .set(UserFile::getPublicReference, enabled));
+        if (updated == 0) {
+            throw new ResourceNotFoundException("文件不存在");
+        }
+    }
+
+    public UserFile requirePublicReference(Long id) {
+        UserFile file = mapper.selectById(id);
+        if (file == null || Boolean.TRUE.equals(file.getDeleted())
+                || !Boolean.TRUE.equals(file.getPublicReference())) {
+            throw new ResourceNotFoundException("文件不存在");
+        }
+        return file;
+    }
+
     /** 软删（仅本人）。重复删除幂等。 */
     @Audit(action = "myfile.delete", targetType = "user_file", idArg = 1)
     public void softDelete(Long ownerId, Long id) {
@@ -439,6 +460,7 @@ public class UserFileService {
 
     private static UserFileVO toVO(UserFile f) {
         UserFileVO vo = new UserFileVO();
+        vo.setPublicReference(Boolean.TRUE.equals(f.getPublicReference()));
         vo.setId(f.getId());
         vo.setFileName(f.getFileName());
         vo.setExt(f.getExt());

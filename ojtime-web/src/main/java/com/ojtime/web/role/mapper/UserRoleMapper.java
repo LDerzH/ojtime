@@ -14,6 +14,11 @@ import java.util.List;
  */
 public interface UserRoleMapper extends BaseMapper<UserRole> {
 
+    @Select("SELECT u.id, u.username FROM user_role ur JOIN users u ON u.id=ur.user_id " +
+            "WHERE ur.role_id=#{roleId} ORDER BY u.id LIMIT #{limit} OFFSET #{offset}")
+    List<com.ojtime.web.role.dto.RoleUserVO> listRoleUsers(@Param("roleId") Long roleId,
+            @Param("limit") int limit, @Param("offset") int offset);
+
     /** 每个角色绑定的用户数（role_id → 人数）。 */
     @Select("SELECT role_id AS roleId, count(*) AS cnt FROM user_role GROUP BY role_id")
     List<RoleCountRow> countByRole();

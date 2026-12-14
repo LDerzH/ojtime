@@ -135,7 +135,10 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="目标人" min-width="130">
           <template #default="{ row }">
-            {{ row.actorName || (row.actorId ? '#' + row.actorId : '-') }}
+            <router-link v-if="row.actorId" :to="`/user/${row.actorId}`" class="person-link">
+              {{ row.actorName || `用户 #${row.actorId}` }}
+            </router-link>
+            <span v-else>{{ row.actorName || '-' }}</span>
           </template>
         </el-table-column>
         <el-table-column label="计数" width="110">
@@ -197,14 +200,18 @@ onMounted(load)
           </el-descriptions-item>
           <el-descriptions-item label="规则">{{ detailRow.ruleLabel }}（{{ detailRow.rule }}）</el-descriptions-item>
           <el-descriptions-item label="目标人">
-            {{ detailRow.actorName || (detailRow.actorId ? '#' + detailRow.actorId : '-') }}
+            <router-link v-if="detailRow.actorId" :to="`/user/${detailRow.actorId}`" class="person-link">
+              {{ detailRow.actorName || '用户' }} · #{{ detailRow.actorId }}
+            </router-link>
+            <span v-else>{{ detailRow.actorName || '-' }}</span>
           </el-descriptions-item>
           <el-descriptions-item label="命中次数">{{ detailRow.alarmCount ?? '-' }}</el-descriptions-item>
           <el-descriptions-item label="阈值">{{ detailRow.threshold ?? '-' }}</el-descriptions-item>
           <el-descriptions-item label="统计窗口起">{{ formatDateTime(detailRow.windowStart) }}</el-descriptions-item>
           <el-descriptions-item label="统计窗口止">{{ formatDateTime(detailRow.windowEnd) }}</el-descriptions-item>
           <el-descriptions-item v-if="detailRow.acknowledged" label="处理人" :span="2">
-            {{ detailRow.ackBy ? '#' + detailRow.ackBy : '-' }} · {{ formatDateTime(detailRow.ackAt) }}
+            <router-link v-if="detailRow.ackBy" :to="`/user/${detailRow.ackBy}`" class="person-link">用户 #{{ detailRow.ackBy }}</router-link>
+            <span v-else>-</span> · {{ formatDateTime(detailRow.ackAt) }}
           </el-descriptions-item>
         </el-descriptions>
 
@@ -216,6 +223,7 @@ onMounted(load)
 </template>
 
 <style scoped>
+.person-link { color: var(--el-color-primary); }
 .audit-alert {
   min-height: 100%;
 }

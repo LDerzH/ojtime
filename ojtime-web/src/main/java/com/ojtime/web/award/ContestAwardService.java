@@ -1,0 +1,218 @@
+package com.ojtime.web.award;
+
+import com.ojtime.web.audit.Audit;
+import com.ojtime.web.audit.AuditContext;
+import com.ojtime.web.auth.AuthUtils;
+import com.ojtime.web.auth.perm.PermKeys;
+import com.ojtime.web.auth.perm.PermissionService;
+import com.ojtime.web.common.ResourceNotFoundException;
+import com.ojtime.web.realname.RealnameStatus;
+import com.ojtime.web.setting.SystemSettingService;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.net.URI;
+import java.time.Year;
+import java.time.ZoneId;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Set;
+
+@Service
+public class ContestAwardService {
+    private static final Set<String> COMPETITIONS = Set.of("CSP-J", "CSP-S", "NOIP", "NOI");
+    private static final Set<String> STATUSES = Set.of("pending", "approved", "rejected", "revoked");
+    private static final int PAGE_SIZE = 20;
+    private static final int MAX_PROOF_BYTES = 5 * 1024 * 1024;
+    private static final String COLUMNS = """
+            a.id, a.user_id, a.applicant_name, a.competition, a.award_year, a.division, a.prize,
+            a.proof_url, a.proof_kind, a.status, a.displayed, a.review_reason
+            """;
+    private static final RowMapper<Application> APPLICATION = (rs, row) -> new Application(
+            rs.getLong("id"), rs.getLong("user_id"), rs.getString("applicant_name"),
+            rs.getString("competition"), rs.getInt("award_year"), rs.getString("division"),
+            rs.getString("prize"), rs.getString("proof_url"), rs.getString("proof_kind"),
+            rs.getString("status"), rs.getBoolean("displayed"), rs.getString("review_reason"));
+
+    private final JdbcTemplate jdbc;
+    private final SystemSettingService settings;
+
+    public ContestAwardService(JdbcTemplate jdbc, SystemSettingService settings) {
+        this.jdbc = jdbc;
+        this.settings = settings;
+    }
+
+    public List<PublicAward> publicAwards(long userId) {
+        if (!enabled()) return List.of();
+        return jdbc.query("""
+                SELECT a.id, a.competition, a.award_year, a.division, a.prize
+                FROM contest_award a JOIN users u ON u.id = a.user_id
+                WHERE a.user_id = ? AND a.status = 'approved' AND a.displayed
+                  AND u.realname_status = ? AND u.realname = a.applicant_name
+                ORDER BY a.award_year DESC, a.id DESC
+                """, (rs, row) -> new PublicAward(rs.getLong("id"), rs.getString("competition"),
+                rs.getInt("award_year"), rs.getString("division"), rs.getString("prize")),
+                userId, RealnameStatus.APPROVED);
+    }
+
+    public List<Application> mine() {
+        requireEnabled();
+        return jdbc.query("SELECT " + COLUMNS + " FROM contest_award a WHERE a.user_id = ? ORDER BY a.id DESC",
+                APPLICATION, AuthUtils.requireUser().id());
+    }
+
+    @Transactional
+    public void apply(String competition, int year, String division, String prize, String proofUrl,
+                      MultipartFile file) throws IOException {
+        requireEnabled();
+        long user = AuthUtils.requireUser().id();
+        if (!COMPETITIONS.contains(competition)) throw new IllegalArgumentException("请选择支持的赛事");
+        int currentYear = Year.now(ZoneId.of("Asia/Shanghai")).getValue();
+        if (year < 1984 || year > currentYear) throw new IllegalArgumentException("获奖年份无效");
+        division = text(division, 80, "组别");
+        prize = text(prize, 80, "奖项");
+        proofUrl = checkUrl(proofUrl);
+        Proof proof = file == null || file.isEmpty() ? null : readProof(file);
+        if (proof == null && proofUrl == null) throw new IllegalArgumentException("请上传证书或填写官方公示链接");
+
+        List<String> names = jdbc.query("""
+                SELECT realname FROM users WHERE id = ? AND realname_status = ?
+                  AND NULLIF(BTRIM(realname), '') IS NOT NULL FOR UPDATE
+                """, (rs, row) -> rs.getString(1), user, RealnameStatus.APPROVED);
+        if (names.isEmpty()) throw new IllegalArgumentException("请先完成实名认证");
+        Integer total = jdbc.queryForObject("SELECT count(*) FROM contest_award WHERE user_id = ?", Integer.class, user);
+        if (total != null && total >= 40) throw new IllegalArgumentException("奖项申请已达到 40 条上限，请联系管理员");
+        try {
+            jdbc.update("""
+                    INSERT INTO contest_award
+                    (user_id, applicant_name, competition, award_year, division, prize, proof_url, proof_kind, proof_bytes)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, user, names.getFirst(), competition, year, division, prize, proofUrl,
+                    proof == null ? null : proof.kind(), proof == null ? null : proof.bytes());
+        } catch (DuplicateKeyException e) {
+            throw new IllegalArgumentException("同一奖项已有待审核或已通过的申请");
+        }
+    }
+
+    public Page queue(String status, int page) {
+        requireReviewer();
+        if (!STATUSES.contains(status) || page < 1) throw new IllegalArgumentException("无效的筛选条件");
+        List<Application> rows = jdbc.query("SELECT " + COLUMNS
+                        + " FROM contest_award a WHERE a.status = ? ORDER BY a.id DESC LIMIT ? OFFSET ?",
+                APPLICATION, status, PAGE_SIZE + 1, (page - 1L) * PAGE_SIZE);
+        return new Page(rows.subList(0, Math.min(rows.size(), PAGE_SIZE)), rows.size() > PAGE_SIZE);
+    }
+
+    @Audit(action = "award.review", targetType = "user")
+    @Transactional
+    public void review(long id, String decision, String reason) {
+        long reviewer = requireReviewer();
+        String previous = switch (decision) {
+            case "approved", "rejected" -> "pending";
+            case "revoked" -> "approved";
+            default -> throw new IllegalArgumentException("无效的审核操作");
+        };
+        String note = "approved".equals(decision) ? null : text(reason, 500, "审核原因");
+        AuditContext.put("awardId", id);
+        List<Long> updated = jdbc.queryForList("""
+                UPDATE contest_award a SET status = ?, displayed = FALSE, review_reason = ?,
+                      reviewer_id = ?, reviewed_at = NOW()
+                WHERE a.id = ? AND a.status = ? AND a.user_id <> ?
+                  AND (? <> 'approved' OR EXISTS (
+                      SELECT 1 FROM users u WHERE u.id = a.user_id
+                          AND u.realname_status = ? AND u.realname = a.applicant_name))
+                RETURNING a.user_id
+                """, Long.class, decision, note, reviewer, id, previous, reviewer, decision, RealnameStatus.APPROVED);
+        if (updated.isEmpty()) throw new IllegalArgumentException("无法审核此申请，申请状态或实名信息可能已变更，也不能审核自己的申请");
+        AuditContext.targetId(updated.getFirst());
+        AuditContext.put("previousStatus", previous);
+        AuditContext.put("newStatus", decision);
+    }
+
+    public void display(long id, boolean displayed) {
+        requireEnabled();
+        int updated = jdbc.update("""
+                UPDATE contest_award a SET displayed = ?
+                WHERE a.id = ? AND a.user_id = ? AND a.status = 'approved'
+                  AND EXISTS (SELECT 1 FROM users u WHERE u.id = a.user_id
+                    AND u.realname_status = ? AND u.realname = a.applicant_name)
+                """, displayed, id, AuthUtils.requireUser().id(), RealnameStatus.APPROVED);
+        if (updated == 0) throw new ResourceNotFoundException("奖项不存在或无法展示");
+    }
+
+    public Proof proof(long id, boolean reviewing) {
+        long viewer;
+        if (reviewing) {
+            viewer = requireReviewer();
+        } else {
+            requireEnabled();
+            viewer = AuthUtils.requireUser().id();
+        }
+        List<Proof> matches = jdbc.query("""
+                SELECT proof_kind, proof_bytes FROM contest_award
+                WHERE id = ? AND proof_bytes IS NOT NULL AND (? OR user_id = ?)
+                """, (rs, row) -> new Proof(rs.getString(1), rs.getBytes(2)), id, reviewing, viewer);
+        if (matches.isEmpty()) throw new ResourceNotFoundException("证书附件不存在");
+        return matches.getFirst();
+    }
+
+    private boolean enabled() {
+        return Boolean.parseBoolean(settings.getRaw(SystemSettingService.CONTEST_AWARD_ENABLED));
+    }
+
+    private void requireEnabled() {
+        AuthUtils.requireUser();
+        if (!enabled()) throw new AccessDeniedException("竞赛奖项认证已关闭");
+    }
+
+    private long requireReviewer() {
+        requireEnabled();
+        PermissionService.require(PermKeys.SYSTEM_SETTING);
+        return AuthUtils.requireUser().id();
+    }
+
+    private static String text(String value, int max, String field) {
+        String clean = value == null ? "" : value.strip();
+        if (clean.isEmpty() || clean.length() > max || clean.codePoints().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException(field + "须填写，最多 " + max + " 字");
+        }
+        return clean;
+    }
+
+    private static String checkUrl(String value) {
+        if (value == null || value.isBlank()) return null;
+        String url = text(value, 1500, "公示链接");
+        try {
+            URI uri = URI.create(url);
+            if ("https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null) {
+                return url;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // 无效 URI 统一提示。
+        }
+        throw new IllegalArgumentException("公示链接须为有效的 HTTPS 地址");
+    }
+
+    private static Proof readProof(MultipartFile file) throws IOException {
+        if (file.getSize() > MAX_PROOF_BYTES) throw new IllegalArgumentException("证书上限为 5 MB");
+        byte[] bytes = file.getBytes();
+        String header = HexFormat.of().formatHex(bytes, 0, Math.min(bytes.length, 8));
+        if (header.startsWith("255044462d")) return new Proof("pdf", bytes);
+        if (header.startsWith("ffd8ff")) return new Proof("jpg", bytes);
+        if (header.equals("89504e470d0a1a0a")) return new Proof("png", bytes);
+        throw new IllegalArgumentException("证书须为 PDF、JPG 或 PNG");
+    }
+
+    public record PublicAward(long id, String competition, int year, String division, String prize) {}
+    public record Application(long id, long userId, String applicantName, String competition, int year,
+                              String division, String prize, String proofUrl, String proofKind, String status,
+                              boolean displayed, String reviewReason) {}
+    public record Page(List<Application> items, boolean hasMore) {}
+    public record Proof(String kind, byte[] bytes) {}
+}

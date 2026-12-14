@@ -47,4 +47,13 @@ class AuditTargetRoutesTest {
         assertNull(AuditTargetRoutes.route(null, "1", null, null));
         assertNull(AuditTargetRoutes.route("", "1", null, null));
     }
+    @Test
+    void 登录和内容审计可跳转详情() {
+        assertEquals("/user/8", AuditTargetRoutes.route("auth", "stu01", 8L, null));
+        assertEquals("/records/22", AuditTargetRoutes.route("record", "22", null, null));
+        assertEquals("/discussions/14", AuditTargetRoutes.route("discussion", "14", null, null));
+        assertEquals("/solutions/5", AuditTargetRoutes.route("solution", "5", null, null));
+        assertEquals("/announcements/3", AuditTargetRoutes.route("announcement", "3", null, null));
+        assertNull(AuditTargetRoutes.route("record", "未知", null, null));
+    }
 }

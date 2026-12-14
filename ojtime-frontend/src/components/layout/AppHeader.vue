@@ -143,14 +143,14 @@ const navItems: NavItem[] = [
   { path: '/dashboard', label: '首页' },
   { path: '/problems', label: '题库' },
   { path: '/training', label: '题单' },
+  { path: '/specialty-training', label: '训练', loginOnly: true },
   // 测试站专用：个人训练导航开启（生产站仍保持隐藏）
   // 2026-12-01 站长要求先不暴露个人训练：入口注释（/journey 路由保留，直连可访问）
   // { path: '/journey', label: '个人训练', loginOnly: true },
   // 2026-11-11 旧训练系统软下线（个性化学习规划替代）：移除「训练」「我的训练」入口，路由同步摘除
   { path: '/contests', label: '比赛' },
   { path: '/ranking', label: '排行榜' },
-  { path: '/duels', label: '对战', loginOnly: true },
-  { path: '/ladder', label: '天梯' },
+  { path: '/ladder', label: '对战' },
   { path: '/announcements', label: '公告' },
   { path: '/discussions', label: '讨论' },
   // 2026-11-18 plan 模块尚未上线（后端接口未部署齐），先摘除学生端导航入口，与旧线上对齐；
@@ -164,11 +164,24 @@ const visibleNavItems = computed(() =>
   navItems.filter(
     (item) =>
       (item.path !== '/duels' || settingsStore.duelEnabled) &&
+      (item.path !== '/specialty-training' || settingsStore.moduleEnabled('specialtyTraining.enabled')) &&
       (!item.perm || userStore.can(item.perm)) &&
       (!item.loginOnly || userStore.isLoggedIn) &&
-      !(item.hideForStaff && userStore.isTeacherIdentity),
-  ),
+      !(item.hideForStaff && userStore.isTeacherIdentity) &&
+      (item.path !== '/specialty-training' || !userStore.isTeacherIdentity || userStore.can('training.create')),
+  ).map(item => {
+    if (item.path !== '/ladder') return item
+    return userStore.isLoggedIn && settingsStore.duelEnabled
+      ? { ...item, path: '/duels' }
+      : { ...item, label: '天梯' }
+  }),
 )
+
+function isNavActive(path: string) {
+  if (path === '/duels') return activePath.value === '/duels' || activePath.value === '/ladder'
+  if (path.startsWith('/plan/')) return activePath.value === '/plan'
+  return activePath.value === path
+}
 
 // 汉堡菜单开合
 const menuOpen = ref(false)
@@ -388,7 +401,7 @@ async function onRenamed() {
           :key="item.path"
           :to="item.path"
           class="nav-link"
-          :class="{ 'is-active': item.path.startsWith('/plan/') ? activePath === '/plan' : activePath === item.path }"
+          :class="{ 'is-active': isNavActive(item.path) }"
         >
           {{ item.label }}
         </router-link>
@@ -542,7 +555,7 @@ async function onRenamed() {
         :key="item.path"
         :to="item.path"
         class="drawer-link"
-        :class="{ 'is-active': item.path.startsWith('/plan/') ? activePath === '/plan' : activePath === item.path }"
+        :class="{ 'is-active': isNavActive(item.path) }"
         @click="menuOpen = false"
       >
         {{ item.label }}

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { Search, Refresh, Setting, Plus } from '@element-plus/icons-vue'
-import { listTraining } from '@/api/training'
+import { deleteTraining, listTraining } from '@/api/training'
 import type { TrainingListItemVO } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { TRAINING_VISIBILITY_META, trainingVisibilityOf } from '@/utils/trainingVisibility'
@@ -63,6 +64,25 @@ function goDetail(row: TrainingListItemVO) {
 
 const editDialogRef = ref<InstanceType<typeof TrainingEditDialog> | null>(null)
 
+function owns(row: TrainingListItemVO) {
+  return userStore.isLoggedIn && userStore.userInfo?.id === row.ownerId
+}
+
+async function removeOwn(row: TrainingListItemVO) {
+  try {
+    await ElMessageBox.confirm(`确定删除题单「${row.title}」？`, '删除题单', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    })
+    await deleteTraining(row.id)
+    ElMessage.success('题单已删除')
+    await load()
+  } catch {
+    // 取消或请求失败，错误由请求层提示。
+  }
+}
+
 function openCreate() {
   editDialogRef.value?.openCreate()
 }
@@ -80,7 +100,7 @@ onMounted(load)
         <h1 class="page-title">题单</h1>
         <div class="head-actions">
           <el-button
-            v-if="userStore.can('training.create')"
+            v-if="userStore.isLoggedIn"
             type="primary"
             :icon="Plus"
             @click="openCreate"
@@ -135,6 +155,14 @@ onMounted(load)
         <el-table-column prop="ownerUsername" label="创建者" width="130" />
         <el-table-column label="创建时间" width="160">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
+        </el-table-column>
+        <el-table-column v-if="items.some(owns)" label="操作" width="126">
+          <template #default="{ row }">
+            <template v-if="owns(row)">
+              <el-button link type="primary" @click.stop="editDialogRef?.openEdit(row.id)">编辑</el-button>
+              <el-button link type="danger" @click.stop="removeOwn(row)">删除</el-button>
+            </template>
+          </template>
         </el-table-column>
       </el-table>
 

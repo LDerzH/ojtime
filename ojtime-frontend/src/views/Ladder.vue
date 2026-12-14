@@ -4,7 +4,6 @@ import { useRoute } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import { getLadder, getLadderMe } from '@/api/ladder'
 import { useUserStore } from '@/stores/user'
-import { useSettingsStore } from '@/stores/settings'
 import UserName from '@/components/UserName.vue'
 import { formatDateTime } from '@/utils/format'
 import type { LadderMeVO, LadderRowVO, LadderVO } from '@/types/api'
@@ -16,7 +15,6 @@ import { useListQuery } from '@/composables/useListQuery'
  * 数据来自 /api/ladder（公开榜）与 /api/ladder/me（我的，需登录）；段位线/配色/说明文案全部由后端配置下发。
  */
 const userStore = useUserStore()
-const settingsStore = useSettingsStore()
 
 const route = useRoute()
 const loading = ref(false)
@@ -89,7 +87,6 @@ onMounted(() => {
       <div class="oj-eyebrow">ladder</div>
       <h1 class="page-title">天梯</h1>
       <p class="page-sub">根据排位胜负和对手的天梯分计算 Elo。</p>
-      <RouterLink v-if="userStore.isLoggedIn && settingsStore.duelEnabled" to="/duels">参加双人对战 →</RouterLink>
     </div>
 
     <!-- 我的天梯 -->

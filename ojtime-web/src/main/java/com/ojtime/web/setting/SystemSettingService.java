@@ -71,6 +71,8 @@ import java.util.regex.Pattern;
 @Service
 public class SystemSettingService {
     public static final String DUEL_ENABLED = "duel.enabled";
+    public static final String CONTEST_AWARD_ENABLED = "contestAward.enabled";
+    public static final String SPECIALTY_TRAINING_ENABLED = "specialtyTraining.enabled";
     public static final String DUEL_MATCHMAKING_LOCK = "SELECT pg_advisory_xact_lock(619814720311)";
 
     /** 单值最大长度（字符） */
@@ -205,6 +207,10 @@ public class SystemSettingService {
         return SettingDefaults.parseBool(resolve(DUEL_ENABLED), true);
     }
 
+    public boolean isSpecialtyTrainingEnabled() {
+        return SettingDefaults.parseBool(resolve(SPECIALTY_TRAINING_ENABLED), true);
+    }
+
     /** 批量写入（仅管理员，仅接受白名单 key）。返回写入后的全部设置（管理端视角）。 */
     @Audit(action = "system.setting.update", targetType = "setting")
     @Transactional
@@ -212,6 +218,16 @@ public class SystemSettingService {
         requireAdmin();
         if (updates == null || updates.isEmpty()) {
             throw new IllegalArgumentException("没有要保存的设置项");
+        }
+        if (updates.containsKey(CONTEST_AWARD_ENABLED)
+                && !"true".equals(updates.get(CONTEST_AWARD_ENABLED))
+                && !"false".equals(updates.get(CONTEST_AWARD_ENABLED))) {
+            throw new IllegalArgumentException("无效的竞赛奖项认证开关值");
+        }
+        if (updates.containsKey(SPECIALTY_TRAINING_ENABLED)
+                && !"true".equals(updates.get(SPECIALTY_TRAINING_ENABLED))
+                && !"false".equals(updates.get(SPECIALTY_TRAINING_ENABLED))) {
+            throw new IllegalArgumentException("无效的专项训练开关值");
         }
         if (updates.containsKey(DUEL_ENABLED)) {
             String value = updates.get(DUEL_ENABLED);

@@ -1784,10 +1784,20 @@ public class IsolateSandbox {
         } else if (exit == TESTLIB_DIRT) {
             status = JudgeStatus.WA;
             label = "输出含多余内容或格式不合法（testlib _dirt）";
-        } else if (exit == TESTLIB_POINTS || exit >= TESTLIB_PARTIALLY_BASE) {
-            // 部分给分（quitp）：当前每题仅 AC/非 AC 两档，不支持按 checker 部分给分 → 按 WA 处理并注明
+        } else if (exit == TESTLIB_POINTS) {
             status = JudgeStatus.WA;
-            label = "checker 返回部分分（testlib _points/_partially，当前按未通过处理）";
+            label = "checker 返回部分分（testlib _points 未携带百分比）";
+        } else if (exit >= TESTLIB_PARTIALLY_BASE) {
+            int percent = exit - TESTLIB_PARTIALLY_BASE;
+            if (percent > 100) {
+                status = JudgeStatus.SE;
+                label = "checker 部分分百分比超出 100";
+            } else {
+                CaseResult partial = new CaseResult(tc.idx, JudgeStatus.WA, studentTimeMs, studentMemKb,
+                        verdict.isBlank() ? "部分通过 " + percent + "%" : verdict);
+                partial.setCheckerScorePercent(percent);
+                return partial;
+            }
         } else {
             status = JudgeStatus.WA;
             label = "未识别的 checker 退出码（exit=" + exit + "）";
@@ -1864,7 +1874,8 @@ public class IsolateSandbox {
         for (int i = 0; i < cases.size(); i++) {
             CaseResult c = cases.get(i);
             int full = (caseScores != null && i < caseScores.length) ? caseScores[i] : 0;
-            int earned = c.getStatus() == JudgeStatus.AC ? full : 0;
+            int earned = c.getStatus() == JudgeStatus.AC ? full
+                    : c.getCheckerScorePercent() == null ? 0 : full * c.getCheckerScorePercent() / 100;
             c.setMaxScore(full);
             c.setScore(earned);
             totalScore += earned;

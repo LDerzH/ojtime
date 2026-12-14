@@ -56,9 +56,35 @@ final class AuditTargetRoutes {
             }
             case "clazz":
                 return CLAZZ_PAGE;
+            case "record":
+                return detail("/records/", targetId);
+            case "announcement":
+                return detail("/announcements/", targetId);
+            case "discussion":
+                return detail("/discussions/", targetId);
+            case "solution":
+                return detail("/solutions/", targetId);
+            case "auth":
+                return resolvedUserId == null ? null : "/user/" + resolvedUserId;
+            case "role":
+                return "/admin/roles";
+            case "report":
+                return "/admin/reports";
+            case "setting":
+                return "/admin/settings";
+            case "tag":
+            case "knowledge_tag":
+                return "/admin/tags";
+            case "backup":
+                return "/admin/backup";
             default:
                 return null;
         }
+    }
+
+    private static String detail(String prefix, String targetId) {
+        Long id = parseLong(targetId);
+        return id == null || id <= 0 ? null : prefix + id;
     }
 
     private static Long parseLong(String s) {

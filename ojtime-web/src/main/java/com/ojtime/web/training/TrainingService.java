@@ -203,7 +203,7 @@ public class TrainingService {
     @Audit(action = "training.create", targetType = "training")
     @Transactional
     public TrainingDetailVO create(TrainingCreateRequest req) {
-        CurrentUser cu = PermissionService.require(PermKeys.TRAINING_CREATE, "仅教师或管理员可执行该操作");
+        CurrentUser cu = AuthUtils.requireUser();
 
         String title = trim(req.getTitle());
         if (title.isEmpty()) {
@@ -215,6 +215,7 @@ public class TrainingService {
         String visibility = resolveCreateVisibility(req);
         Long clazzId = null;
         if (VIS_CLAZZ.equals(visibility)) {
+            requireClassAssignment(cu);
             clazzId = req.getClazzId();
             if (clazzId == null) {
                 throw new IllegalArgumentException("下发班级题单需指定 clazzId");
@@ -235,14 +236,14 @@ public class TrainingService {
         training.setDeleted(false);
         trainingMapper.insert(training);
 
-        replaceProblems(training.getId(), req.getProblems());
+        replaceProblems(training.getId(), req.getProblems(), cu);
         return getDetail(training.getId());
     }
 
     @Audit(action = "training.update", targetType = "training", idArg = 0)
     @Transactional
     public TrainingDetailVO update(Long id, TrainingUpdateRequest req) {
-        CurrentUser cu = PermissionService.require(PermKeys.TRAINING_EDIT_OWN, "仅教师或管理员可执行该操作");
+        CurrentUser cu = AuthUtils.requireUser();
         Training training = requireTraining(id);
         assertCanWrite(training, cu);
         AuditContext.before(training);
@@ -276,6 +277,7 @@ public class TrainingService {
             }
         }
         if (VIS_CLAZZ.equals(visibility)) {
+            requireClassAssignment(cu);
             if (clazzId == null) {
                 throw new IllegalArgumentException("下发班级题单需指定 clazzId");
             }
@@ -300,7 +302,7 @@ public class TrainingService {
                 .set(Training::getClazzId, clazzId));
 
         if (req.getProblems() != null) {
-            replaceProblems(training.getId(), req.getProblems());
+            replaceProblems(training.getId(), req.getProblems(), cu);
         }
         return getDetail(training.getId());
     }
@@ -309,9 +311,12 @@ public class TrainingService {
     @Audit(action = "training.delete", targetType = "training", idArg = 0)
     @Transactional
     public void delete(Long id) {
-        CurrentUser cu = PermissionService.require(PermKeys.TRAINING_DELETE, "仅教师或管理员可执行该操作");
+        CurrentUser cu = AuthUtils.requireUser();
         Training training = requireTraining(id);
         assertCanWrite(training, cu);
+        if (!cu.id().equals(training.getOwnerId()) && !PermissionService.has(cu, PermKeys.TRAINING_DELETE)) {
+            throw new AccessDeniedException("没有删除该题单的权限");
+        }
         AuditContext.before(training);
         training.setDeleted(true);
         training.setUpdatedAt(OffsetDateTime.now());
@@ -352,12 +357,17 @@ public class TrainingService {
         throw new ResourceNotFoundException("题单不存在: id=" + id);
     }
 
+    private static void requireClassAssignment(CurrentUser user) {
+        if (!PermissionService.has(user, PermKeys.TRAINING_CREATE)) {
+            throw new AccessDeniedException("没有下发班级题单的权限");
+        }
+    }
+
     private void assertCanWrite(Training training, CurrentUser cu) {
         if (PermissionService.has(cu, PermKeys.TRAINING_EDIT_ANY)) {
             return;
         }
-        if (training.getOwnerId() != null && training.getOwnerId().equals(cu.id())
-                && PermissionService.has(cu, PermKeys.TRAINING_EDIT_OWN)) {
+        if (cu.id().equals(training.getOwnerId())) {
             return;
         }
         throw new AccessDeniedException("仅题单创建者或管理员可执行该操作");
@@ -367,12 +377,12 @@ public class TrainingService {
     // 内部辅助
     // ------------------------------------------------------------------
 
-    private void replaceProblems(Long trainingId, List<TrainingCreateRequest.ProblemItem> items) {
+    private void replaceProblems(Long trainingId, List<TrainingCreateRequest.ProblemItem> items, CurrentUser user) {
         trainingProblemMapper.deleteByTrainingId(trainingId);
         List<TrainingCreateRequest.ProblemItem> list = items == null ? List.of() : items;
         int order = 0;
         for (TrainingCreateRequest.ProblemItem item : list) {
-            Problem problem = resolveProblem(item);
+            Problem problem = resolveProblem(item, user);
             TrainingProblem tp = new TrainingProblem();
             tp.setTrainingId(trainingId);
             tp.setProblemId(problem.getId());
@@ -382,12 +392,14 @@ public class TrainingService {
         }
     }
 
-    private Problem resolveProblem(TrainingCreateRequest.ProblemItem item) {
+    private Problem resolveProblem(TrainingCreateRequest.ProblemItem item, CurrentUser user) {
         if (item.getProblemId() == null) {
             throw new IllegalArgumentException("每个题目需提供 problemId");
         }
         Problem p = problemMapper.selectById(item.getProblemId());
-        if (p == null || Boolean.TRUE.equals(p.getDeleted())) {
+        if (p == null || Boolean.TRUE.equals(p.getDeleted())
+                || (Boolean.FALSE.equals(p.getIsPublic())
+                    && !PermissionService.viewStaff(user, PermKeys.PROBLEM_VIEW_STAFF))) {
             throw new ResourceNotFoundException("题目不存在: id=" + item.getProblemId());
         }
         return p;

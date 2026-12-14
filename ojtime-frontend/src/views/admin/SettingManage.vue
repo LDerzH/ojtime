@@ -50,19 +50,25 @@ const giftEnabled = ref(false)
 const renameCoinCost = ref(20)
 // 是否开放注册（auth.allowRegister，默认开启）
 const allowRegister = ref(true)
-const duelSaving = ref(false)
+const moduleSaving = ref<Record<string, boolean>>({})
+const optionalModules = [
+  { key: 'contestAward.enabled', label: '竞赛奖项认证', hint: '关闭后暂停申请和审核，并隐藏主页奖项。已有申请保留。' },
+  { key: 'duel.enabled', label: '双人对战', hint: '关闭后隐藏入口并取消排队，已开赛的对局照常结算。' },
+  { key: 'specialtyTraining.enabled', label: '专项训练', hint: '关闭后隐藏训练入口并暂停专项服务，现有专项和进度保留。' },
+]
 
-async function setDuelEnabled(value: boolean | string | number) {
-  duelSaving.value = true
+async function setModuleEnabled(key: string, label: string, value: boolean | string | number) {
+  moduleSaving.value[key] = true
   try {
     const enabled = value === true
-    await adminUpdateSettings({ 'duel.enabled': String(enabled) })
-    settingsStore.setDuelAvailability(enabled)
-    ElMessage.success(enabled ? '双人对战已开放' : '双人对战已隐藏')
+    const values = { [key]: String(enabled) }
+    await adminUpdateSettings(values)
+    settingsStore.apply(values)
+    ElMessage.success(`${label}已${enabled ? '开启' : '关闭'}`)
   } catch {
     // 请求层显示错误，开关保留原状态。
   } finally {
-    duelSaving.value = false
+    moduleSaving.value[key] = false
   }
 }
 
@@ -185,7 +191,7 @@ async function load() {
   loading.value = true
   try {
     const data = await adminGetSettings()
-    settingsStore.setDuelAvailability(data['duel.enabled'] !== 'false')
+    for (const { key } of optionalModules) settingsStore.apply({ [key]: data[key] ?? 'true' })
     siteName.value = data['site.name'] ?? ''
     siteVersion.value = data['site.version'] ?? '1.0.1'
     footerTagline.value = data['footer.tagline'] ?? ''
@@ -394,9 +400,12 @@ onBeforeUnmount(() => {
           v-model:siteName="siteName"
           v-model:siteVersion="siteVersion"
           v-model:allowRegister="allowRegister"
-          :duel-enabled="settingsStore.duelEnabled"
-          :duel-saving="duelSaving"
-          @update:duel-enabled="setDuelEnabled"
+          :modules="optionalModules.map(module => ({
+            ...module,
+            enabled: settingsStore.moduleEnabled(module.key),
+            saving: moduleSaving[module.key] === true,
+          }))"
+          @toggle-module="setModuleEnabled"
           v-model:footerTagline="footerTagline"
           v-model:footerText="footerText"
           v-model:footerIcp="footerIcp"

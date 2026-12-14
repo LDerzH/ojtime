@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { Refresh, Search } from '@element-plus/icons-vue'
+import { useRouter } from 'vue-router'
+import { useUserStore } from '@/stores/user'
 import { listAuditActions, listAuditLogs } from '@/api/audit'
 import type { AuditActionVO, AuditLogVO } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
@@ -13,6 +15,8 @@ import { formatDateTime } from '@/utils/format'
  * - 详情：弹窗展示 detail（JSON：改前 / 改后 / 参数 / 异常），敏感值已由后端脱敏为 `***`。
  */
 
+const router = useRouter()
+const userStore = useUserStore()
 const loading = ref(false)
 const items = ref<AuditLogVO[]>([])
 const total = ref(0)
@@ -34,7 +38,7 @@ const TARGET_TYPES = [
   'problem', 'user', 'role', 'contest', 'training', 'clazz',
   'announcement', 'banner', 'link', 'badge', 'goods', 'order',
   'tag', 'grade', 'solution', 'solution_reply', 'discussion', 'discussion_reply',
-  'report', 'setting', 'realname_settings', 'audit_log',
+  'report', 'setting', 'realname_settings', 'audit_log', 'auth', 'record', 'backup', 'user_file',
 ]
 
 async function load() {
@@ -91,30 +95,59 @@ function openDetail(row: AuditLogVO) {
   detailVisible.value = true
 }
 
-/** 美化 detail JSON（解析失败则原样返回） */
-const detailPretty = computed(() => {
-  const raw = detailRow.value?.detail
-  if (!raw) return '（无详情）'
+const detailData = computed(() => {
+  if (!detailRow.value?.detail) return null
   try {
-    return JSON.stringify(JSON.parse(raw), null, 2)
+    return JSON.parse(detailRow.value.detail)
   } catch {
-    return raw
+    return null
   }
 })
 
-/** 目标展示文本（优先后端解析出的「用户名（实名）」显示名） */
+const detailPretty = computed(() => detailData.value
+  ? JSON.stringify(detailData.value, null, 2)
+  : detailRow.value?.detail || '无原始记录')
+
+const roleChanges = computed(() => {
+  if (detailRow.value?.action !== 'user.roles.set') return null
+  const before = detailData.value?.beforeRoles
+  const after = detailData.value?.result?.roles
+  if (!Array.isArray(before) || !Array.isArray(after)) return null
+  const names = new Map(after.map(role => [role.id, role.name]))
+  return {
+    before: before.map(role => role.name || names.get(role.roleId) || `角色 #${role.roleId}`).join('、') || '无',
+    after: after.map(role => role.name || `角色 #${role.id}`).join('、') || '无',
+  }
+})
+
+const targetTypes: Record<string, string> = {
+  user: '用户', auth: '账号', record: '提交记录', problem: '题目', contest: '比赛', training: '题单',
+  clazz: '教学班', announcement: '公告', discussion: '讨论', discussion_reply: '讨论回复',
+  solution: '题解', role: '角色', report: '举报', setting: '系统设置', backup: '备份',
+  tag: '标签', user_file: '用户文件', file: '文件', pm: '私信',
+}
+
 function targetText(row: AuditLogVO): string {
   if (row.targetDisplayName) return row.targetDisplayName
-  const parts: string[] = []
-  if (row.targetType) parts.push(row.targetType)
-  if (row.targetId) parts.push(`#${row.targetId}`)
-  const head = parts.join('')
-  return row.targetName ? (head ? `${head} ${row.targetName}` : row.targetName) : (head || '-')
+  if (row.targetName) return row.targetName
+  const type = targetTypes[row.targetType || ''] || row.targetType || '审计记录'
+  return row.targetId ? `${type} #${row.targetId}` : type
+}
+
+function actorText(row: AuditLogVO): string {
+  return row.actorDisplayName || row.actorName || (row.actorId ? `用户 #${row.actorId}` : '系统')
+}
+
+function targetRoute(row: AuditLogVO): string | null {
+  if (!row.targetRoute || !row.targetRoute.startsWith('/') || row.targetRoute.startsWith('//')) return null
+  const target = router.resolve(row.targetRoute)
+  const permission = target.meta.perm as string | readonly string[] | undefined
+  return target.matched.length && (!permission || userStore.can(permission)) ? row.targetRoute : null
 }
 
 onMounted(() => {
-  load()
-  loadActions()
+  void load()
+  void loadActions()
 })
 </script>
 
@@ -180,7 +213,10 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="操作人" min-width="130">
           <template #default="{ row }">
-            {{ row.actorName || (row.actorId ? '#' + row.actorId : '系统') }}
+            <router-link v-if="row.actorId" :to="`/user/${row.actorId}`" class="target-link">
+              {{ actorText(row) }}
+            </router-link>
+            <span v-else>{{ actorText(row) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="动作" min-width="180">
@@ -192,14 +228,20 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column label="摘要" min-width="260" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.summary || '-' }}</template>
+          <template #default="{ row }">
+            <div>{{ row.summary || row.actionLabel }}</div>
+            <div v-if="row.reason || row.failure" class="audit-secondary">{{ row.reason || row.failure }}</div>
+          </template>
         </el-table-column>
         <el-table-column label="目标" min-width="180">
           <template #default="{ row }">
-            <router-link v-if="row.targetRoute" :to="row.targetRoute" class="target-link">
+            <router-link v-if="targetRoute(row)" :to="targetRoute(row)!" class="target-link">
               {{ targetText(row) }}
             </router-link>
-            <span v-else>{{ targetText(row) }}</span>
+            <button v-else type="button" class="target-link target-button" @click="openDetail(row)">
+              {{ targetText(row) }}
+            </button>
+            <div v-if="row.targetUserId" class="audit-secondary">用户 #{{ row.targetUserId }}</div>
           </template>
         </el-table-column>
         <el-table-column label="结果" width="90">
@@ -236,12 +278,15 @@ onMounted(() => {
     </el-card>
 
     <!-- 详情弹窗 -->
-    <el-dialog v-model="detailVisible" title="审计详情" width="720px">
+    <el-dialog v-model="detailVisible" title="审计详情" width="min(760px, calc(100vw - 24px))">
       <template v-if="detailRow">
         <el-descriptions :column="2" border size="small" class="detail-desc">
           <el-descriptions-item label="时间">{{ formatDateTime(detailRow.createdAt) }}</el-descriptions-item>
           <el-descriptions-item label="操作人">
-            {{ detailRow.actorName || (detailRow.actorId ? '#' + detailRow.actorId : '系统') }}
+            <router-link v-if="detailRow.actorId" :to="`/user/${detailRow.actorId}`" class="target-link">
+              {{ actorText(detailRow) }} · #{{ detailRow.actorId }}
+            </router-link>
+            <span v-else>{{ actorText(detailRow) }}</span>
           </el-descriptions-item>
           <el-descriptions-item label="动作">{{ detailRow.actionLabel }}（{{ detailRow.action }}）</el-descriptions-item>
           <el-descriptions-item label="结果">
@@ -251,17 +296,35 @@ onMounted(() => {
           </el-descriptions-item>
           <el-descriptions-item label="摘要" :span="2">{{ detailRow.summary || '-' }}</el-descriptions-item>
           <el-descriptions-item label="目标">
-            <router-link v-if="detailRow.targetRoute" :to="detailRow.targetRoute" class="target-link">
+            <router-link v-if="targetRoute(detailRow)" :to="targetRoute(detailRow)!" class="target-link">
               {{ targetText(detailRow) }}
             </router-link>
             <span v-else>{{ targetText(detailRow) }}</span>
+            <span v-if="detailRow.targetUserId" class="audit-secondary"> · 用户 #{{ detailRow.targetUserId }}</span>
           </el-descriptions-item>
           <el-descriptions-item label="IP">{{ detailRow.ip || '-' }}</el-descriptions-item>
+          <el-descriptions-item v-if="detailRow.relatedUsers?.length" label="相关用户" :span="2">
+            <div v-for="person in detailRow.relatedUsers" :key="person.id">
+              {{ person.relation }} ·
+              <router-link :to="`/user/${person.id}`" class="target-link">
+                {{ person.displayName || `用户 #${person.id}` }}
+              </router-link>
+            </div>
+          </el-descriptions-item>
+          <el-descriptions-item label="原因或备注" :span="2">
+            {{ detailRow.reason || '未记录' }}
+          </el-descriptions-item>
+          <el-descriptions-item v-if="!detailRow.success" label="失败信息" :span="2">
+            {{ detailRow.failure || '未记录' }}
+          </el-descriptions-item>
+          <el-descriptions-item v-if="roleChanges" label="原角色" :span="2">{{ roleChanges.before }}</el-descriptions-item>
+          <el-descriptions-item v-if="roleChanges" label="调整后角色" :span="2">{{ roleChanges.after }}</el-descriptions-item>
         </el-descriptions>
 
-        <div class="detail-title">详情（JSON）</div>
-        <pre class="detail-json">{{ detailPretty }}</pre>
-        <div class="detail-hint">敏感字段值（密码 / token / apiKey 等）已由后端脱敏为 “***”，仅记录「已变更」这一事实。</div>
+        <details>
+          <summary class="detail-title">原始审计记录</summary>
+          <pre class="detail-json">{{ detailPretty }}</pre>
+        </details>
       </template>
     </el-dialog>
   </div>
@@ -337,6 +400,21 @@ onMounted(() => {
   text-decoration: none;
 }
 
+.target-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.audit-secondary {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .target-link:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -372,9 +450,4 @@ onMounted(() => {
   word-break: break-all;
 }
 
-.detail-hint {
-  margin-top: 10px;
-  font-size: 12px;
-  color: var(--oj-text-muted);
-}
 </style>

@@ -50,4 +50,6 @@ public class UserProfileVO {
 
     /** 提交记录是否公开（172）：true=任何人可看（默认），false=仅本人+教师/管理员 */
     private Boolean recordsPublic;
+
+    private ProblemActivityVO problemActivity;
 }

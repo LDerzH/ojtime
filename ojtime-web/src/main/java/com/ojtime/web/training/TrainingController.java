@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 训练题单接口（阶段8：训练题单）。
  *
  * <p>全部接口需登录；读接口可见性（全体/创建者/班内成员）在 service 层判定，
- * 写接口仅教师/管理员，学生调用返回 403。</p>
+ * 登录用户可以创建和管理本人题单，班级下发需要教学权限。</p>
  */
 @RestController
 @RequestMapping("/api/training")
@@ -42,7 +42,7 @@ public class TrainingController {
     }
 
     /**
-     * POST /api/training 创建题单（教师/管理员）。
+     * POST /api/training 创建题单（登录用户）。
      */
     @PostMapping
     public ApiResult<TrainingDetailVO> create(@RequestBody TrainingCreateRequest req) {
@@ -58,7 +58,7 @@ public class TrainingController {
     }
 
     /**
-     * PUT /api/training/{id} 更新题单（教师仅自己的题单，管理员任意）。
+     * PUT /api/training/{id} 更新本人题单或经管理权限授权的题单。
      */
     @PutMapping("/{id}")
     public ApiResult<TrainingDetailVO> update(@PathVariable Long id, @RequestBody TrainingUpdateRequest req) {

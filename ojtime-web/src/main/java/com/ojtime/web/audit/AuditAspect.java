@@ -68,7 +68,9 @@ public class AuditAspect {
             throw t;
         } finally {
             try {
-                persist(pjp, audit, result, error, System.currentTimeMillis() - start);
+                if (error != null || !AuditContext.isUnchanged()) {
+                    persist(pjp, audit, result, error, System.currentTimeMillis() - start);
+                }
             } catch (Exception e) {
                 log.warn("审计日志记录失败（不影响主流程）: action={} err={}", audit.action(), e.toString());
             } finally {

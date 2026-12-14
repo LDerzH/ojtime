@@ -18,6 +18,18 @@ public class AuditLogVO {
     /** 操作人用户名。 */
     private String actorName;
 
+    private String actorDisplayName;
+
+    private Long targetUserId;
+
+    private String reason;
+
+    private String failure;
+
+    private java.util.List<RelatedUser> relatedUsers = java.util.List.of();
+
+    public record RelatedUser(Long id, String displayName, String relation) {}
+
     /** 动作标识，如 {@code problem.create}。 */
     private String action;
 

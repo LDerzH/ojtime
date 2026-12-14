@@ -44,6 +44,9 @@ public class CaseResult {
      */
     private int score;
 
+    /** checker 提供的逐点百分比得分，取值范围 0 到 100。 */
+    private Integer checkerScorePercent;
+
     public CaseResult() {
     }
 
@@ -117,5 +120,14 @@ public class CaseResult {
 
     public void setScore(int score) {
         this.score = score;
+    }
+
+    public Integer getCheckerScorePercent() {
+        return checkerScorePercent;
+    }
+
+    public void setCheckerScorePercent(Integer checkerScorePercent) {
+        this.checkerScorePercent = checkerScorePercent == null ? null
+                : Math.max(0, Math.min(100, checkerScorePercent));
     }
 }

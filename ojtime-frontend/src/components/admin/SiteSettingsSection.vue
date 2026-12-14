@@ -20,8 +20,8 @@ interface CountdownRow {
 const siteName = defineModel<string>('siteName', { required: true })
 const siteVersion = defineModel<string>('siteVersion', { required: true })
 const allowRegister = defineModel<boolean>('allowRegister', { required: true })
-defineProps<{ duelEnabled: boolean; duelSaving: boolean }>()
-const emit = defineEmits<{ 'update:duelEnabled': [value: boolean | string | number] }>()
+defineProps<{ modules: { key: string; label: string; hint: string; enabled: boolean; saving: boolean }[] }>()
+const emit = defineEmits<{ toggleModule: [key: string, label: string, value: boolean | string | number] }>()
 const footerTagline = defineModel<string>('footerTagline', { required: true })
 const footerText = defineModel<string>('footerText', { required: true })
 const footerIcp = defineModel<string>('footerIcp', { required: true })
@@ -62,14 +62,16 @@ function removeCountdown(i: number) {
     </span>
   </el-form-item>
 
-  <el-form-item label="开放双人对战">
+  <el-divider content-position="left">附加模块</el-divider>
+
+  <el-form-item v-for="module in modules" :key="module.key" :label="module.label">
     <el-switch
-      :model-value="duelEnabled"
-      :loading="duelSaving"
-      aria-label="开放双人对战"
-      @change="emit('update:duelEnabled', $event)"
+      :model-value="module.enabled"
+      :loading="module.saving"
+      :aria-label="`开放${module.label}`"
+      @change="emit('toggleModule', module.key, module.label, $event)"
     />
-    <span class="switch-hint">即时生效。关闭后隐藏入口并取消排队，已开赛的对局照常结算。</span>
+    <span class="switch-hint">{{ module.hint }}</span>
   </el-form-item>
 
   <el-divider id="sec-footer" content-position="left">页脚</el-divider>

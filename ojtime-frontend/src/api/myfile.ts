@@ -144,3 +144,12 @@ export function adminDownloadMyFile(id: number) {
 export function adminListFileShares(id: number) {
   return request.get<unknown, MyFileShareVO[]>(`/admin/my-files/${id}/shares`)
 }
+
+export function setMyFileReferenceVisibility(id: number, enabled: boolean) {
+  return request.patch<unknown, null>(`/my-files/${id}/reference-visibility`, { enabled })
+}
+
+/** 文件的固定站内预览地址。 */
+export function myFileReferenceUrl(id: number) {
+  return `${window.location.origin}/my-files/${id}`
+}

@@ -49,6 +49,9 @@ public class UserFile {
     /** 软删标记：true 时不再出现于列表，物理文件与旧记录保留 */
     private Boolean deleted;
 
+    @TableField(updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.NEVER)
+    private Boolean publicReference;
+
     @TableField("created_at")
     private OffsetDateTime createdAt;
 

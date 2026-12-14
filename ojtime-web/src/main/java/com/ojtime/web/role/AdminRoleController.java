@@ -40,6 +40,13 @@ import java.util.List;
 @RequestMapping("/api/admin")
 public class AdminRoleController {
 
+    @GetMapping("/roles/{id}/users")
+    public ApiResult<List<com.ojtime.web.role.dto.RoleUserVO>> roleUsers(@PathVariable Long id,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "1") int page) {
+        PermissionService.requireAny(PermKeys.ROLE_MANAGE, PermKeys.USER_ROLE_ASSIGN);
+        return ApiResult.ok(roleService.listRoleUsers(id, page));
+    }
+
     private final RoleService roleService;
 
     public AdminRoleController(RoleService roleService) {

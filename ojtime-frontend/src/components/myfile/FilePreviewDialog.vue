@@ -8,6 +8,7 @@ import {
   adminDownloadMyFile,
   adminMyFilePreviewBlob,
   myFileDownloadBlob,
+  myFileReferenceUrl,
   myFilePreviewBlob,
   myFilePreviewText,
 } from '@/api/myfile'
@@ -27,7 +28,7 @@ export interface PreviewFile {
   id: number
   fileName: string
   ext: string
-  /** 可选：自定义「复制链接」的地址（默认按图床 `/api/files/{id}` 生成） */
+  /** 可选：自定义「复制链接」的地址（私有文件默认使用站内预览地址） */
   link?: string
 }
 
@@ -143,7 +144,7 @@ async function previewText(id: number) {
 async function copyLink() {
   const f = props.file
   if (!f) return
-  const url = f.link || `${location.origin}/api/files/${f.id}`
+  const url = f.link || myFileReferenceUrl(f.id)
   await copyToClipboard(url, '文件链接已复制')
 }
 
@@ -408,7 +409,7 @@ const csvCols = computed(() => csvRows.value.reduce((m, r) => Math.max(m, r.leng
     </div>
 
     <template #footer>
-      <el-button v-if="file" :icon="CopyDocument" @click="copyLink">复制链接</el-button>
+      <el-button v-if="file && (file.link || !blobLoader)" :icon="CopyDocument" @click="copyLink">复制链接</el-button>
       <el-button
         v-if="mode !== 'unsupported' && !errorMsg"
         :icon="Download"

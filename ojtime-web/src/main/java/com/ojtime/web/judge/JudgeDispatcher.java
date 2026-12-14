@@ -77,6 +77,7 @@ public class JudgeDispatcher {
     private final BadgeService badgeService;
     private final SystemSettingService settingService;
     private final PlanJudgeService planJudgeService;
+    private final com.ojtime.web.specialty.SpecialtyTrainingService specialtyTrainingService;
 
     /** 轮询间隔毫秒（默认值；运行时每轮从系统设置动态读取，见 {@link #pollIntervalMs()}） */
     @Value("${ojtime.judge.poll-interval-ms:2000}")
@@ -119,7 +120,8 @@ public class JudgeDispatcher {
                            CoinService coinService,
                            BadgeService badgeService,
                            SystemSettingService settingService,
-                           PlanJudgeService planJudgeService) {
+                           PlanJudgeService planJudgeService,
+                           com.ojtime.web.specialty.SpecialtyTrainingService specialtyTrainingService) {
         this.recordMapper = recordMapper;
         this.recordCaseMapper = recordCaseMapper;
         this.problemMapper = problemMapper;
@@ -131,6 +133,7 @@ public class JudgeDispatcher {
         this.badgeService = badgeService;
         this.settingService = settingService;
         this.planJudgeService = planJudgeService;
+        this.specialtyTrainingService = specialtyTrainingService;
     }
 
     // ------------------------------------------------------------------
@@ -614,6 +617,11 @@ public class JudgeDispatcher {
      * 绝不影响判题主流程（同 awardFirstAcQuietly 静默纪律）。
      */
     private void planCallbackQuietly(Record record) {
+        try {
+            specialtyTrainingService.onJudgeFinished(record.getId());
+        } catch (Exception e) {
+            log.warn("专项训练评测回调失败 record={}", record.getId(), e);
+        }
         try {
             planJudgeService.onJudgeFinished(record.getId());
         } catch (Exception e) {

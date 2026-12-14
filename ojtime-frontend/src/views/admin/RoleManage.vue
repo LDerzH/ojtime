@@ -8,6 +8,7 @@ import {
   deleteRole,
   listPermissions,
   listRoles,
+  listRoleUsers,
   updateRole,
 } from '@/api/role'
 import type { PermGroup, RoleVO } from '@/types/api'
@@ -28,6 +29,35 @@ const userStore = useUserStore()
 const loading = ref(false)
 const items = ref<RoleVO[]>([])
 const catalog = ref<PermGroup[]>([])
+
+const membersVisible = ref(false)
+const membersLoading = ref(false)
+const membersRole = ref<RoleVO | null>(null)
+const membersPage = ref(1)
+const members = ref<{ id: number; username: string }[]>([])
+let membersRequest = 0
+
+async function loadMembers() {
+  if (!membersRole.value) return
+  const request = ++membersRequest
+  membersLoading.value = true
+  members.value = []
+  try {
+    const result = await listRoleUsers(membersRole.value.id, membersPage.value)
+    if (request === membersRequest) members.value = result
+  } catch {
+    // 请求拦截器统一显示错误信息。
+  } finally {
+    if (request === membersRequest) membersLoading.value = false
+  }
+}
+
+function openMembers(role: RoleVO) {
+  membersRole.value = role
+  membersPage.value = 1
+  membersVisible.value = true
+  void loadMembers()
+}
 
 async function load() {
   loading.value = true
@@ -235,7 +265,7 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="绑定用户" width="100" align="right">
           <template #default="{ row }">
-            <span class="oj-num">{{ row.userCount }}</span>
+            <el-button link type="primary" @click="openMembers(row)">{{ row.userCount }}</el-button>
           </template>
         </el-table-column>
         <el-table-column label="排序" width="80" align="right">
@@ -262,6 +292,19 @@ onMounted(load)
         </el-table-column>
       </el-table>
     </el-card>
+
+    <el-dialog v-model="membersVisible" :title="`${membersRole?.name || ''} · 绑定用户`" width="min(600px, 94vw)">
+      <el-table v-loading="membersLoading" :data="members" empty-text="暂无绑定用户">
+        <el-table-column prop="id" label="用户 ID" width="110" />
+        <el-table-column label="用户名">
+          <template #default="{ row }">
+            <router-link :to="`/user/${row.id}`">{{ row.username }}</router-link>
+          </template>
+        </el-table-column>
+      </el-table>
+      <el-pagination v-model:current-page="membersPage" :page-size="50" :total="membersRole?.userCount || 0"
+        layout="prev, pager, next" @current-change="loadMembers" />
+    </el-dialog>
 
     <el-dialog
       v-model="dialogVisible"

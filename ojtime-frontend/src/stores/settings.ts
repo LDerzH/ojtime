@@ -38,6 +38,8 @@ const DEFAULTS: Record<string, string> = {
   'judge.cpp.defaultOptimize': 'true',
   'auth.allowRegister': 'true',
   'duel.enabled': 'true',
+  'specialtyTraining.enabled': 'true',
+  'contestAward.enabled': 'true',
 }
 
 /** 布尔设置解析（与后端 parseBool 一致：true/1/on/yes 为真，false/0/off/no 为假，其余回退默认） */
@@ -135,6 +137,8 @@ export const useSettingsStore = defineStore('settings', {
         parseBoolSetting(DEFAULTS['judge.cpp.defaultOptimize'], true),
       ),
 
+    moduleEnabled: (state) => (key: string): boolean => parseBoolSetting(state.settings[key], true),
+
     duelEnabled: (state): boolean => parseBoolSetting(state.settings['duel.enabled'], true),
 
     /** 是否开放注册（默认 true；关闭时登录页隐藏注册 tab） */
@@ -156,6 +160,17 @@ export const useSettingsStore = defineStore('settings', {
         // 拉取失败静默降级到默认值
       } finally {
         this.loaded = true
+      }
+    },
+
+    async refreshModule(key: string) {
+      try {
+        const data = await getSettings(key)
+        if (typeof data[key] === 'string' && this.settings[key] !== data[key]) {
+          this.apply({ [key]: data[key] })
+        }
+      } catch {
+        // 保留已知状态，后端仍会检查开关。
       }
     },
 

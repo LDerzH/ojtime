@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageOutlet from '@/components/layout/PageOutlet.vue'
 import { computed, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
@@ -57,7 +58,7 @@ async function backToOwner() {
       <div class="content-wrapper" :class="{ 'admin-wrapper': isAdmin }">
         <AdminNavigation v-if="isAdmin" />
         <div :class="{ 'admin-page': isAdmin }">
-          <router-view />
+          <PageOutlet :depth="1" />
         </div>
       </div>
 

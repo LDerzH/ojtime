@@ -8,6 +8,9 @@ import { listBadges } from '@/api/badge'
 import { MAX_DISPLAYED, useBadgeDisplay } from '@/composables/useBadgeDisplay'
 import BadgeIcon from '@/components/BadgeIcon.vue'
 import MarkdownView from '@/components/MarkdownView.vue'
+import ProblemActivityHeatmap from '@/components/ProblemActivityHeatmap.vue'
+import ProfileContestAwards from '@/components/ProfileContestAwards.vue'
+import { useSettingsStore } from '@/stores/settings'
 import StatusTag from '@/components/StatusTag.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import UserName from '@/components/UserName.vue'
@@ -27,6 +30,7 @@ import type { BadgeVO, OjRatingDetailVO, RecordListItemVO, UserProfileVO, UserVi
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const settingsStore = useSettingsStore()
 const activeTab = computed({
   get: () => route.query.tab === 'activity' ? 'activity' : 'profile',
   set: (value: string) => {
@@ -419,15 +423,72 @@ watch(userId, () => {
 
       <el-tabs v-model="activeTab" class="profile-tabs">
         <el-tab-pane label="个人主页" name="profile">
-          <el-card shadow="never" class="section-card signature-card">
-            <template #header>
-              <span class="card-title">个人签名</span>
-            </template>
-            <div v-if="profile.signature" class="signature-line">
-              <MarkdownView :content="profile.signature" />
+          <div class="main-grid">
+            <el-card shadow="never" class="section-card signature-card">
+              <template #header>
+                <span class="card-title">个人签名</span>
+              </template>
+              <div v-if="profile.signature" class="signature-line">
+                <MarkdownView :content="profile.signature" />
+              </div>
+              <p v-else class="signature-empty">{{ isSelf ? '你还没有填写个人签名。' : '暂无个人签名。' }}</p>
+            </el-card>
+            <div class="col-side">
+              <!-- 徽章墙 -->
+              <el-card v-if="!isCheater" shadow="never" class="section-card">
+                <template #header>
+                  <div class="card-head">
+                    <span class="card-title">徽章墙</span>
+                    <span class="card-count">
+                      已获得 <b class="oj-num">{{ obtainedCount }}</b> / {{ badgeWall.length }}
+                    </span>
+                  </div>
+                  <p v-if="isSelf" class="badge-hint">
+                    点击已获得的徽章佩戴到名字旁（最多 {{ MAX_DISPLAYED }} 枚，再次点击取消）
+                  </p>
+                </template>
+                <div v-if="badgeWall.length === 0" class="empty">
+                  <p class="empty-title">暂无可展示的徽章</p>
+                </div>
+                <div v-else class="badge-grid" v-loading="savingDisplay">
+                  <el-tooltip
+                    v-for="b in badgeWall"
+                    :key="b.key"
+                    :content="badgeTooltip(b)"
+                    placement="top"
+                  >
+                    <div
+                      class="badge-item"
+                      :class="[
+                        b.obtained ? 'obtained' : 'locked',
+                        { displayed: b.displayed, clickable: isSelf, saving: savingDisplay },
+                      ]"
+                      @click="onBadgeClick(b)"
+                    >
+                      <!-- 佩戴中：右上角强调角标（149） -->
+                      <span v-if="b.displayed" class="badge-corner" aria-hidden="true">✓</span>
+                      <BadgeIcon
+                        :name="b.icon"
+                        :size="28"
+                        :bg-color="b.bgColor"
+                        :text-color="b.textColor"
+                        :font-size="b.fontSize"
+                        :bold="b.bold"
+                      />
+                      <div class="badge-name">{{ b.name }}</div>
+                    </div>
+                  </el-tooltip>
+                </div>
+              </el-card>
+
+              <ProfileContestAwards
+                v-if="settingsStore.moduleEnabled('contestAward.enabled')"
+                :key="profile.id"
+                :user-id="profile.id"
+                :is-self="isSelf"
+              />
             </div>
-            <p v-else class="signature-empty">{{ isSelf ? '你还没有填写个人签名。' : '暂无个人签名。' }}</p>
-          </el-card>
+          </div>
         </el-tab-pane>
         <el-tab-pane label="学习数据" name="activity" lazy>
       <!-- 统计卡 -->
@@ -457,9 +518,16 @@ watch(userId, () => {
       </div>
 
       <!-- 两栏：主内容 / 侧栏 -->
-      <div class="main-grid">
+      <div class="main-grid" :class="{ 'main-grid--single': !ojRating?.enabled }">
         <!-- 左：主内容 -->
         <div class="col-main">
+          <el-card v-if="profile.problemActivity" shadow="never" class="section-card">
+            <template #header>
+              <span class="card-title">做题热力图</span>
+            </template>
+            <ProblemActivityHeatmap :activity="profile.problemActivity" />
+          </el-card>
+
           <!-- TA 的题解（147） -->
           <el-card shadow="never" class="section-card">
             <template #header>
@@ -566,57 +634,9 @@ watch(userId, () => {
         </div>
 
         <!-- 右：侧栏 -->
-        <div class="col-side">
-          <!-- 徽章墙 -->
-          <el-card v-if="!isCheater" shadow="never" class="section-card">
-            <template #header>
-              <div class="card-head">
-                <span class="card-title">徽章墙</span>
-                <span class="card-count">
-                  已获得 <b class="oj-num">{{ obtainedCount }}</b> / {{ badgeWall.length }}
-                </span>
-              </div>
-              <p v-if="isSelf" class="badge-hint">
-                点击已获得的徽章佩戴到名字旁（最多 {{ MAX_DISPLAYED }} 枚，再次点击取消）
-              </p>
-            </template>
-            <div v-if="badgeWall.length === 0" class="empty">
-              <p class="empty-title">暂无可展示的徽章</p>
-            </div>
-            <div v-else class="badge-grid" v-loading="savingDisplay">
-              <el-tooltip
-                v-for="b in badgeWall"
-                :key="b.key"
-                :content="badgeTooltip(b)"
-                placement="top"
-              >
-                <div
-                  class="badge-item"
-                  :class="[
-                    b.obtained ? 'obtained' : 'locked',
-                    { displayed: b.displayed, clickable: isSelf, saving: savingDisplay },
-                  ]"
-                  @click="onBadgeClick(b)"
-                >
-                  <!-- 佩戴中：右上角强调角标（149） -->
-                  <span v-if="b.displayed" class="badge-corner" aria-hidden="true">✓</span>
-                  <BadgeIcon
-                    :name="b.icon"
-                    :size="28"
-                    :bg-color="b.bgColor"
-                    :text-color="b.textColor"
-                    :font-size="b.fontSize"
-                    :bold="b.bold"
-                  />
-                  <div class="badge-name">{{ b.name }}</div>
-                </div>
-              </el-tooltip>
-            </div>
-          </el-card>
-
+        <div v-if="ojRating?.enabled" class="col-side">
           <!-- OJ 积分（144） -->
           <el-card
-            v-if="ojRating && ojRating.enabled"
             shadow="never"
             class="section-card"
           >
@@ -853,6 +873,10 @@ watch(userId, () => {
   grid-template-columns: minmax(0, 1fr) 360px;
   gap: 16px;
   align-items: start;
+}
+
+.main-grid.main-grid--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .col-main,

@@ -9,6 +9,7 @@ import com.ojtime.web.auth.perm.RolePermissions;
 import com.ojtime.web.badge.BadgeService;
 import com.ojtime.web.badge.dto.BadgeVO;
 import com.ojtime.web.common.ResourceNotFoundException;
+import com.ojtime.web.profile.dto.ProblemActivityVO;
 import com.ojtime.web.profile.dto.ProfileBadgeVO;
 import com.ojtime.web.profile.dto.UserProfileStatsVO;
 import com.ojtime.web.profile.dto.UserProfileVO;
@@ -20,6 +21,8 @@ import com.ojtime.web.record.mapper.UserMapper;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -36,6 +39,8 @@ public class ProfileService {
     private static final long DEFAULT_SIZE = 20;
     /** 提交记录分页每页上限 */
     private static final long MAX_SIZE = 100;
+
+    private static final ZoneId ACTIVITY_ZONE = ZoneId.of("Asia/Shanghai");
 
     private final UserMapper userMapper;
     private final ProfileMapper profileMapper;
@@ -102,6 +107,13 @@ public class ProfileService {
         vo.setPermissionLevelHint(levelHint(user));
         vo.setCreatedAt(user.getCreatedAt());
         vo.setStats(stats);
+        if (canViewRecords(user, viewer)) {
+            LocalDate today = LocalDate.now(ACTIVITY_ZONE);
+            LocalDate start = today.minusDays(89);
+            vo.setProblemActivity(new ProblemActivityVO(start, today, profileMapper.problemActivity(
+                    userId, start.atStartOfDay(ACTIVITY_ZONE).toOffsetDateTime(),
+                    today.plusDays(1).atStartOfDay(ACTIVITY_ZONE).toOffsetDateTime())));
+        }
         vo.setBadges(badges);
         vo.setDisplayedBadges(displayed);
 
@@ -116,10 +128,7 @@ public class ProfileService {
     public RecordPageVO records(Long userId, long page, long size) {
         CurrentUser viewer = AuthUtils.requireUser(); // 未登录 → 401
         User user = requireUser(userId);
-        // 172 隐私：非本人、非教师/管理员时，目标用户必须「公开提交记录」，否则 403
-        boolean self = userId.equals(viewer.id());
-        boolean privileged = PermissionService.viewStaff(viewer, PermKeys.RECORD_VIEW_STAFF);
-        if (!self && !privileged && !isRecordsPublic(user)) {
+        if (!canViewRecords(user, viewer)) {
             throw new AccessDeniedException("该用户未公开提交记录");
         }
 
@@ -141,6 +150,11 @@ public class ProfileService {
     // ------------------------------------------------------------------
     // 内部
     // ------------------------------------------------------------------
+
+    private static boolean canViewRecords(User user, CurrentUser viewer) {
+        return isRecordsPublic(user) || user.getId().equals(viewer.id())
+                || PermissionService.viewStaff(viewer, PermKeys.RECORD_VIEW_STAFF);
+    }
 
     /** 提交记录是否公开（172）：null 视为公开（与列默认 true 一致）。 */
     private static boolean isRecordsPublic(User user) {

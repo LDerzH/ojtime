@@ -20,8 +20,8 @@ public class DuelMatchController {
     }
 
     @PostMapping("/queue")
-    public ApiResult<DuelMatchService.State> join(@RequestParam int difficulty) {
-        return ApiResult.ok(duels.join(AuthUtils.requireUser().id(), difficulty));
+    public ApiResult<DuelMatchService.State> join() {
+        return ApiResult.ok(duels.join(AuthUtils.requireUser().id()));
     }
 
     @DeleteMapping("/queue")

@@ -1,3 +1,4 @@
+import { shallowRef } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteLocationNormalized, RouteRecordRaw } from 'vue-router'
 import { useUserStore } from '@/stores/user'
@@ -97,6 +98,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/myfiles/MyFiles.vue'),
         meta: { title: '我的文件' },
       },
+      {
+        path: 'my-files/:id(\\d+)',
+        name: 'my-file-reference',
+        component: () => import('@/views/myfiles/MyFileReference.vue'),
+        meta: { title: '文件预览', public: true },
+      },
       // ---- 云剪贴板（157，仿洛谷 Luogu Paste）----
       {
         path: 'paste',
@@ -146,6 +153,18 @@ const routes: RouteRecordRaw[] = [
       // 测试站专用：个人训练入口开启（生产站仍保持隐藏）
       { path: 'journey', name: 'personal-journey', component: () => import('@/views/Journey.vue'), meta: { title: '个人训练', requiresAuth: true } },
       // ---- 题单（旧 training，仅对外文案改叫「题单」）----
+      {
+        path: 'specialty-training/:id(\\d+)?',
+        name: 'specialty-training',
+        component: () => import('@/views/training/SpecialtyTraining.vue'),
+        meta: { title: '专项训练', siteModule: 'specialtyTraining.enabled' },
+      },
+      {
+        path: 'admin/specialty-training/:id(\\d+)?',
+        name: 'admin-specialty-training',
+        component: () => import('@/views/training/SpecialtyTraining.vue'),
+        meta: { title: '专项训练管理', perm: 'training.create', siteModule: 'specialtyTraining.enabled' },
+      },
       {
         path: 'training',
         name: 'training-list',
@@ -209,18 +228,23 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/Ranking.vue'),
         meta: { title: '排行榜' },
       },
-      // ---- 天梯（Elo 积分）----
-      {
-        path: 'ladder',
-        name: 'ladder',
-        component: () => import('@/views/Ladder.vue'),
-        meta: { title: '天梯' },
-      },
       {
         path: 'duels',
-        name: 'duels',
-        component: () => import('@/views/Duels.vue'),
-        meta: { title: '双人对战' },
+        component: () => import('@/layouts/DuelLayout.vue'),
+        children: [
+          {
+            path: '/ladder',
+            name: 'ladder',
+            component: () => import('@/views/Ladder.vue'),
+            meta: { title: '天梯' },
+          },
+          {
+            path: '',
+            name: 'duels',
+            component: () => import('@/views/Duels.vue'),
+            meta: { title: '双人对战' },
+          },
+        ],
       },
       // ---- 状态页（入口在页脚） ----
       {
@@ -249,6 +273,12 @@ const routes: RouteRecordRaw[] = [
         name: 'profile-settings',
         component: () => import('@/views/settings/ProfileSettings.vue'),
         meta: { title: '修改个人资料' },
+      },
+      {
+        path: 'contest-awards',
+        name: 'contest-awards',
+        component: () => import('@/views/award/ContestAwards.vue'),
+        meta: { title: '竞赛奖项认证', siteModule: 'contestAward.enabled' },
       },
       // ---- 实名认证（用户侧）----
       {
@@ -384,6 +414,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '比赛模式', perm: 'user.manage' },
       },
       {
+        path: 'admin/contest-awards',
+        name: 'admin-contest-awards',
+        component: () => import('@/views/award/ContestAwards.vue'),
+        props: { reviewing: true },
+        meta: { title: '竞赛奖项审核', perm: 'system.setting', siteModule: 'contestAward.enabled' },
+      },
+      {
         path: 'admin/realname',
         name: 'admin-realname',
         component: () => import('@/views/admin/RealnameReview.vue'),
@@ -462,6 +499,13 @@ const routes: RouteRecordRaw[] = [
         name: 'admin-pm-reviews',
         component: () => import('@/views/admin/PmReview.vue'),
         meta: { title: '私信复审', perm: 'discuss.moderate' },
+      },
+      {
+        path: 'admin/solution-reviews',
+        name: 'admin-solution-reviews',
+        component: () => import('@/views/solution/SolutionReview.vue'),
+        props: { inline: true },
+        meta: { title: '题解审核', perm: 'solution.moderate' },
       },
       {
         // 阶段207 头像审核（被动）：上传即展示，管理员事后主动检查、不合格下架
@@ -779,6 +823,52 @@ router.beforeEach((to, from) => {
   }
 })
 
+export const navigationNotice = shallowRef<{
+  status: 'loading' | 'slow' | 'failed'
+  title: string
+  href: string
+} | null>(null)
+
+let pendingRoute: RouteLocationNormalized | undefined
+let noticeTimer: ReturnType<typeof setTimeout> | undefined
+
+function clearNavigationNotice() {
+  clearTimeout(noticeTimer)
+  noticeTimer = undefined
+  navigationNotice.value = null
+}
+
+function showNavigationNotice(status: 'loading' | 'slow' | 'failed', to: RouteLocationNormalized) {
+  navigationNotice.value = {
+    status,
+    title: String(to.meta.title || '目标页面'),
+    href: router.resolve(to.fullPath).href,
+  }
+}
+
+router.beforeEach(to => {
+  pendingRoute = to
+  clearNavigationNotice()
+  noticeTimer = setTimeout(() => {
+    if (pendingRoute !== to) return
+    showNavigationNotice('loading', to)
+    noticeTimer = setTimeout(() => {
+      if (pendingRoute === to) showNavigationNotice('slow', to)
+    }, 7500)
+  }, 500)
+})
+
+router.afterEach((to, _from, failure) => {
+  if (pendingRoute === to) {
+    pendingRoute = undefined
+    clearNavigationNotice()
+  }
+  if (!failure) {
+    const siteName = useSettingsStore().siteName || 'OJTime'
+    document.title = to.meta.title ? `${String(to.meta.title)} · ${siteName}` : siteName
+  }
+})
+
 router.beforeEach(async (to, _from, next) => {
   const userStore = useUserStore()
   const settingsStore = useSettingsStore()
@@ -793,9 +883,6 @@ router.beforeEach(async (to, _from, next) => {
   }
 
   try {
-  const siteName = settingsStore.siteName || 'OJTime'
-  document.title = to.meta.title ? `${String(to.meta.title)} · ${siteName}` : siteName
-
   if (WHITE_LIST.includes(to.path)) {
     // 已登录访问登录页 → 跳首页
     if (userStore.isLoggedIn) {
@@ -866,6 +953,12 @@ router.beforeEach(async (to, _from, next) => {
     return done('/dashboard')
   }
 
+  const siteModule = to.meta.siteModule
+  if (typeof siteModule === 'string') {
+    await withTimeout(settingsStore.refreshModule(siteModule), 3000).catch(() => undefined)
+    if (!settingsStore.moduleEnabled(siteModule)) return done('/dashboard')
+  }
+
   // ---- 班级功能开关门禁（阶段68）----
   // 非阻塞：不在守卫里 await 网络（避免标签页长时间闲置/冻结后导航卡住）。
   // 功能开关后端有硬校验，这里先用当前已知值判定；未加载完成时按默认（可用）放行。
@@ -884,12 +977,32 @@ router.beforeEach(async (to, _from, next) => {
   }
 })
 
-// 全局错误处理：导航过程中出错（如异步组件加载失败）时给出明确反馈，避免“点了没反应”
-router.onError((err) => {
-  // 权限拉取超时已在上方守卫兜底，这里主要处理动态 import 失败等
-  const msg = String(err?.message ?? err)
-  if (msg.includes('__route_guard_timeout__')) return
+const assetLoadFailure = /failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|unable to preload css|loading (?:css )?chunk .* failed/i
+const recoveryKey = 'ojtime_route_asset_recovery'
+
+function recoverAssetLoad(to: RouteLocationNormalized): boolean {
+  try {
+    const previous = Number(sessionStorage.getItem(recoveryKey))
+    const now = Date.now()
+    // 近期已尝试过整页恢复，保留提示和手动入口，避免重复刷新。
+    if (previous && now - previous < 30_000) return false
+    sessionStorage.setItem(recoveryKey, String(now))
+  } catch {
+    return false
+  }
+  const target = new URL(router.resolve(to.fullPath).href, window.location.href)
+  if (target.href === window.location.href) window.location.reload()
+  else window.location.assign(target.href)
+  return true
+}
+
+router.onError((err, to) => {
   console.error('[router] navigation error:', err)
+  if (pendingRoute !== to) return
+  pendingRoute = undefined
+  clearNavigationNotice()
+  if (assetLoadFailure.test(String(err?.message ?? err)) && recoverAssetLoad(to)) return
+  showNavigationNotice('failed', to)
 })
 
 export default router

@@ -1,4 +1,8 @@
 import request from './request'
+
+export function listRoleUsers(id: number, page: number) {
+  return request.get<unknown, { id: number; username: string }[]>(`/admin/roles/${id}/users`, { params: { page } })
+}
 import type {
   PermGroup,
   RoleUpsertRequest,

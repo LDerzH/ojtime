@@ -4,11 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowDown, Grid } from '@element-plus/icons-vue'
 import { adminNavigation } from '@/constants/adminNavigation'
 import { useUserStore } from '@/stores/user'
+import { useSettingsStore } from '@/stores/settings'
 import RLink from '@/components/RLink.vue'
 
 const route = useRoute()
 const router = useRouter()
 const user = useUserStore()
+const settings = useSettingsStore()
 const open = ref(false)
 const expanded = ref<string>()
 
@@ -16,6 +18,7 @@ const groups = computed(() => adminNavigation.map(group => ({
   label: group.label,
   links: group.links.flatMap(link => {
     const target = router.resolve(link.to)
+    if (typeof target.meta.siteModule === 'string' && !settings.moduleEnabled(target.meta.siteModule)) return []
     const permission = link.permission ?? (target.meta.perm as string | string[] | undefined)
     const access = target.matched.length && (!permission || user.can(permission))
       && (target.meta.ownerOnly !== true || user.userInfo?.isOwner === true)

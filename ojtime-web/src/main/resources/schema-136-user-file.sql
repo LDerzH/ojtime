@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS user_file (
     updated_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
+ALTER TABLE user_file ADD COLUMN IF NOT EXISTS public_reference BOOLEAN NOT NULL DEFAULT FALSE;
+
 CREATE INDEX IF NOT EXISTS idx_user_file_owner       ON user_file(owner_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_user_file_owner_alive ON user_file(owner_id) WHERE deleted = false;
 CREATE INDEX IF NOT EXISTS idx_user_file_hash        ON user_file(hash);

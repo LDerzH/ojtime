@@ -265,8 +265,37 @@ final class AuditSummary {
                 return "删除题解";
             case "report.create":
                 return "提交举报";
-            case "report.handle":
-                return "处理举报";
+            case "report.handle": {
+                String decision = txt(path(arg(root, 1), "action"));
+                return switch (decision == null ? "" : decision) {
+                    case "delete" -> "处理举报：删除内容";
+                    case "warn" -> "处理举报：警告作者";
+                    case "ignore" -> "处理举报：保留原内容";
+                    default -> "处理举报";
+                };
+            }
+            case "solution.review": {
+                String decision = txt(arg(root, 1));
+                return switch (decision == null ? "" : decision) {
+                    case "approve", "approved", "pass" -> "通过题解审核";
+                    case "reject", "rejected" -> "驳回题解";
+                    default -> "审核题解";
+                };
+            }
+            case "award.review": {
+                String decision = txt(arg(root, 1));
+                return switch (decision == null ? "" : decision) {
+                    case "approved" -> "通过竞赛奖项认证";
+                    case "rejected" -> "驳回竞赛奖项认证";
+                    case "revoked" -> "撤销竞赛奖项认证";
+                    default -> "审核竞赛奖项认证";
+                };
+            }
+            case "mute.expire": {
+                Integer count = root != null && root.path("result").isIntegralNumber()
+                        ? root.path("result").asInt() : null;
+                return count == null ? "检查到期禁言" : "自动解除 " + count + " 条到期禁言";
+            }
 
             // ---- 认证 ----
             case "auth.login":
@@ -371,7 +400,7 @@ final class AuditSummary {
     // JSON 辅助（全部容错）
     // ------------------------------------------------------------------
 
-    private static JsonNode parse(String json) {
+    static JsonNode parse(String json) {
         if (json == null || json.isBlank()) {
             return null;
         }
@@ -433,6 +462,30 @@ final class AuditSummary {
     private static int sizeOf(JsonNode root, String field) {
         JsonNode n = path(root, field);
         return n != null && n.isArray() ? n.size() : 0;
+    }
+
+    static String reason(String action, JsonNode root) {
+        String positional = switch (action == null ? "" : action) {
+            case "solution.review", "coin.adjust", "award.review" -> txt(arg(root, 2));
+            case "mute.apply", "mute.batch.apply" -> txt(arg(root, 3));
+            default -> null;
+        };
+        String reason = firstNonBlank(txt(path(root, "reason")), positional);
+        if (reason != null) return reason;
+        JsonNode args = path(root, "args");
+        if (args != null && args.isArray()) {
+            for (JsonNode item : args) {
+                reason = firstNonBlank(txt(path(item, "reason")), txt(path(item, "remark")));
+                if (reason != null) return reason;
+            }
+        }
+        JsonNode result = path(root, "result");
+        return firstNonBlank(txt(path(result, "resolutionReason")), txt(path(result, "reviewReason")),
+                txt(path(result, "rejectReason")), txt(path(result, "reason")));
+    }
+
+    static String failure(JsonNode root) {
+        return txt(path(root, "error"));
     }
 
     private static String firstNonBlank(String... vals) {

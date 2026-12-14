@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ojtime.web.audit.dto.AuditActionVO;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.ojtime.web.audit.dto.AuditLogPageVO;
 import com.ojtime.web.audit.dto.AuditLogVO;
 import com.ojtime.web.audit.entity.AuditLog;
@@ -105,6 +106,11 @@ public class AuditService {
         }
         if (action != null && !action.isBlank()) {
             qw.eq(AuditLog::getAction, action.trim());
+        } else {
+            // 定时任务早期会记录每次空跑。默认分页排除无实际变更的成功日志，
+            // 显式按动作查询时仍可追溯，历史 detail 文本无需改写。
+            qw.apply("NOT (action = {0} AND success IS TRUE AND COALESCE(detail, '') ~ {1})",
+                    "mute.expire", "\"result\"[[:space:]]*:[[:space:]]*0[[:space:]]*[,}]");
         }
         if (targetType != null && !targetType.isBlank()) {
             qw.eq(AuditLog::getTargetType, targetType.trim());
@@ -128,7 +134,14 @@ public class AuditService {
 
         List<AuditLog> rows = result.getRecords();
         // 一次性批量解析本页目标引用（避免 N+1）：用户（显示名 / 路由）+ 题目（pid / 路由）。
-        Map<String, AuditRefResolver.UserRef> userRefs = refResolver.resolveUsers(collectUserKeys(rows));
+        Map<Long, JsonNode> details = new java.util.HashMap<>();
+        Set<String> userKeys = collectUserKeys(rows);
+        for (AuditLog row : rows) {
+            JsonNode detail = AuditSummary.parse(row.getDetail());
+            details.put(row.getId(), detail);
+            relatedUserKeys(row, detail).keySet().forEach(id -> userKeys.add(id.toString()));
+        }
+        Map<String, AuditRefResolver.UserRef> userRefs = refResolver.resolveUsers(userKeys);
         Map<Long, AuditRefResolver.ProblemRef> problemRefs = refResolver.resolveProblems(collectProblemIds(rows));
 
         AuditLogPageVO vo = new AuditLogPageVO();
@@ -136,7 +149,7 @@ public class AuditService {
         vo.setPage(result.getCurrent());
         vo.setSize(result.getSize());
         for (AuditLog e : rows) {
-            vo.getItems().add(toVO(e, userRefs, problemRefs));
+            vo.getItems().add(toVO(e, userRefs, problemRefs, details.get(e.getId())));
         }
         return vo;
     }
@@ -205,6 +218,7 @@ public class AuditService {
     private static Set<String> collectUserKeys(List<AuditLog> rows) {
         Set<String> keys = new LinkedHashSet<>();
         for (AuditLog e : rows) {
+            if (e.getActorId() != null) keys.add(e.getActorId().toString());
             if ("user".equals(e.getTargetType()) && e.getTargetId() != null && !e.getTargetId().isBlank()) {
                 keys.add(e.getTargetId().trim());
             }
@@ -229,11 +243,14 @@ public class AuditService {
 
     private static AuditLogVO toVO(AuditLog e,
                                    Map<String, AuditRefResolver.UserRef> userRefs,
-                                   Map<Long, AuditRefResolver.ProblemRef> problemRefs) {
+                                   Map<Long, AuditRefResolver.ProblemRef> problemRefs,
+                                   JsonNode detail) {
         AuditLogVO vo = new AuditLogVO();
         vo.setId(e.getId());
         vo.setActorId(e.getActorId());
         vo.setActorName(e.getActorName());
+        AuditRefResolver.UserRef actor = e.getActorId() == null ? null : userRefs.get(e.getActorId().toString());
+        vo.setActorDisplayName(userDisplay(actor));
         vo.setAction(e.getAction());
         vo.setActionLabel(AuditActions.labelOf(e.getAction()));
         vo.setTargetType(e.getTargetType());
@@ -251,10 +268,19 @@ public class AuditService {
             }
         }
 
-        vo.setTargetDisplayName(userDisplay(userRef));
-        vo.setTargetRoute(AuditTargetRoutes.route(e.getTargetType(), e.getTargetId(),
-                userRef == null ? null : userRef.id(),
+        Long targetUserId = userRef != null ? userRef.id()
+                : "auth".equals(e.getTargetType()) ? e.getActorId() : null;
+        vo.setTargetUserId(targetUserId);
+        vo.setTargetDisplayName(userRef != null ? userDisplay(userRef)
+                : "auth".equals(e.getTargetType()) && actor != null ? userDisplay(actor)
+                : problemRef == null ? null : problemRef.pid() + " · " + problemRef.title());
+        vo.setTargetRoute(AuditTargetRoutes.route(e.getTargetType(), e.getTargetId(), targetUserId,
                 problemRef == null ? null : problemRef.pid()));
+        vo.setReason(cap(AuditSummary.reason(e.getAction(), detail), 500));
+        vo.setFailure(Boolean.FALSE.equals(e.getSuccess()) ? cap(AuditSummary.failure(detail), 500) : null);
+        vo.setRelatedUsers(relatedUserKeys(e, detail).entrySet().stream().map(entry ->
+                new AuditLogVO.RelatedUser(entry.getKey(), userDisplay(userRefs.get(entry.getKey().toString())),
+                        entry.getValue())).toList());
         vo.setSummary(AuditSummary.build(
                 e.getAction(),
                 !Boolean.FALSE.equals(e.getSuccess()),
@@ -272,6 +298,44 @@ public class AuditService {
         vo.setIp(e.getIp());
         vo.setCreatedAt(e.getCreatedAt());
         return vo;
+    }
+
+    private static Map<Long, String> relatedUserKeys(AuditLog row, JsonNode detail) {
+        Map<Long, String> users = new java.util.LinkedHashMap<>();
+        if (detail == null || row.getTargetType() == null) return users;
+        JsonNode before = detail.path("before");
+        JsonNode result = detail.path("result");
+        switch (row.getTargetType()) {
+            case "report" -> {
+                addUser(users, result.path("reporterId"), "举报人");
+                addUser(users, before.path("reporterId"), "举报人");
+                addUser(users, result.path("targetAuthorId"), "被举报人");
+            }
+            case "record" -> {
+                addUser(users, result.path("userId"), "提交者");
+                addUser(users, before.path("userId"), "提交者");
+            }
+            case "solution", "discussion" -> {
+                addUser(users, result.path("authorId"), "作者");
+                addUser(users, before.path("authorId"), "作者");
+            }
+            default -> { }
+        }
+        addUser(users, detail.path("relatedUserId"), "相关用户");
+        JsonNode batch = detail.path("args").path(0).path("userIds");
+        if ("user".equals(row.getTargetType()) && batch.isArray()) {
+            for (JsonNode user : batch) {
+                if (users.size() == 10) break;
+                addUser(users, user, "批量操作对象");
+            }
+        }
+        return users;
+    }
+
+    private static void addUser(Map<Long, String> users, JsonNode id, String relation) {
+        if (id.isIntegralNumber() && id.canConvertToLong() && id.asLong() > 0) {
+            users.putIfAbsent(id.asLong(), relation);
+        }
     }
 
     /**

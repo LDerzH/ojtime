@@ -5,7 +5,8 @@ export const adminReviewLinks = {
   pm: { label: '私信复审', to: '/admin/pm-reviews' },
   report: { label: '举报处理', to: '/admin/reports' },
   realname: { label: '实名审核', to: '/admin/realname' },
-  solution: { label: '题解审核', to: { path: '/solutions', query: { review: '1' } }, permission: 'solution.moderate' },
+  contestAwards: { label: '竞赛奖项审核', to: '/admin/contest-awards', permission: 'system.setting' },
+  solution: { label: '题解审核', to: '/admin/solution-reviews', permission: 'solution.moderate' },
   avatar: { label: '头像检查', to: '/admin/avatars' },
 } as const
 
@@ -26,6 +27,7 @@ export const adminNavigation: { label: string; links: AdminLink[] }[] = [
       { label: '题目管理', to: '/admin/problems' },
       { label: '标签管理', to: '/admin/tags' },
       { label: '题单管理', to: '/admin/training' },
+      { label: '专项训练', to: '/admin/specialty-training' },
       { label: '比赛模式', to: '/admin/contest-mode' },
     ],
   },

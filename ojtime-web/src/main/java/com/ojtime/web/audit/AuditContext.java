@@ -28,6 +28,15 @@ public final class AuditContext {
             ThreadLocal.withInitial(LinkedHashMap::new);
     private static final ThreadLocal<String> TARGET_ID = new ThreadLocal<>();
     private static final ThreadLocal<String> TARGET_NAME = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> UNCHANGED = new ThreadLocal<>();
+
+    public static void unchanged() {
+        UNCHANGED.set(true);
+    }
+
+    static boolean isUnchanged() {
+        return Boolean.TRUE.equals(UNCHANGED.get());
+    }
 
     /**
      * 记录「改前」快照（立即脱敏序列化，避免后续对象被原地修改影响内容）。
@@ -82,5 +91,6 @@ public final class AuditContext {
         HOLDER.remove();
         TARGET_ID.remove();
         TARGET_NAME.remove();
+        UNCHANGED.remove();
     }
 }

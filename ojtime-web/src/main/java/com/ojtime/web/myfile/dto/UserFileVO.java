@@ -11,6 +11,8 @@ public class UserFileVO {
     /** 文件 id */
     private Long id;
 
+    private boolean publicReference;
+
     /** 原始文件名（展示用） */
     private String fileName;
 

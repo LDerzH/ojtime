@@ -80,6 +80,15 @@ public class MyFileController {
         return ApiResult.ok(service.rename(cu.id(), id, name));
     }
 
+    public record ReferenceVisibilityRequest(boolean enabled) {}
+
+    @PatchMapping("/{id}/reference-visibility")
+    public ApiResult<Void> setReferenceVisibility(@PathVariable Long id,
+                                                   @RequestBody ReferenceVisibilityRequest request) {
+        service.setPublicReference(AuthUtils.requireUser().id(), id, request.enabled());
+        return ApiResult.ok(null);
+    }
+
     /** 软删。 */
     @DeleteMapping("/{id}")
     public ApiResult<Void> delete(@PathVariable Long id) {

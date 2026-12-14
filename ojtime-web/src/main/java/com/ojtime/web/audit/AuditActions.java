@@ -139,6 +139,8 @@ public final class AuditActions {
         m.put("solution.create", "发布题解");
         m.put("solution.update", "编辑题解");
         m.put("solution.delete", "删除题解");
+        m.put("solution.review", "审核题解");
+        m.put("award.review", "审核竞赛奖项");
         m.put("report.create", "提交举报");
         m.put("report.handle", "处理举报");
         // 系统自身

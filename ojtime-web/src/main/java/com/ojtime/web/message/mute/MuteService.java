@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ojtime.web.audit.Audit;
+import com.ojtime.web.audit.AuditContext;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
@@ -160,6 +161,8 @@ public class MuteService {
                 .set(UserMute::getActive, false));
         if (n > 0) {
             log.info("禁言到期自动解除: {} 条", n);
+        } else {
+            AuditContext.unchanged();
         }
         return n;
     }

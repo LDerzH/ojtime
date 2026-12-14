@@ -1,0 +1,255 @@
+<script setup lang="ts">
+import { reactive, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  awardStatuses, competitions, downloadAwardProof, getAwardQueue, getMyAwards,
+  reviewAward, setAwardDisplayed, submitAward,
+  type AwardApplication, type AwardStatus,
+} from '@/api/contestAwards'
+import { useUserStore } from '@/stores/user'
+
+const props = defineProps<{ reviewing?: boolean }>()
+const user = useUserStore()
+const year = new Date().getFullYear()
+const form = reactive({ competition: '', year, division: '', prize: '', proofUrl: '' })
+const proof = ref<File | null>(null)
+const fileInput = ref<HTMLInputElement | null>(null)
+const rows = ref<AwardApplication[]>([])
+const status = ref<AwardStatus>('pending')
+const page = ref(1)
+const hasMore = ref(false)
+const loading = ref(false)
+const saving = ref(false)
+const applyOpen = ref(false)
+const failed = ref(false)
+let loadVersion = 0
+
+async function load(nextPage = 1) {
+  const version = ++loadVersion
+  loading.value = true
+  failed.value = false
+  try {
+    if (props.reviewing) {
+      const result = await getAwardQueue(status.value, nextPage)
+      if (version !== loadVersion) return
+      rows.value = result.items
+      hasMore.value = result.hasMore
+      page.value = nextPage
+    } else {
+      const items = await getMyAwards()
+      if (version === loadVersion) rows.value = items
+    }
+  } catch {
+    if (version === loadVersion) failed.value = true
+  } finally {
+    if (version === loadVersion) loading.value = false
+  }
+}
+
+function chooseProof(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0] ?? null
+  if (file && file.size > 5 * 1024 * 1024) {
+    ElMessage.warning('证书文件不能超过 5 MB')
+    input.value = ''
+    proof.value = null
+    return
+  }
+  proof.value = file
+}
+
+async function submit() {
+  if (!form.competition || !form.year || !form.division.trim() || !form.prize.trim()) {
+    ElMessage.warning('请填写赛事、年份、组别和奖项')
+    return
+  }
+  if (!proof.value && !form.proofUrl.trim()) {
+    ElMessage.warning('请上传证书或提供官方公示链接')
+    return
+  }
+  saving.value = true
+  try {
+    const data = new FormData()
+    for (const [key, value] of Object.entries(form)) data.set(key, String(value).trim())
+    if (proof.value) data.set('proof', proof.value)
+    await submitAward(data)
+    Object.assign(form, { competition: '', year, division: '', prize: '', proofUrl: '' })
+    if (fileInput.value) fileInput.value.value = ''
+    proof.value = null
+    applyOpen.value = false
+    ElMessage.success('申请已提交，等待管理员审核')
+    await load()
+  } catch {
+    // 请求拦截器负责显示错误。
+  } finally {
+    saving.value = false
+  }
+}
+
+async function decide(award: AwardApplication, decision: Exclude<AwardStatus, 'pending'>) {
+  saving.value = true
+  try {
+    const label = { approved: '通过', rejected: '驳回', revoked: '撤销' }[decision]
+    let reason: string | undefined
+    if (decision === 'approved') {
+      await ElMessageBox.confirm(`确认 ${award.applicantName} 的 ${award.competition} ${award.prize} 与证明材料一致？`, '通过认证')
+    } else {
+      const response = await ElMessageBox.prompt('申请人将看到此原因。', `${label}认证`, {
+        inputType: 'textarea',
+        inputValidator: value => Boolean(value?.trim() && value.trim().length <= 500) || '请输入 1–500 字的原因',
+      })
+      reason = response.value.trim()
+    }
+    await reviewAward(award.id, decision, reason)
+    ElMessage.success(`已${label}认证`)
+    await load(page.value)
+    if (!rows.value.length && page.value > 1) await load(page.value - 1)
+  } catch {
+    // 取消对话框无需提示，请求错误由拦截器处理。
+  } finally {
+    saving.value = false
+  }
+}
+
+async function toggleDisplay(award: AwardApplication) {
+  saving.value = true
+  try {
+    await setAwardDisplayed(award.id, !award.displayed)
+    await load()
+  } catch {
+    // 请求拦截器负责显示错误。
+  } finally {
+    saving.value = false
+  }
+}
+
+function download(award: AwardApplication) {
+  void downloadAwardProof(award, !!props.reviewing).catch(() => ElMessage.error('证书下载失败'))
+}
+
+watch(() => props.reviewing, () => {
+  rows.value = []
+  void load()
+}, { immediate: true })
+</script>
+
+<template>
+  <div class="award-page">
+    <header class="award-row award-page-heading">
+      <h1>{{ reviewing ? '竞赛奖项审核' : '竞赛奖项认证' }}</h1>
+      <el-button v-if="!reviewing && user.realnameStatus === 2" type="primary" @click="applyOpen = true">
+        新建申请
+      </el-button>
+    </header>
+    <el-alert
+      v-if="!reviewing && user.realnameStatus !== 2"
+      type="info"
+      :closable="false"
+      title="提交前请先完成实名认证"
+    >
+      <router-link to="/realname">前往实名认证</router-link>
+    </el-alert>
+
+    <el-dialog
+      v-if="!reviewing"
+      v-model="applyOpen"
+      title="提交奖项申请"
+      width="min(560px, calc(100vw - 24px))"
+      :close-on-click-modal="false"
+      :close-on-press-escape="!saving"
+      :show-close="!saving"
+    >
+      <el-form label-position="top" @submit.prevent="submit">
+        <div class="award-fields">
+          <el-form-item label="赛事" required>
+            <el-select v-model="form.competition" placeholder="选择赛事">
+              <el-option v-for="item in competitions" :key="item" :label="item" :value="item" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="获奖年份" required>
+            <el-input-number v-model="form.year" :min="1984" :max="year" :precision="0" />
+          </el-form-item>
+          <el-form-item label="组别" required>
+            <el-input v-model="form.division" maxlength="80" placeholder="按证书或公示填写" />
+          </el-form-item>
+          <el-form-item label="奖项" required>
+            <el-input v-model="form.prize" maxlength="80" placeholder="如一等奖、金牌" />
+          </el-form-item>
+        </div>
+        <el-form-item label="官方公示链接">
+          <el-input v-model="form.proofUrl" maxlength="1500" placeholder="https://" />
+        </el-form-item>
+        <el-form-item label="证书附件">
+          <input ref="fileInput" type="file" aria-label="证书附件" accept=".pdf,.jpg,.jpeg,.png" @change="chooseProof" />
+        </el-form-item>
+        <p class="award-hint">证书支持 PDF、JPG 或 PNG，最多 5 MB。请至少提供一项证明。证明材料仅本人及管理员可见。</p>
+        <div class="award-actions dialog-actions">
+          <el-button :disabled="saving" @click="applyOpen = false">取消</el-button>
+          <el-button type="primary" native-type="submit" :loading="saving">提交审核</el-button>
+        </div>
+      </el-form>
+    </el-dialog>
+
+    <el-card v-loading="loading" shadow="never">
+      <template #header>
+        <div class="award-row">
+          <span>{{ reviewing ? '奖项申请' : '我的申请' }}</span>
+          <el-select v-if="reviewing" v-model="status" style="width: 130px" :disabled="loading || saving" @change="load()">
+            <el-option v-for="(label, key) in awardStatuses" :key="key" :label="label" :value="key" />
+          </el-select>
+        </div>
+      </template>
+      <el-alert v-if="failed" type="error" title="申请列表加载失败" :closable="false">
+        <el-button text @click="load(page)">重试</el-button>
+      </el-alert>
+      <el-empty v-else-if="!loading && !rows.length" :description="reviewing ? '该状态下暂无申请' : '你还没有提交过奖项申请'" :image-size="72" />
+      <article v-for="award in rows" v-else :key="award.id" class="award-entry">
+        <div class="award-row">
+          <strong>{{ award.year }} {{ award.competition }} · {{ award.division }} · {{ award.prize }}</strong>
+          <el-tag :type="award.status === 'approved' ? 'success' : award.status === 'pending' ? 'warning' : 'info'">
+            {{ awardStatuses[award.status] }}
+          </el-tag>
+        </div>
+        <p v-if="reviewing">实名 {{ award.applicantName }} · 用户编号 {{ award.userId }}</p>
+        <p v-if="award.reviewReason">审核原因：{{ award.reviewReason }}</p>
+        <div class="award-actions">
+          <a v-if="award.proofUrl" :href="award.proofUrl" target="_blank" rel="noopener noreferrer">查看公示链接</a>
+          <el-button v-if="award.proofKind" text type="primary" @click="download(award)">下载证书</el-button>
+          <template v-if="reviewing && award.status === 'pending'">
+            <el-button type="success" plain :disabled="saving || award.userId === user.userInfo?.id" @click="decide(award, 'approved')">通过</el-button>
+            <el-button type="danger" plain :disabled="saving || award.userId === user.userInfo?.id" @click="decide(award, 'rejected')">驳回</el-button>
+          </template>
+          <el-button v-if="reviewing && award.status === 'approved'" type="warning" plain :disabled="saving || award.userId === user.userInfo?.id" @click="decide(award, 'revoked')">撤销认证</el-button>
+          <el-button v-if="!reviewing && award.status === 'approved'" plain :disabled="saving" @click="toggleDisplay(award)">
+            {{ award.displayed ? '从主页隐藏' : '在主页展示' }}
+          </el-button>
+        </div>
+      </article>
+      <div v-if="reviewing && (page > 1 || hasMore)" class="award-actions pagination">
+        <el-button :disabled="loading || saving || page === 1" @click="load(page - 1)">上一页</el-button>
+        <span>第 {{ page }} 页</span>
+        <el-button :disabled="loading || saving || !hasMore" @click="load(page + 1)">下一页</el-button>
+      </div>
+    </el-card>
+  </div>
+</template>
+
+<style scoped>
+.award-page { display: grid; gap: 16px; }
+.award-page-heading { min-width: 0; }
+.award-page h1 { margin: 0; font-size: 23px; }
+.award-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.award-hint { color: var(--el-text-color-secondary); font-size: 13px; }
+.award-row, .award-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.award-row { justify-content: space-between; }
+.award-actions :deep(.el-button) { margin-left: 0; }
+.dialog-actions { justify-content: flex-end; margin-top: 16px; }
+.award-entry { padding: 12px 0; overflow-wrap: anywhere; }
+.award-entry + .award-entry { border-top: 1px solid var(--el-border-color-lighter); }
+.award-entry p { margin: 8px 0; }
+.award-entry .award-actions { margin-top: 8px; }
+.pagination { margin-top: 12px; }
+@media (max-width: 560px) {
+  .award-fields { grid-template-columns: 1fr; }
+}
+</style>

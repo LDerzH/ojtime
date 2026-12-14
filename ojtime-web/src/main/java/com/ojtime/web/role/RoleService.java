@@ -56,6 +56,14 @@ import java.util.Set;
 @Service
 public class RoleService {
 
+    public List<com.ojtime.web.role.dto.RoleUserVO> listRoleUsers(Long roleId, int page) {
+        if (roleMapper.selectById(roleId) == null) {
+            throw new ResourceNotFoundException("角色不存在");
+        }
+        int safePage = Math.max(1, Math.min(page, 1000000));
+        return userRoleMapper.listRoleUsers(roleId, 50, (safePage - 1) * 50);
+    }
+
     private static final Logger log = LoggerFactory.getLogger(RoleService.class);
 
     private static final int MAX_NAME_LEN = 32;

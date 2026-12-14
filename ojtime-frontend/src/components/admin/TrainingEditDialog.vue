@@ -9,6 +9,7 @@ import { listProblems } from '@/api/problem'
 import type { ClazzListItemVO, TrainingVisibility } from '@/types/api'
 import { limitOf } from '@/composables/useContentLimits'
 import { useDialogDraft } from '@/composables/useDialogDraft'
+import { useUserStore } from '@/stores/user'
 
 const emit = defineEmits<{
   (e: 'saved'): void
@@ -24,6 +25,8 @@ interface TrainingProblemDraft {
   title: string
 }
 
+const user = useUserStore()
+const canAssignClass = computed(() => user.can('training.create'))
 const dialogVisible = ref(false)
 const dialogMode = ref<'create' | 'edit'>('create')
 const editingId = ref<number | null>(null)
@@ -63,7 +66,7 @@ const clazzOptions = ref<ClazzListItemVO[]>([])
 let clazzLoaded = false
 
 async function loadClazzOptions() {
-  if (clazzLoaded) return
+  if (!canAssignClass.value || clazzLoaded) return
   try {
     const data = await listClazz({ page: 1, size: 100 })
     clazzOptions.value = data.items
@@ -84,7 +87,7 @@ async function searchProblems(kw: string) {
   }
   problemSearchLoading.value = true
   try {
-    const data = await listProblems({ keyword: kw, size: 20 })
+    const data = await listProblems({ keyword: kw, size: 20, isPublic: user.can('problem.view.staff') ? undefined : true })
     problemOptions.value = data.items.map((i) => ({ id: i.id, pid: i.pid, title: i.title }))
   } catch {
     problemOptions.value = []
@@ -119,7 +122,7 @@ function moveProblem(idx: number, dir: -1 | 1) {
 function resetForm() {
   form.title = ''
   form.description = ''
-  form.visibility = 'clazz'
+  form.visibility = canAssignClass.value ? 'clazz' : 'private'
   form.clazzId = null
   form.problems = []
   formRef.value?.clearValidate()
@@ -145,6 +148,7 @@ async function openEdit(id: number) {
     form.title = d.title
     form.description = d.description ?? ''
     form.visibility = d.visibility ?? (d.isPublic ? 'public' : d.clazzId != null ? 'clazz' : 'private')
+    if (!canAssignClass.value && form.visibility === 'clazz') form.visibility = 'private'
     form.clazzId = d.clazzId
     form.problems = [...d.problems]
       .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -209,6 +213,15 @@ defineExpose({ openCreate, openEdit })
     width="760px"
     destroy-on-close
   >
+    <el-alert
+      v-if="dialogMode === 'create'"
+      class="training-create-notice"
+      title="请认真创建题单"
+      description="题单用于学习、练习和教学。请使用清晰的标题，选择符合主题的题目。请勿创建用于玩笑、灌水或发布无关内容的题单。"
+      type="warning"
+      show-icon
+      :closable="false"
+    />
     <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
       <el-form-item label="标题" prop="title">
         <el-input v-model="form.title" placeholder="题单标题" :maxlength="titleMax" show-word-limit />
@@ -221,7 +234,7 @@ defineExpose({ openCreate, openEdit })
           <el-form-item label="可见范围">
             <el-radio-group v-model="form.visibility">
               <el-radio-button value="public">全体可见</el-radio-button>
-              <el-radio-button value="clazz">下发班级</el-radio-button>
+              <el-radio-button v-if="canAssignClass" value="clazz">下发班级</el-radio-button>
               <el-radio-button value="private">仅自己可见</el-radio-button>
             </el-radio-group>
           </el-form-item>
@@ -276,6 +289,7 @@ defineExpose({ openCreate, openEdit })
 </template>
 
 <style scoped>
+.training-create-notice { margin-bottom: 16px; }
 .w-full {
   width: 100%;
 }

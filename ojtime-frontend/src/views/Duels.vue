@@ -6,7 +6,6 @@ import request from '@/api/request'
 import { getLadderMe } from '@/api/ladder'
 import CodeEditor from '@/components/CodeEditor.vue'
 import MarkdownView from '@/components/MarkdownView.vue'
-import RLink from '@/components/RLink.vue'
 import UserName from '@/components/UserName.vue'
 import { useSettingsStore } from '@/stores/settings'
 
@@ -28,6 +27,7 @@ interface Match {
   difficulty: number
   opponentId: number
   opponent: string
+  roundSeconds: number
   endsAt: string
   serverTime: string
   problem: { pid: string; title: string; content: string }
@@ -40,13 +40,13 @@ interface Match {
 }
 interface State {
   enabled: boolean
-  queuedDifficulty: number | null
+  queued: boolean
+  roundMinutes: number[]
   match: Match | null
 }
 
 const router = useRouter()
 const settingsStore = useSettingsStore()
-const difficulty = ref(2)
 const state = ref<State>()
 const rating = ref<number>()
 const busy = ref(false)
@@ -59,7 +59,7 @@ const now = ref(Date.now())
 const clockOffset = ref(0)
 const lastError = ref('')
 const match = computed(() => state.value?.match)
-const queued = computed(() => state.value?.queuedDifficulty)
+const queued = computed(() => state.value?.queued)
 const outcome = computed(() => match.value?.outcome)
 const latest = computed(() => match.value?.attempts[0])
 const pending = computed(() => ['WAITING', 'JUDGING', 'COMPILING'].includes(latest.value?.status || ''))
@@ -99,7 +99,6 @@ function apply(next: State) {
     now.value = Date.now()
     clockOffset.value = Date.parse(next.match.serverTime) - now.value
   }
-  if (next.queuedDifficulty) difficulty.value = next.queuedDifficulty
   state.value = next
   settingsStore.setDuelAvailability(next.enabled)
   if (!next.enabled && !next.match) void router.replace('/ladder')
@@ -130,7 +129,7 @@ async function updateQueue(join: boolean) {
   revision++
   try {
     const next = join
-      ? await request.post<unknown, State>('/duels/queue', null, { params: { difficulty: difficulty.value } })
+      ? await request.post<unknown, State>('/duels/queue')
       : await request.delete<unknown, State>('/duels/queue')
     apply(next)
     failed.value = false
@@ -191,7 +190,6 @@ onBeforeUnmount(() => {
       <div class="banner-rating">
         <el-icon><Trophy /></el-icon>
         <div><span>我的天梯分</span><strong>{{ rating ?? '—' }}</strong></div>
-        <RLink to="/ladder">查看天梯 →</RLink>
       </div>
     </header>
 
@@ -220,13 +218,9 @@ onBeforeUnmount(() => {
         <section class="panel lobby">
           <div class="section-icon"><el-icon><Aim /></el-icon></div>
           <h2>{{ queued ? '正在寻找对手' : '排位匹配' }}</h2>
-          <p v-if="queued">正在匹配同样选择难度 {{ queued }} 的选手。请保持页面打开。</p>
-          <p v-else>选择难度，匹配成功后双方会收到同一道随机题。</p>
+          <p v-if="queued">请保持页面打开。匹配成功后会公布本场题目和时限。</p>
+          <p v-else>系统参考双方天梯分随机抽题，两人作答同一道题。</p>
           <div v-if="queued" class="search-status" role="status"><i /> 等待对手加入</div>
-          <div v-else class="difficulty">
-            <label for="duel-difficulty">题目难度</label>
-            <el-input-number id="duel-difficulty" v-model="difficulty" :min="1" :max="10" />
-          </div>
           <div class="lobby-actions">
             <el-button v-if="queued" size="large" :loading="busy" @click="updateQueue(false)">取消匹配</el-button>
             <el-button v-else type="primary" size="large" :disabled="failed" :loading="busy" @click="updateQueue(true)">
@@ -238,7 +232,10 @@ onBeforeUnmount(() => {
         <aside class="panel rules">
           <h2>排位规则</h2>
           <dl>
-            <div><el-icon><Clock /></el-icon><div><dt>15 分钟作答</dt><dd>以提交代码的时间计时，评测耗时不计入。</dd></div></div>
+            <div><el-icon><Clock /></el-icon><div><dt>按题目难度计时</dt><dd>
+              <template v-if="state?.roundMinutes?.length">{{ state.roundMinutes[0] }}–{{ state.roundMinutes[state.roundMinutes.length - 1] }} 分钟。</template>
+              以提交代码的时间计时，评测耗时不计入。
+            </dd></div></div>
             <div><el-icon><Flag /></el-icon><div><dt>通过优先</dt><dd>双方都未通过时，比较通过的测试点数。同分比较达到该成绩的用时，双方零分则平局。</dd></div></div>
             <div><el-icon><DataAnalysis /></el-icon><div><dt>Elo 排位</dt><dd>根据胜负和双方赛前天梯分结算，初始分为 1000。</dd></div></div>
           </dl>
@@ -247,7 +244,7 @@ onBeforeUnmount(() => {
 
       <template v-else-if="match && !outcome">
         <section class="panel match-bar">
-          <div><span>对战 #{{ match.id }} · 难度 {{ match.difficulty }}</span>
+          <div><span>对战 #{{ match.id }} · 难度 {{ match.difficulty }}<template v-if="match.roundSeconds"> · 限时 {{ Math.round(match.roundSeconds / 60) }} 分钟</template></span>
             <strong>你 <small>对阵</small> <UserName :user-id="match.opponentId" :name="match.opponent" /></strong>
           </div>
           <div class="round-clock" :class="{ urgent: remaining <= 60 }">
@@ -290,7 +287,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.duels { max-width: 1400px; margin: 0 auto; padding: clamp(16px, 3vw, 40px); display: grid; gap: 18px; }
+.duels { display: grid; gap: 18px; }
 .duel-banner {
   position: relative; overflow: hidden; isolation: isolate;
   display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap;
@@ -327,7 +324,7 @@ h2 { margin: 0; font-size: 21px; line-height: 1.32; }
   display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 16px;
   border-radius: 10px; font-size: 22px; color: var(--el-color-primary); background: var(--el-color-primary-light-9);
 }
-.difficulty, .search-status { display: flex; align-items: center; gap: 12px; margin-top: 24px; }
+.search-status { display: flex; align-items: center; gap: 12px; margin-top: 24px; }
 .lobby-actions { margin-top: 20px; }
 .search-status { color: var(--el-color-primary); }
 .search-status i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 1.4s infinite alternate; }
