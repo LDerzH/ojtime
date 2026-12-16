@@ -7,7 +7,7 @@ import { ArrowLeft, Download, Refresh, Timer, ArrowDown, Loading, Setting } from
 import * as XLSX from 'xlsx'
 import { getContestRanking, getContestAiAnalysisList, generateContestAiAnalysis, getContestAiAnalysisTask, getContestAiAnalysisDetail } from '@/api/contest'
 import type { RankingCellVO, RankingRowVO, RankingVO, ContestAiAnalysisListItemVO, ContestAiAnalysisDetailVO, ContestAiAnalysisTaskVO, ProblemAnalysisDetailVO } from '@/types/api'
-import { formatDateTime, contestRuleLabel } from '@/utils/format'
+import { rankDisplayName, formatDateTime, contestRuleLabel } from '@/utils/format'
 import RLink from '@/components/RLink.vue'
 import { useGoBack } from '@/composables/useGoBack'
 import { useSettingsStore } from '@/stores/settings'
@@ -296,10 +296,6 @@ function singleMinutes(row: SingleRow): string {
   return m == null ? '—' : `${m} 分`
 }
 
-function displayName(row: { realname: string; username: string }): string {
-  return row.realname || row.username
-}
-
 /** 当前选中题的表头（字母 + 题号标题），用于单题榜标题 */
 const selectedProblemLabel = computed(() => {
   const rk = ranking.value
@@ -309,18 +305,6 @@ const selectedProblemLabel = computed(() => {
   const p = rk.problems[idx]
   return `${String.fromCharCode(65 + idx)} · ${p.pid} ${p.title}`
 })
-
-// 题目切换后保持视图状态（无需重新拉取）
-watch(viewMode, () => {
-  /* 纯前端切视图，无需请求 */
-})
-
-/** 用户展示名 */
-function userName(row: { realname: string; username: string }): string {
-  return row.realname || row.username
-}
-
-/** 跳转题目（带 contestId 以便提交归属比赛） */
 
 // ---------------------------------------------------------------------------
 // 导出 Excel（总榜当前数据，前端 xlsx 生成 .xlsx）
@@ -647,7 +631,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
           <el-table-column prop="rank" label="全榜名次" width="90" align="center" fixed="left" />
           <el-table-column label="用户" min-width="120" fixed="left" show-overflow-tooltip>
             <template #default="{ row }">
-              <UserName class="ranking-user-link" :user-id="row.userId" :name="userName(row)" hide-badges />
+              <UserName class="ranking-user-link" :user-id="row.userId" :name="rankDisplayName(row)" hide-badges />
               <el-tag v-if="row.teacher" class="teacher-tag" size="small" type="info" effect="plain">教师</el-tag>
             </template>
           </el-table-column>
@@ -711,7 +695,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
           <el-table-column prop="rank" :label="clazzFilter ? '筛选内单题名次' : '单题名次'" width="125" align="center" />
           <el-table-column label="用户" min-width="160">
             <template #default="{ row }">
-              <UserName class="ranking-user-link" :user-id="row.userId" :name="displayName(row)" hide-badges />
+              <UserName class="ranking-user-link" :user-id="row.userId" :name="rankDisplayName(row)" hide-badges />
               <el-tag v-if="row.teacher" class="teacher-tag" size="small" type="info" effect="plain">教师</el-tag>
             </template>
           </el-table-column>
@@ -827,7 +811,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
               </div>
               <div class="ai-user-info">
                 <div class="ai-user-name">
-                  <UserName :user-id="item.userId" :name="item.realname || item.username" plain />
+                  <UserName :user-id="item.userId" :name="rankDisplayName(item)" plain />
                   <span v-if="item.clazzName" class="ai-user-clazz">{{ item.clazzName }}</span>
                 </div>
                 <div class="ai-user-score">

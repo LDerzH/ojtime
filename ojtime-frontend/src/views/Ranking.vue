@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rankDisplayName } from '@/utils/format'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
@@ -122,10 +123,6 @@ function onClazzChange() {
   load()
 }
 
-function displayName(row: Pick<RankingEntryVO, 'realname' | 'username'>): string {
-  return row.realname || row.username
-}
-
 // ---- 点用户查看徽章 ----
 const badgeDialogVisible = ref(false)
 const badgeDialogUser = ref<RankingEntryVO | null>(null)
@@ -207,7 +204,7 @@ onMounted(() => {
         <el-table-column label="用户" min-width="200">
           <template #default="{ row }">
             <div class="user-cell">
-              <UserName class="user-name-line" :user-id="row.userId" :name="displayName(row)" />
+              <UserName class="user-name-line" :user-id="row.userId" :name="rankDisplayName(row)" />
               <span v-if="row.realname" class="user-username">@<UserName :user-id="row.userId" :name="row.username" plain /></span>
             </div>
           </template>
@@ -267,7 +264,7 @@ onMounted(() => {
     <el-dialog v-model="badgeDialogVisible" width="520px" align-center>
       <template #header>
         <span class="dialog-title">
-          <UserName v-if="badgeDialogUser" :user-id="badgeDialogUser.userId" :name="displayName(badgeDialogUser)" />
+          <UserName v-if="badgeDialogUser" :user-id="badgeDialogUser.userId" :name="rankDisplayName(badgeDialogUser)" />
           的徽章
         </span>
       </template>

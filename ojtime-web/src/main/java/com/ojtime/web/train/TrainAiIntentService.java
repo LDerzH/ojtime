@@ -1,5 +1,7 @@
 package com.ojtime.web.train;
 
+import com.ojtime.web.ai.teacher.TrainAiClient;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ojtime.web.ai.dto.AiProvider;

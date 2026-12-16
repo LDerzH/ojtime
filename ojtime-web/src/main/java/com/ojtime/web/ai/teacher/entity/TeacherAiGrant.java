@@ -1,4 +1,4 @@
-package com.ojtime.web.train.entity;
+package com.ojtime.web.ai.teacher.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;

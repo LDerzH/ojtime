@@ -1,3 +1,7 @@
+export function rankDisplayName(row: { realname?: string | null; username: string }): string {
+  return row.realname || row.username
+}
+
 /**
  * 通用格式化工具函数。
  */
@@ -50,12 +54,6 @@ export function formatDateTime(iso: string | null | undefined): string {
   )
 }
 
-/** 难度文本（1-10） */
-export function difficultyText(difficulty: number | null | undefined): string {
-  if (difficulty === null || difficulty === undefined) return '-'
-  return String(difficulty)
-}
-
 /**
  * 难度档位（9 档，2026-11-03 站长定）。
  *
@@ -74,9 +72,6 @@ export const DIFFICULTY_LEVELS: { value: number; label: string }[] = [
   { value: 8, label: '8 · NOI/NOI+（黑）' },
   { value: 9, label: '9 · NOI+/CTS（黑·金边）' },
 ]
-
-/** 难度最大值（9 档） */
-export const DIFFICULTY_MAX = 9
 
 /** 难度 → 洛谷配色（文字色 / 浅底色 / 档位名），用于难度标签着色 */
 export const DIFFICULTY_COLORS: Record<number, { fg: string; bg: string; name: string }> = {
@@ -120,17 +115,6 @@ export function difficultyTagStyle(d: number | null | undefined): Record<string,
     base.backgroundImage = 'linear-gradient(135deg, #1A1A1A 0%, #0A0A0A 100%)'
   }
   return base
-}
-
-/** 取某档难度的配色；超出 1–9 范围时夹取到边界 */
-export function difficultyColor(d: number | null | undefined) {
-  const v = Math.min(Math.max(Math.round(Number(d) || 1), 1), 9)
-  return DIFFICULTY_COLORS[v]
-}
-
-/** 难度下拉显示文本（仅数字）。 */
-export function difficultyOptionLabel(d: number): string {
-  return String(d)
 }
 
 /**

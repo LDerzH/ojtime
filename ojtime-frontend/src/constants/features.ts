@@ -69,7 +69,6 @@ export const featureModules: FeatureModule[] = [
       { name: '附件在线预览', desc: 'Markdown 附件在浏览器中直接渲染（支持 LaTeX 公式 KaTeX、代码高亮），图片附件直接显示；其它类型引导下载', roles: '所有人（随题面可见性）', frontend: '/problems/:pid/attachment/:aid（题目详情页附件列表「预览」按钮）', backend: 'GET /api/problems/:id/attachments/:aid/download', related: 'problem_attachment' },
       { name: 'NOI 2025 大纲补题（批1–批10）', desc: '按 NOI 2025 大纲逐知识点补题（已入库 189 道 T0070–T0269）：批1 进制/计数原理/文件读写/位运算；批2 取整/图基础/唯一分解定理/结构体/联合体/计数排序/贪心/链表；批3 STL/二维数组/三大简单排序/质数因数/模运算/辗转相除/队列与单调队列/单链表/完全二叉树；批4 二叉搜索树/二叉树存储与遍历/哈夫曼树/邻接矩阵/邻接表；批5 差分/BFS/DFS/排列/杨辉三角/Lucas/一维线性 DP/组合数；批6 组合数精确值与组合恒等式/递归（汉诺塔、线性递推、表达式求值）/高精度加减乘与除单精度/STL 栈队列模拟/二分答案；批7 二分查找/倍增（ST表、k级祖先）/筛法（半素数、无平方因子）/Flood Fill/01背包（最大值、方案数、二维费用）/BFS（路径重建、双状态）/DFS（N皇后、树直径）/区间DP/bitset/优先队列调度。每题 20 个评测点每点 5 分，样例与测试点分离、答案互异，双标程交叉验证 + 暴力对拍 300 组，错解实测得分全部落在 15–80 区间，附题解与错解说明；批8 STL 容器与迭代器（稀疏内存模拟、动态中位数、最近邻查询）/STL map 与算法（词频榜、矩形计数、滑动窗口）/同余式（中国剩余定理、斐波那契循环节、循环小数循环节）；批9 排序（归并逆序对、有序表合并、稳定多关键字排序、快选、三路划分、基准划分、计数排序、高位分桶、二维双键排序）/单调队列（滑动窗口最小值、push-pop-查最大）/Floyd（全源最短路、传递闭包、最小环）/ST 表（区间最大、区间最值差、二维子矩阵最大）/二分图判定（唯一染色、含奇环片区点数、红蓝乘积和）；批10 二分图判定（同色点对计数、两色差绝对值之和、最大二分块）/分治（最大子段和、平面最近点对、四千位大整数乘法）/单源最短路（负权 SPFA、Dijkstra 瓶颈边、多源最短路）/矩阵与向量（矩阵乘法、矩阵乘向量、矩阵快速幂、分块矩阵乘）/基数排序（32 位 LSD、双关键字、字符串 LSD）/Trie（前缀计数、前缀关系、01-Trie 异或最大）/并查集（连通性、集合大小）。难度按题目实际难度逐题校准（非知识点名义难度）', roles: '学生/PID 编号 T 系列', frontend: '/problems?difficulty=3', backend: '', related: 'problem, problem_data, problem_attachment' },
     { name: 'CCF 官方赛题（NOIP 2026）', desc: 'NOIP 2026（2026-11-28）四道真题，官方题面 + 官方测试数据，题库编号 CCF0317–CCF0320：A 和弦(chord) 数论最小公倍数 20 点×5 分 1s/1024MB；B 勇者(brave) 模拟+数据结构 25 点×4 分 1s/1024MB；C 青鸟(bird) 计数 DP 25 点×4 分 5s/1024MB；D 拆弹(bomb) 树形 DP 25 点×4 分 4s/2048MB。题面保留官方多组数据格式（首行 c t），输出比较方式为全文比较；大样例以附件形式提供', roles: '学生/PID 编号 CCF 系列', frontend: '/problems?keyword=NOIP2026', backend: '', related: 'problem, problem_data, problem_attachment' },
-      { name: '题目360档案', desc: '以人为中心的反向视角：一页聚合单题的题面身份、测试数据/判题套件配置、附件、题解审核、提交总量与最近提交、讨论；各卡片并行加载、独立容错，提交状态分布按需展开避免多余请求；反向引用（被哪些题单/比赛/训练引用）待后端接口后补齐，当前占位', roles: '教师/管理员', frontend: '/admin/problem-360/:id?pid=（题目管理「档案」按钮）', backend: '复用 GET /api/problems/:pid、/api/problems/:id/{data,checker,interactor,grader,scorer,attachments}、/api/solutions?problemId、/api/records?problemId、/api/discussions?problemId（纯前端聚合，无新接口）', related: 'problem, problem_data, problem_attachment, solution, record, discussion' },
     ],
   },
   {
@@ -125,26 +124,6 @@ export const featureModules: FeatureModule[] = [
       { name: '比赛重判', desc: '对整场比赛重新评测', roles: '管理员', frontend: '管理后台', backend: 'POST /api/contests/:id/rejudge' },
       { name: '比赛横幅轮播', desc: '比赛列表页顶部与首页轮播展示未开始/进行中的比赛横幅，支持自定义图片，无图自动生成默认样式（深色渐变+大标题+状态标签）', roles: '所有人', frontend: '/contests、首页', backend: 'GET /api/contests/banner-list；编辑比赛 PUT /api/contests/:id（bannerUrl）', related: 'contest' },
       { name: '结束后允许补交', desc: '比赛结束后仍可提交（仅已报名/参赛班成员），补交成绩不计入比赛成绩，榜单显示为「赛内分/赛后分」；可在编辑比赛里关闭该开关恢复「结束后拒绝提交」', roles: '教师/管理员', frontend: '比赛详情页 + 榜单', backend: 'contest.allow_late_submit（PUT /api/contests/:id）', related: 'contest, record' },
-    ],
-  },
-  {
-    id: 'train',
-    name: '训练计划（AI 个性化）· 已下线',
-    // 2026-11-11 软下线：旧训练系统被「个性化学习规划」替代。前端入口/路由已摘除，
-    // 后端 /api/train/**、/api/teacher-ai-config/**、/api/admin/teacher-ai/** 由
-    // LegacyTrainInterceptor 统一返回 HTTP 410；代码与数据表均保留，
-    // 配置 ojtime.legacy-train.enabled=true 可一键恢复。下列条目仅作历史归档。
-    features: [
-      { name: '【已下线】旧训练系统全部功能', desc: '含训练计划 CRUD、AI 生成、我的训练、阶段考试、训练待办/总结、教师 AI 配置与授权等；2026-11-11 起入口摘除、接口返回 410，由「个性化学习规划」承接', roles: '—', frontend: '入口已摘除（视图文件保留）', backend: '/api/train/**、/api/teacher-ai-config/**、/api/admin/teacher-ai/** → 410', related: 'train_*、teacher_ai_config、teacher_ai_grant（表保留）' },
-    ],
-  },
-  {
-    id: 'teachplan',
-    name: '教学计划 · 已下线',
-    // 2026-11-11 软下线：与旧训练系统同期停用，班级管理页入口已摘除；
-    // 后端 /api/teach-plans/**、/api/clazz/*/teach-plan/** 由 LegacyTrainInterceptor 统一返回 410。
-    features: [
-      { name: '【已下线】教学计划全部功能', desc: '含教学计划模板、阶段编排、班级教学计划与进度看板等；2026-11-11 起入口摘除、接口返回 410', roles: '—', frontend: '入口已摘除（视图文件保留）', backend: '/api/teach-plans/**、/api/clazz/*/teach-plan/** → 410', related: 'teach_plan、teach_plan_stage、clazz_teach_plan（表保留）' },
     ],
   },
   {
@@ -341,9 +320,7 @@ export const featureModules: FeatureModule[] = [
       { name: '禁言/解禁', desc: '禁止/恢复用户发言', roles: '管理员', frontend: '/admin/mute', backend: 'POST /api/admin/mute, POST /api/admin/mute/:uid/lift', related: 'user_mute' },
       { name: '禁言列表/历史', desc: '查看禁言记录与用户历史', roles: '管理员', frontend: '用户风控页', backend: 'GET /api/admin/mute/{list,users,history}', related: 'user_mute' },
       { name: '批量禁言/解禁', desc: '批量操作', roles: '管理员', frontend: '用户风控页', backend: 'POST /api/admin/mute/{batch,batch-lift}', related: 'user_mute' },
-      { name: '用户360档案', desc: '以人为中心一页聚合单个学生的身份/实名/角色、OJ评分构成（题目/比赛/行为/违规扣分/档位）、哇点流水、违规时间线（敏感词命中+禁言+举报按时间合并）、反AI作弊独立分区、近期做题记录；各模块按权限独立显隐，反AI与OJ违规扣分并列不混算', roles: '教师/管理员', frontend: '/admin/user-360/:id（用户名册「档案」按钮、待办/违规记录中的用户名进入）', backend: '复用 GET /api/admin/users/{id}/detail、/api/rating/users/{id}、/api/coin/transactions、/api/admin/sensitive/hits、/api/admin/mute/{uid}/history、/api/admin/reports、/api/admin/anti-ai/violations、/api/records（纯前端聚合，无新接口）', related: 'users, oj_rating, coin_transaction, sensitive_hit_log, user_mute, report, anti_ai_violation, record' },
       { name: '审核待办', desc: '后台首页汇总当前有权限查看的待办，点击进入对应审核页面。', roles: '按审核权限显示', frontend: '/admin', backend: '复用各审核队列接口', related: 'discussion_reply, pm_message, report' },
-      { name: '规则↔事件双向跳转', desc: '用户360违规时间线每条敏感词事件可跳敏感词管理对应词条（?tab=words&keyword=），禁言事件可跳用户风控禁言 Tab 并按用户名定位（?tab=mute&kw=）；敏感词管理词库每行加「命中记录」反查该词全部命中（命中日志新增命中词精确过滤），命中日志用户名可进用户360时间线；参数失效有友好提示不白屏', roles: '管理员（按 system.sensitive / mute.* 权限点显隐）', frontend: '/admin/user-360/:id 违规时间线、/admin/sensitive（词库/命中日志 Tab）、/admin/mute', backend: 'GET /api/admin/sensitive/hits 新增 word 精确匹配参数（其余复用现有接口）', related: 'sensitive_hit_log, sensitive_word, user_mute' },
     ],
   },
   {
@@ -417,9 +394,6 @@ export const featureModules: FeatureModule[] = [
     name: '管理后台信息架构',
     features: [
       { name: '管理后台四区重组（2026-11-11）', desc: '首页卡片从平铺改为「教学 / 用户与风控 / 运营 / 系统」四区展示，右侧分区标题与说明；卡片权限显隐与跳转不变，无权限卡片照样隐藏、空分区不渲染；拖拽排序保留但限定同分区内重排', roles: '教师/管理员', frontend: '/admin（AdminHome.vue）', backend: '沿用原 ui-prefs 接口保存顺序', related: 'user_ui_pref' },
-      { name: '用户 360 档案', desc: '单页聚合用户详情、OJ 评分与 tier、哇点流水、违规时间线（敏感词/禁言/举报）、反 AI 独立分区（不与违规扣分并账）、做题记录；各模块按权限点独立显隐，单模块失败不阻塞整页', roles: '管理员（按权限点拆分）', frontend: '/admin/user-360/:id', backend: '聚合既有接口（用户/评分/哇点/违规/举报/记录）', related: 'users, oj_rating, coin_transaction, sensitive_hit_log, user_mute, report, record' },
-      { name: '题目 360 档案', desc: '单页聚合题面、标签、测试数据、附件、题解、提交统计与状态分布（点击才加载）、被哪些比赛/题单引用（反向引用）；支持从题目管理直接跳转，带 pid 时首屏直取题面', roles: '教师/管理员（problem.create）', frontend: '/admin/problem-360/:id?pid=', backend: 'GET /api/admin/problems/:id/references 等既有接口', related: 'problem, problem_tag, problem_data, solution, record, contest_problem, training_problem' },
-      { name: '规则 ↔ 事件双向跳转', desc: '违规时间线的敏感词事件可定位到词库对应词条（词已删除时友好提示），禁言事件定位到用户风控页；词库每行可反查命中记录，命中日志里的用户名可跳用户 360 并自动滚动到时间线', roles: '管理员', frontend: '用户360 / 敏感词管理', backend: 'GET /api/admin/sensitive/hits（支持 word 参数过滤）', related: 'sensitive_word, sensitive_hit_log, user_mute' },
     ],
   },
   {

@@ -177,10 +177,6 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/training/TrainingDetail.vue'),
         meta: { title: '题单详情' },
       },
-      // 2026-11-11 旧训练系统（train）与教学计划（teachplan）软下线：
-      // 以下路由整体摘除（train 8 条、teach-plans 2 条、my-training 1 条），
-      // 视图文件保留在 src/views/train、src/views/teachplan 磁盘上，后端接口由拦截器统一返回 410。
-      // 题单 training 路由保留不动。
       // ---- 公告 ----
       {
         path: 'announcements',
@@ -620,7 +616,6 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/admin/Monitor.vue'),
         meta: { title: '运行监控', perm: 'system.monitor' },
       },
-      // 2026-11-11 旧训练模块软下线：admin/teacher-ai 路由已摘除（TeacherAiGrant.vue 保留磁盘，入口已从 AiHub Tab 移除）
       {
         path: 'admin/user-risk',
         redirect: redirectAdminTab({ pm: '/admin/pm', mute: '/admin/mute', ai: '/admin/ai-conversations' }),

@@ -23,10 +23,6 @@ import { formatDateTime, parseIdList } from '@/utils/format'
 import { limitOf } from '@/composables/useContentLimits'
 import { useUserStore } from '@/stores/user'
 import { ownedAllowed } from '@/utils/perm'
-// 2026-11-11 旧教学计划下线：ClazzTeachPlanDialog import 已移除（视图文件保留磁盘）
-// 2026-11-18 plan 模块未整体上线，上课勾选讲授入口摘除（后端部署齐后恢复）
-// import TaughtCheckDialog from '@/views/admin/plan/components/TaughtCheckDialog.vue'
-// import { PLAN_PERMS } from '@/constants/plan'
 
 const userStore = useUserStore()
 
@@ -37,17 +33,6 @@ const rowWritable = (row: ClazzListItemVO) =>
 const canEditRow = (row: ClazzListItemVO) => rowWritable(row)
 const canMemberRow = (row: ClazzListItemVO) => userStore.can('clazz.member') && rowWritable(row)
 const canDeleteRow = (row: ClazzListItemVO) => userStore.can('clazz.delete') && rowWritable(row)
-// // 个性化学习规划 · 上课勾选讲授（plan.teach.manage；与班级写权限一致，后端二次校验）
-// const canTeachRow = (row: ClazzListItemVO) => userStore.can(PLAN_PERMS.teachManage) && rowWritable(row)
-// const taughtDialog = ref<InstanceType<typeof TaughtCheckDialog> | null>(null)
-// const taughtContext = ref<{ id: number; name: string } | null>(null)
-
-// function openTaught(row: ClazzListItemVO) {
-//   taughtContext.value = { id: row.id, name: row.name }
-//   taughtDialog.value?.open(row.id)
-// }
-
-// 2026-11-11 旧教学计划下线：ClazzTeachPlanDialog 入口与引用已摘除（视图文件保留磁盘）
 
 /** 当前编辑弹窗可写（用于功能开关显隐）：clazz.edit.any 或 本人为 owner */
 const canEditCurrent = computed(() =>

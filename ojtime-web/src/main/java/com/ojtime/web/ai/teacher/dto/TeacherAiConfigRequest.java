@@ -1,4 +1,4 @@
-package com.ojtime.web.train.dto;
+package com.ojtime.web.ai.teacher.dto;
 
 import lombok.Data;
 

@@ -20,7 +20,7 @@ import UserName from '@/components/UserName.vue'
 import RLink from '@/components/RLink.vue'
 import { useSettingsStore } from '@/stores/settings'
 import { useUserStore } from '@/stores/user'
-import { formatDateTime } from '@/utils/format'
+import { rankDisplayName, formatDateTime } from '@/utils/format'
 import {
   bannerBackgroundLayered,
   bannerRuleText,
@@ -237,11 +237,6 @@ function onRankingChange() {
 function onRankingClazzChange() {
   rankingRows.value = []
   loadRanking()
-}
-
-/** 榜单展示名（真实姓名优先） */
-function rankDisplayName(row: RankingEntryVO): string {
-  return row.realname || row.username
 }
 
 /** 前三名配色（金 / 银 / 铜） */

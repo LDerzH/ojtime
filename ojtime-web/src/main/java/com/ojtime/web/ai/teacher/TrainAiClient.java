@@ -1,4 +1,4 @@
-package com.ojtime.web.train;
+package com.ojtime.web.ai.teacher;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

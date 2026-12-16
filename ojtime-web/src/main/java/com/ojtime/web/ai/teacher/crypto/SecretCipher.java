@@ -1,4 +1,4 @@
-package com.ojtime.web.train.crypto;
+package com.ojtime.web.ai.teacher.crypto;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

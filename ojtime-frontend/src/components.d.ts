@@ -43,6 +43,7 @@ declare module 'vue' {
     Countdown: typeof import('./components/Countdown.vue')['default']
     DiscussionBindingSelect: typeof import('./components/DiscussionBindingSelect.vue')['default']
     DiscussionEditDialog: typeof import('./components/discussion/DiscussionEditDialog.vue')['default']
+    DuelEditor: typeof import('./components/DuelEditor.vue')['default']
     DuelNavigation: typeof import('./components/DuelNavigation.vue')['default']
     ElAlert: typeof import('element-plus/es')['ElAlert']
     ElBadge: typeof import('element-plus/es')['ElBadge']
@@ -154,7 +155,6 @@ declare module 'vue' {
     UserRenameDialog: typeof import('./components/UserRenameDialog.vue')['default']
     UserResetPasswordDialog: typeof import('./components/admin/UserResetPasswordDialog.vue')['default']
     UserRoleAssignDialog: typeof import('./components/admin/UserRoleAssignDialog.vue')['default']
-    ViolationTimeline: typeof import('./components/admin/ViolationTimeline.vue')['default']
   }
   export interface GlobalDirectives {
     vLoading: typeof import('element-plus/es')['ElLoadingDirective']

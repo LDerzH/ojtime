@@ -3,7 +3,6 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import AiMaker from '@/views/admin/AiMaker.vue'
-// 2026-11-11 旧训练模块软下线：移除「训练AI授权」Tab（TeacherAiGrant 视图文件保留在磁盘上，不再被引用）
 import AiSettingsSection from '@/components/admin/AiSettingsSection.vue'
 import { useUserStore } from '@/stores/user'
 import { adminGetSettings, adminUpdateSettings } from '@/api/setting'

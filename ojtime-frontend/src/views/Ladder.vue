@@ -5,8 +5,8 @@ import { Refresh } from '@element-plus/icons-vue'
 import { getLadder, getLadderMe } from '@/api/ladder'
 import { useUserStore } from '@/stores/user'
 import UserName from '@/components/UserName.vue'
-import { formatDateTime } from '@/utils/format'
-import type { LadderMeVO, LadderRowVO, LadderVO } from '@/types/api'
+import { rankDisplayName, formatDateTime } from '@/utils/format'
+import type { LadderMeVO, LadderVO } from '@/types/api'
 import { useListQuery } from '@/composables/useListQuery'
 
 /**
@@ -53,10 +53,6 @@ async function loadMe() {
 function onPageChange(p: number) {
   state.page = p
   load()
-}
-
-function displayName(row: Pick<LadderRowVO, 'realname' | 'username'>): string {
-  return row.realname || row.username
 }
 
 /** 我的段位徽章配色（后端下发；未上榜用初始分档） */
@@ -183,7 +179,7 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="用户" min-width="180">
           <template #default="{ row }">
-            <UserName :user-id="row.userId" :name="displayName(row)" :flagged-cheater="row.flaggedCheater" />
+            <UserName :user-id="row.userId" :name="rankDisplayName(row)" :flagged-cheater="row.flaggedCheater" />
           </template>
         </el-table-column>
         <el-table-column label="天梯分" width="110" align="center">

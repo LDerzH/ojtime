@@ -1,12 +1,12 @@
-package com.ojtime.web.train;
+package com.ojtime.web.ai.teacher;
 
 import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.common.ApiResult;
 import com.ojtime.web.role.UserRoleService;
-import com.ojtime.web.train.dto.TeacherAiConfigRequest;
-import com.ojtime.web.train.dto.TeacherAiConfigVO;
-import com.ojtime.web.train.dto.TeacherAiStatusVO;
+import com.ojtime.web.ai.teacher.dto.TeacherAiConfigRequest;
+import com.ojtime.web.ai.teacher.dto.TeacherAiConfigVO;
+import com.ojtime.web.ai.teacher.dto.TeacherAiStatusVO;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;

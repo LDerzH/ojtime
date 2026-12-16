@@ -1,4 +1,4 @@
-package com.ojtime.web.train;
+package com.ojtime.web.ai.teacher;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ojtime.web.ai.dto.AiProvider;
@@ -12,16 +12,16 @@ import com.ojtime.web.record.entity.User;
 import com.ojtime.web.record.mapper.UserMapper;
 import com.ojtime.web.role.UserRoleService;
 import com.ojtime.web.setting.SystemSettingService;
-import com.ojtime.web.train.crypto.SecretCipher;
-import com.ojtime.web.train.dto.TeacherAiAdminVO;
-import com.ojtime.web.train.dto.TeacherAiConfigRequest;
-import com.ojtime.web.train.dto.TeacherAiConfigVO;
-import com.ojtime.web.train.dto.TeacherAiGrantVO;
-import com.ojtime.web.train.dto.TeacherAiStatusVO;
-import com.ojtime.web.train.entity.TeacherAiConfig;
-import com.ojtime.web.train.entity.TeacherAiGrant;
-import com.ojtime.web.train.mapper.TeacherAiConfigMapper;
-import com.ojtime.web.train.mapper.TeacherAiGrantMapper;
+import com.ojtime.web.ai.teacher.crypto.SecretCipher;
+import com.ojtime.web.ai.teacher.dto.TeacherAiAdminVO;
+import com.ojtime.web.ai.teacher.dto.TeacherAiConfigRequest;
+import com.ojtime.web.ai.teacher.dto.TeacherAiConfigVO;
+import com.ojtime.web.ai.teacher.dto.TeacherAiGrantVO;
+import com.ojtime.web.ai.teacher.dto.TeacherAiStatusVO;
+import com.ojtime.web.ai.teacher.entity.TeacherAiConfig;
+import com.ojtime.web.ai.teacher.entity.TeacherAiGrant;
+import com.ojtime.web.ai.teacher.mapper.TeacherAiConfigMapper;
+import com.ojtime.web.ai.teacher.mapper.TeacherAiGrantMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

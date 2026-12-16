@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { randomUuid } from '@/utils/uuid'
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '@/api/request'
@@ -17,14 +18,8 @@ const rows=ref<Assignment[]>([]), classes=ref<{id:number;name:string}[]>([]), ro
 const clazz=ref<number>(), selected=ref<number[]>([]), scope=ref(''), minutes=ref(45)
 const pool=ref<Problem[]>([]), common=ref<number[]>([]), overrides=ref<Record<number,number[]>>({})
 const detail=ref<Detail>(), draft=ref<RouteDraft>(), busy=ref(''), creating=ref(false), query=ref('')
-function changedKey(){
-  const bytes=crypto.getRandomValues(new Uint8Array(16))
-  bytes[6]=((bytes[6]??0)&15)|64;bytes[8]=((bytes[8]??0)&63)|128
-  const hex=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
-  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-')
-}
-let key=changedKey()
-watch([clazz,scope,minutes,common,selected,overrides],()=>{key=changedKey()},{deep:true,flush:'sync'})
+let key=randomUuid()
+watch([clazz,scope,minutes,common,selected,overrides],()=>{key=randomUuid()},{deep:true,flush:'sync'})
 const base='/journey'
 const get=<T,>(path:string)=>request.get<unknown,T>(base+path)
 const post=<T,>(path:string,data?:unknown)=>request.post<unknown,T>(base+path,data,{timeout:150000})

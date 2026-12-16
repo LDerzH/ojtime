@@ -1,3 +1,4 @@
+import { randomUuid } from '@/utils/uuid'
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import request, { TOKEN_KEY } from '@/api/request'
@@ -157,7 +158,7 @@ export function provideDuelSession() {
   let clock = 0
   let updating = false
   let revision = 0
-  let ticket = crypto.randomUUID()
+  let ticket = randomUuid()
   let inactive = false
   const reloadKey = 'ojtime:duel:reload'
 
@@ -186,7 +187,7 @@ export function provideDuelSession() {
   function showPage(event: PageTransitionEvent) {
     if (!event.persisted) return
     inactive = false
-    ticket = crypto.randomUUID()
+    ticket = randomUuid()
     void refresh()
   }
 
@@ -255,7 +256,7 @@ export function provideDuelSession() {
     busy.value = true
     revision++
     try {
-      if (join) ticket = crypto.randomUUID()
+      if (join) ticket = randomUuid()
       const options = { params: { ticket } }
       const next = join
         ? await request.post<unknown, State>('/duels/queue', null, options)
