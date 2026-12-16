@@ -4,7 +4,9 @@ CREATE TABLE IF NOT EXISTS contest_award (
     applicant_name VARCHAR(100) NOT NULL,
     competition VARCHAR(8) NOT NULL CHECK (competition IN ('CSP-J', 'CSP-S', 'NOIP', 'NOI')),
     award_year INTEGER NOT NULL,
-    division VARCHAR(80) NOT NULL,
+    division VARCHAR(80),
+    score NUMERIC(9,3),
+    certificate_number VARCHAR(80),
     prize VARCHAR(80) NOT NULL,
     proof_url VARCHAR(1500),
     proof_kind VARCHAR(12),
@@ -20,6 +22,6 @@ CREATE TABLE IF NOT EXISTS contest_award (
 );
 CREATE INDEX IF NOT EXISTS idx_contest_award_user ON contest_award(user_id, id DESC);
 CREATE INDEX IF NOT EXISTS idx_contest_award_queue ON contest_award(status, id DESC);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_contest_award_active
-    ON contest_award(user_id, competition, award_year, division, prize)
-    WHERE status IN ('pending', 'approved');
+CREATE UNIQUE INDEX IF NOT EXISTS idx_contest_award_active_score
+    ON contest_award(user_id, competition, award_year, score, prize, coalesce(certificate_number, ''))
+    WHERE status IN ('pending', 'approved') AND division IS NULL;

@@ -10,23 +10,18 @@ export const awardStatuses = {
 
 export type AwardStatus = keyof typeof awardStatuses
 
-export function displayAwardDivision(division: string): string {
-  // 部分历史申请把 CCF 证书编号填在组别字段。
-  const label = division.trim()
-  return /^CCF[-－]CSP[-－][A-Z]*\d{4}[-－]\d+$/iu.test(label) ? '' : label
-}
-
 export interface PublicAward {
   id: number
   competition: typeof competitions[number]
   year: number
-  division: string
+  score: number | null
   prize: string
 }
 
 export interface AwardApplication extends PublicAward {
   userId: number
   applicantName: string
+  certificateNumber: string | null
   proofUrl: string | null
   proofKind: string | null
   status: AwardStatus

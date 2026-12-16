@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.List;
 
 @RestController
@@ -34,10 +35,11 @@ public class ContestAwardController {
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResult<Void> apply(@RequestParam String competition, @RequestParam int year,
-                                 @RequestParam String division, @RequestParam String prize,
+                                 @RequestParam BigDecimal score, @RequestParam String prize,
+                                 @RequestParam(required = false) String certificateNumber,
                                  @RequestParam(required = false) String proofUrl,
                                  @RequestParam(required = false) MultipartFile proof) throws IOException {
-        awards.apply(competition, year, division, prize, proofUrl, proof);
+        awards.apply(competition, year, score, certificateNumber, prize, proofUrl, proof);
         return ApiResult.ok(null);
     }
 

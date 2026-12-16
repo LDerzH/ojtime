@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { Right, Trophy } from '@element-plus/icons-vue'
-import { displayAwardDivision, getPublicAwards, type PublicAward } from '@/api/contestAwards'
+import { getPublicAwards, type PublicAward } from '@/api/contestAwards'
 
 const props = defineProps<{ userId: number; isSelf: boolean }>()
 const awards = ref<PublicAward[]>([])
@@ -40,7 +40,7 @@ watch(() => props.userId, async (userId, _, onCleanup) => {
         <div class="emblem" aria-hidden="true"><el-icon><Trophy /></el-icon></div>
         <div class="award-content">
           <span class="competition">{{ award.year }} 年 {{ award.competition }}</span>
-          <span v-if="displayAwardDivision(award.division)" class="competition">{{ displayAwardDivision(award.division) }}</span>
+          <span v-if="award.score != null" class="competition">{{ award.score }} 分</span>
         </div>
         <strong class="prize">{{ award.prize }}</strong>
       </li>

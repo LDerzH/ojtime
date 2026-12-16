@@ -5,14 +5,13 @@ import {
   awardStatuses, competitions, downloadAwardProof, getAwardQueue, getMyAwards,
   reviewAward, setAwardDisplayed, submitAward,
   type AwardApplication, type AwardStatus,
-  displayAwardDivision,
 } from '@/api/contestAwards'
 import { useUserStore } from '@/stores/user'
 
 const props = defineProps<{ reviewing?: boolean }>()
 const user = useUserStore()
 const year = new Date().getFullYear()
-const form = reactive({ competition: '', year, division: '', prize: '', proofUrl: '' })
+const form = reactive({ competition: '', year, score: '', certificateNumber: '', prize: '', proofUrl: '' })
 const proof = ref<File | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const rows = ref<AwardApplication[]>([])
@@ -60,8 +59,8 @@ function chooseProof(event: Event) {
 }
 
 async function submit() {
-  if (!form.competition || !form.year || !form.division.trim() || !form.prize.trim()) {
-    ElMessage.warning('请填写赛事、年份、组别和奖项')
+  if (!form.competition || !form.year || !form.score.trim() || !form.prize.trim()) {
+    ElMessage.warning('请填写赛事、年份、成绩分数和奖项')
     return
   }
   if (!proof.value && !form.proofUrl.trim()) {
@@ -74,7 +73,7 @@ async function submit() {
     for (const [key, value] of Object.entries(form)) data.set(key, String(value).trim())
     if (proof.value) data.set('proof', proof.value)
     await submitAward(data)
-    Object.assign(form, { competition: '', year, division: '', prize: '', proofUrl: '' })
+    Object.assign(form, { competition: '', year, score: '', certificateNumber: '', prize: '', proofUrl: '' })
     if (fileInput.value) fileInput.value.value = ''
     proof.value = null
     applyOpen.value = false
@@ -170,13 +169,16 @@ watch(() => props.reviewing, () => {
           <el-form-item label="获奖年份" required>
             <el-input-number v-model="form.year" :min="1984" :max="year" :precision="0" />
           </el-form-item>
-          <el-form-item label="组别" required>
-            <el-input v-model="form.division" maxlength="80" placeholder="按证书或公示填写" />
+          <el-form-item label="成绩分数" required>
+            <el-input v-model="form.score" inputmode="decimal" maxlength="12" placeholder="按证书或公示填写" />
           </el-form-item>
           <el-form-item label="奖项" required>
             <el-input v-model="form.prize" maxlength="80" placeholder="如一等奖、金牌" />
           </el-form-item>
         </div>
+        <el-form-item label="证书编号">
+          <el-input v-model="form.certificateNumber" maxlength="80" placeholder="按证书填写" />
+        </el-form-item>
         <el-form-item label="官方公示链接">
           <el-input v-model="form.proofUrl" maxlength="1500" placeholder="https://" />
         </el-form-item>
@@ -206,12 +208,13 @@ watch(() => props.reviewing, () => {
       <el-empty v-else-if="!loading && !rows.length" :description="reviewing ? '该状态下暂无申请' : '你还没有提交过奖项申请'" :image-size="72" />
       <article v-for="award in rows" v-else :key="award.id" class="award-entry">
         <div class="award-row">
-          <strong>{{ award.year }} {{ award.competition }}<template v-if="displayAwardDivision(award.division)"> · {{ displayAwardDivision(award.division) }}</template> · {{ award.prize }}</strong>
+          <strong>{{ award.year }} {{ award.competition }}<template v-if="award.score != null"> · {{ award.score }} 分</template> · {{ award.prize }}</strong>
           <el-tag :type="award.status === 'approved' ? 'success' : award.status === 'pending' ? 'warning' : 'info'">
             {{ awardStatuses[award.status] }}
           </el-tag>
         </div>
         <p v-if="reviewing">实名 {{ award.applicantName }} · 用户编号 {{ award.userId }}</p>
+        <p v-if="award.certificateNumber">证书编号：{{ award.certificateNumber }}</p>
         <p v-if="award.reviewReason">审核原因：{{ award.reviewReason }}</p>
         <div class="award-actions">
           <a v-if="award.proofUrl" :href="award.proofUrl" target="_blank" rel="noopener noreferrer">查看公示链接</a>

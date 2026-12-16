@@ -19,6 +19,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.net.URI;
+import java.math.BigDecimal;
 import java.time.Year;
 import java.time.ZoneId;
 import java.util.HexFormat;
@@ -32,13 +33,13 @@ public class ContestAwardService {
     private static final int PAGE_SIZE = 20;
     private static final int MAX_PROOF_BYTES = 5 * 1024 * 1024;
     private static final String COLUMNS = """
-            a.id, a.user_id, a.applicant_name, a.competition, a.award_year, a.division, a.prize,
+            a.id, a.user_id, a.applicant_name, a.competition, a.award_year, a.score, a.certificate_number, a.prize,
             a.proof_url, a.proof_kind, a.status, a.displayed, a.review_reason
             """;
     private static final RowMapper<Application> APPLICATION = (rs, row) -> new Application(
             rs.getLong("id"), rs.getLong("user_id"), rs.getString("applicant_name"),
-            rs.getString("competition"), rs.getInt("award_year"), rs.getString("division"),
-            rs.getString("prize"), rs.getString("proof_url"), rs.getString("proof_kind"),
+            rs.getString("competition"), rs.getInt("award_year"), rs.getBigDecimal("score"),
+            rs.getString("certificate_number"), rs.getString("prize"), rs.getString("proof_url"), rs.getString("proof_kind"),
             rs.getString("status"), rs.getBoolean("displayed"), rs.getString("review_reason"));
 
     private final JdbcTemplate jdbc;
@@ -55,13 +56,13 @@ public class ContestAwardService {
     public List<PublicAward> publicAwards(long userId) {
         if (!enabled()) return List.of();
         return jdbc.query("""
-                SELECT a.id, a.competition, a.award_year, a.division, a.prize
+                SELECT a.id, a.competition, a.award_year, a.score, a.prize
                 FROM contest_award a JOIN users u ON u.id = a.user_id
                 WHERE a.user_id = ? AND a.status = 'approved' AND a.displayed
                   AND u.realname_status = ? AND u.realname = a.applicant_name
                 ORDER BY a.award_year DESC, a.id DESC
                 """, (rs, row) -> new PublicAward(rs.getLong("id"), rs.getString("competition"),
-                rs.getInt("award_year"), rs.getString("division"), rs.getString("prize")),
+                rs.getInt("award_year"), rs.getBigDecimal("score"), rs.getString("prize")),
                 userId, RealnameStatus.APPROVED);
     }
 
@@ -72,14 +73,19 @@ public class ContestAwardService {
     }
 
     @Transactional
-    public void apply(String competition, int year, String division, String prize, String proofUrl,
+    public void apply(String competition, int year, BigDecimal score, String certificateNumber, String prize, String proofUrl,
                       MultipartFile file) throws IOException {
         requireEnabled();
         long user = AuthUtils.requireUser().id();
         if (!COMPETITIONS.contains(competition)) throw new IllegalArgumentException("请选择支持的赛事");
         int currentYear = Year.now(ZoneId.of("Asia/Shanghai")).getValue();
         if (year < 1984 || year > currentYear) throw new IllegalArgumentException("获奖年份无效");
-        division = text(division, 80, "组别");
+        if (score == null || score.signum() < 0 || score.compareTo(BigDecimal.valueOf(999999)) > 0
+                || score.stripTrailingZeros().scale() > 3) {
+            throw new IllegalArgumentException("成绩分数须为非负数，最多三位小数");
+        }
+        certificateNumber = certificateNumber == null || certificateNumber.isBlank()
+                ? null : text(certificateNumber, 80, "证书编号");
         prize = text(prize, 80, "奖项");
         proofUrl = checkUrl(proofUrl);
         Proof proof = file == null || file.isEmpty() ? null : readProof(file);
@@ -96,10 +102,10 @@ public class ContestAwardService {
         try {
             awardId = jdbc.queryForObject("""
                     INSERT INTO contest_award
-                    (user_id, applicant_name, competition, award_year, division, prize, proof_url, proof_kind, proof_bytes)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (user_id, applicant_name, competition, award_year, score, certificate_number, prize, proof_url, proof_kind, proof_bytes)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     RETURNING id
-                    """, Long.class, user, names.getFirst(), competition, year, division, prize, proofUrl,
+                    """, Long.class, user, names.getFirst(), competition, year, score, certificateNumber, prize, proofUrl,
                     proof == null ? null : proof.kind(), proof == null ? null : proof.bytes());
         } catch (DuplicateKeyException e) {
             throw new IllegalArgumentException("同一奖项已有待审核或已通过的申请");
@@ -219,9 +225,9 @@ public class ContestAwardService {
         throw new IllegalArgumentException("证书须为 PDF、JPG 或 PNG");
     }
 
-    public record PublicAward(long id, String competition, int year, String division, String prize) {}
+    public record PublicAward(long id, String competition, int year, BigDecimal score, String prize) {}
     public record Application(long id, long userId, String applicantName, String competition, int year,
-                              String division, String prize, String proofUrl, String proofKind, String status,
+                              BigDecimal score, String certificateNumber, String prize, String proofUrl, String proofKind, String status,
                               boolean displayed, String reviewReason) {}
     public record Page(List<Application> items, boolean hasMore) {}
     public record Proof(String kind, byte[] bytes) {}
