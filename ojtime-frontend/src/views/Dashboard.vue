@@ -135,6 +135,28 @@ function go(to: string) {
   router.push(to)
 }
 
+const pickingProblem = ref(false)
+
+async function startPractice() {
+  if (pickingProblem.value) return
+  pickingProblem.value = true
+  try {
+    const firstPage = await listProblems({ page: 1, size: 1, isPublic: true })
+    if (!firstPage.total) {
+      ElMessage.info('题库暂无公开题目')
+      return
+    }
+    const page = Math.floor(Math.random() * firstPage.total) + 1
+    const result = page === 1 ? firstPage : await listProblems({ page, size: 1, isPublic: true })
+    const problem = result.items[0] ?? firstPage.items[0]
+    if (problem) await router.push(`/problems/${encodeURIComponent(problem.pid)}`)
+  } catch {
+    // 请求错误由 API 拦截器提示。
+  } finally {
+    pickingProblem.value = false
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 排行榜：总 AC / 近 7 天 / 哇点，切换即重新拉取
 // ---------------------------------------------------------------------------
@@ -319,7 +341,7 @@ onMounted(() => {
         <h1 class="hero-title" v-html="settingsStore.dashboardTitle"></h1>
         <p class="hero-sub">{{ greeting }}</p>
         <div class="hero-actions">
-          <el-button type="primary" size="large" @click="go('/problems')">开始刷题</el-button>
+          <el-button type="primary" size="large" :loading="pickingProblem" @click="startPractice">开始刷题</el-button>
           <el-button size="large" @click="go('/contests')">查看比赛</el-button>
           <RLink
             v-if="!userStore.isLoggedIn"
@@ -349,7 +371,7 @@ onMounted(() => {
               <h1 class="hero-title" v-html="settingsStore.dashboardTitle"></h1>
               <p class="hero-sub">{{ greeting }}</p>
               <div class="hero-actions">
-                <el-button type="primary" size="large" @click="go('/problems')">开始刷题</el-button>
+                <el-button type="primary" size="large" :loading="pickingProblem" @click="startPractice">开始刷题</el-button>
                 <el-button size="large" @click="go('/contests')">查看比赛</el-button>
                 <RLink
                   v-if="!userStore.isLoggedIn"

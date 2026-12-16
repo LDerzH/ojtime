@@ -244,6 +244,12 @@ const routes: RouteRecordRaw[] = [
             component: () => import('@/views/Duels.vue'),
             meta: { title: '双人对战' },
           },
+          {
+            path: 'history',
+            name: 'duel-history',
+            component: () => import('@/views/Duels.vue'),
+            meta: { title: '对战记录' },
+          },
         ],
       },
       // ---- 状态页（入口在页脚） ----

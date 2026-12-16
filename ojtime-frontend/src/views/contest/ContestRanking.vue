@@ -5,8 +5,8 @@ import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Download, Refresh, Timer, ArrowDown, Loading, Setting } from '@element-plus/icons-vue'
 import * as XLSX from 'xlsx'
-import { getContestRanking, getContestAiAnalysisList, generateContestAiAnalysis, getContestAiAnalysisDetail } from '@/api/contest'
-import type { RankingCellVO, RankingRowVO, RankingVO, ContestAiAnalysisListItemVO, ContestAiAnalysisDetailVO, ProblemAnalysisDetailVO } from '@/types/api'
+import { getContestRanking, getContestAiAnalysisList, generateContestAiAnalysis, getContestAiAnalysisTask, getContestAiAnalysisDetail } from '@/api/contest'
+import type { RankingCellVO, RankingRowVO, RankingVO, ContestAiAnalysisListItemVO, ContestAiAnalysisDetailVO, ContestAiAnalysisTaskVO, ProblemAnalysisDetailVO } from '@/types/api'
 import { formatDateTime, contestRuleLabel } from '@/utils/format'
 import RLink from '@/components/RLink.vue'
 import { useGoBack } from '@/composables/useGoBack'
@@ -387,6 +387,7 @@ watch(() => route.params.id, () => {
 const aiDialogVisible = ref(false)
 const aiListLoading = ref(false)
 const aiGenerating = ref(false)
+const aiGenerationTask = ref<ContestAiAnalysisTaskVO | null>(null)
 const aiList = ref<ContestAiAnalysisListItemVO[]>([])
 
 /** AI 弹窗班级筛选 */
@@ -398,6 +399,16 @@ const aiForceRegenerate = ref(false)
 
 /** AI 弹窗班级选项（复用榜单的 clazzOptions） */
 const aiClazzOptions = computed(() => [...new Set(clazzOptions.value.map(clazz => clazz.name))])
+
+/** 筛选项随班级联动，避免选到其他班级的学生。 */
+const aiStudentOptions = computed(() =>
+  aiList.value
+    .filter((r) => !aiClazzFilter.value || (r.clazzName || '') === aiClazzFilter.value)
+    .map((r) => ({
+      value: r.userId,
+      label: r.realname || r.username || `#${r.userId}`,
+    })),
+)
 
 /** 当前筛选后的 AI 列表 */
 const aiFilteredList = computed<ContestAiAnalysisListItemVO[]>(() => {
@@ -417,14 +428,6 @@ const aiExpandedRows = ref<Set<number>>(new Set())
 const aiDetailLoading = ref<Set<number>>(new Set())
 /** 已加载的详情缓存 */
 const aiDetailCache = ref<Map<number, ContestAiAnalysisDetailVO>>(new Map())
-
-/** 学生选项（用于下拉选择） */
-const aiStudentOptions = computed(() =>
-  aiList.value.map((r) => ({
-    value: r.userId,
-    label: r.realname || r.username || `#${r.userId}`,
-  })),
-)
 
 async function openAiDialog() {
   aiDialogVisible.value = true
@@ -453,7 +456,7 @@ async function generateAiAnalysis() {
   aiGenerating.value = true
   try {
     // 计算要生成的学生范围：学生筛选 > 班级筛选 > 全部
-    let targetRows = ranking.value.rows
+    let targetRows = ranking.value.rows.filter((row) => !row.teacher)
     if (aiClazzFilter.value) {
       targetRows = targetRows.filter((r) => (r.clazzName || '') === aiClazzFilter.value)
     }
@@ -465,14 +468,26 @@ async function generateAiAnalysis() {
       ElMessage.warning('当前筛选条件下没有学生')
       return
     }
-    await generateContestAiAnalysis(Number(route.params.id), {
+    const contestId = Number(route.params.id)
+    let task = await generateContestAiAnalysis(contestId, {
       userIds,
       forceRegenerate: aiForceRegenerate.value,
     })
-    // 生成完成后重新加载列表
+    aiGenerationTask.value = task
+    while (task.status === 'running') {
+      await new Promise((resolve) => window.setTimeout(resolve, 2500))
+      task = await getContestAiAnalysisTask(contestId, task.taskId)
+      aiGenerationTask.value = task
+    }
     await loadAiList()
+    if (task.failed > 0) {
+      ElMessage.warning(`分析完成：成功 ${task.succeeded} 人，失败 ${task.failed} 人。可筛选失败学生后重试。`)
+    } else {
+      ElMessage.success(`学情分析已完成，共 ${task.succeeded} 人`)
+    }
   } finally {
     aiGenerating.value = false
+    aiGenerationTask.value = null
   }
 }
 
@@ -525,7 +540,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
             <span class="generated-at">生成于 {{ formatDateTime(ranking.generatedAt) }}</span>
           </div>
           <div class="ranking-actions">
-            <el-button v-if="aiAnalysisEnabled" type="primary" plain @click="openAiDialog">🤖 AI分析</el-button>
+            <el-button v-if="aiAnalysisEnabled" type="primary" plain @click="openAiDialog">🤖 {{ isHomework ? 'AI学情分析' : 'AI比赛分析' }}</el-button>
             <el-button :icon="Download" @click="exportExcel">导出</el-button>
             <el-button :icon="Refresh" @click="load">刷新</el-button>
           </div>
@@ -738,7 +753,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
     <!-- AI 分析弹窗 -->
     <el-dialog
       v-model="aiDialogVisible"
-      title="🤖 AI 比赛分析"
+      :title="`🤖 AI ${isHomework ? '学情分析' : '比赛分析'}`"
       width="900px"
       top="6vh"
       append-to-body
@@ -782,11 +797,14 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
               :loading="aiGenerating"
               @click="generateAiAnalysis"
             >
-              {{ aiGenerating ? '生成中...' : '生成分析' }}
+              {{ aiGenerating ? '生成中...' : (isHomework ? '生成学情分析' : '生成比赛分析') }}
             </el-button>
           </div>
           <div class="ai-stats">
             共 {{ aiFilteredList.length }} 人，已生成 {{ aiFilteredList.filter((i) => i.analyzed).length }} 份
+            <span v-if="aiGenerating && aiGenerationTask">
+              · 正在生成 {{ aiGenerationTask.completed }}/{{ aiGenerationTask.total }}，成功 {{ aiGenerationTask.succeeded }}，失败 {{ aiGenerationTask.failed }}
+            </span>
           </div>
         </div>
 

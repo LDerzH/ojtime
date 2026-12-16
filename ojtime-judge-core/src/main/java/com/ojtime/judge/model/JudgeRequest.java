@@ -4,6 +4,7 @@ import com.ojtime.judge.score.SubtaskConfig;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * 一次判题请求。
@@ -133,16 +134,25 @@ public class JudgeRequest {
     private int fsizeFloorKb;
 
     /**
-     * 时限宽容系数（抗抖动）：实际判定时限 = 题面时限 × 该系数。默认 1.0（不放大）。
+     * 时限宽容系数（抗抖动）：倍率宽限 = 题面时限 × 该系数。默认 1.0（不放大）。
      * <=0 视为 1.0。仅作用于时间，不影响内存。
      */
     private double toleranceFactor = 1.0;
 
+    /** 按题面时限计算的额外宽限比例（整数百分比，0 表示关闭）。 */
+    private int timeGracePercent;
+
     /**
-     * TLE/MLE 智能重试次数（抗抖动）：每测试点首次判为 TLE/MLE 时重跑该点，
-     * 最多重试该次数（即最多跑 1+retryCount 次）。默认 2。0 = 不重试。
+     * 单点重试上限。内存超限最多重试该次数，墙钟超时最多重试一次，CPU 超时直接采用结果。
+     * 默认 2。0 = 不重试。
      */
     private int retryCount = 2;
+
+    /** 提交 ID，用于关联逐点判题日志。 */
+    private Long recordId;
+
+    /** Optional non-blocking handoff to an idle judge worker. */
+    private Predicate<Runnable> spareWorker;
 
     public JudgeRequest() {
     }
@@ -412,7 +422,7 @@ public class JudgeRequest {
     }
 
     /**
-     * 时限宽容系数（抗抖动）：实际判定时限 = 题面时限 × 该系数。
+     * 时限宽容系数（抗抖动）：倍率宽限 = 题面时限 × 该系数。
      * 读取时 <=0 回退为 1.0（不放大）。仅作用于时间，不影响内存。
      */
     public double getToleranceFactor() {
@@ -423,16 +433,22 @@ public class JudgeRequest {
         this.toleranceFactor = toleranceFactor;
     }
 
-    /**
-     * 实际生效的单点时限（毫秒）= 题面时限 × 宽容系数。
-     * 用于 isolate {@code --time=}、墙钟时限、TLE 描述。
-     */
+    public void setTimeGracePercent(int timeGracePercent) {
+        this.timeGracePercent = timeGracePercent;
+    }
+
+    /** 单点 CPU 时限为倍率宽限时限加上按原题面计算的额外宽限。 */
     public int effectiveTimeLimitMs() {
-        return (int) Math.round(timeLimitMs * getToleranceFactor());
+        long scaledLimitMs = Math.round(timeLimitMs * getToleranceFactor());
+        if (timeGracePercent <= 0) {
+            return (int) scaledLimitMs;
+        }
+        long graceMs = Math.round(timeLimitMs * (timeGracePercent / 100.0));
+        return (int) (scaledLimitMs + Math.clamp(graceMs, 10L, 100L));
     }
 
     /**
-     * TLE/MLE 智能重试次数：每测试点首次判为 TLE/MLE 时重跑该点，最多重试该次数。
+     * 单点重试上限（实际重试次数还取决于超限类型）。
      * 读取时 <0 回退为 0。
      */
     public int getRetryCount() {
@@ -441,6 +457,22 @@ public class JudgeRequest {
 
     public void setRetryCount(int retryCount) {
         this.retryCount = retryCount;
+    }
+
+    public Predicate<Runnable> getSpareWorker() {
+        return spareWorker;
+    }
+
+    public void setSpareWorker(Predicate<Runnable> spareWorker) {
+        this.spareWorker = spareWorker;
+    }
+
+    public Long getRecordId() {
+        return recordId;
+    }
+
+    public void setRecordId(Long recordId) {
+        this.recordId = recordId;
     }
 
     /** 时限宽容系数默认值（1.0 = 不放大）。 */

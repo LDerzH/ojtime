@@ -20,6 +20,7 @@ import com.ojtime.web.contest.RankingService;
 import com.ojtime.web.contest.ai.dto.ContestAiAnalysisDetailVO;
 import com.ojtime.web.contest.ai.dto.ContestAiAnalysisGenerateRequest;
 import com.ojtime.web.contest.ai.dto.ContestAiAnalysisListItemVO;
+import com.ojtime.web.contest.ai.dto.ContestAiAnalysisTaskVO;
 import com.ojtime.web.contest.ai.dto.ProblemAnalysisDetailVO;
 import com.ojtime.web.contest.ai.entity.ContestAiAnalysis;
 import com.ojtime.web.contest.ai.mapper.ContestAiAnalysisMapper;
@@ -55,6 +56,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 
 /**
  * 比赛 AI 分析服务：根据学生提交代码与判题结果，调用大模型生成结构化分析报告。
@@ -94,6 +98,8 @@ public class ContestAiAnalysisService {
     private final AiProviderSettings aiProviderSettings;
     private final StorageProperties storage;
     private final ObjectMapper objectMapper;
+    private final Executor aiTaskExecutor;
+    private final Map<String, AnalysisTask> analysisTasks = new ConcurrentHashMap<>();
 
     public ContestAiAnalysisService(
             ContestAiAnalysisMapper analysisMapper,
@@ -109,7 +115,8 @@ public class ContestAiAnalysisService {
             TrainAiClient trainAiClient,
             AiProviderSettings aiProviderSettings,
             StorageProperties storage,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            @org.springframework.beans.factory.annotation.Qualifier("aiTaskExecutor") Executor aiTaskExecutor) {
         this.analysisMapper = analysisMapper;
         this.contestMapper = contestMapper;
         this.contestProblemMapper = contestProblemMapper;
@@ -124,6 +131,7 @@ public class ContestAiAnalysisService {
         this.aiProviderSettings = aiProviderSettings;
         this.storage = storage;
         this.objectMapper = objectMapper;
+        this.aiTaskExecutor = aiTaskExecutor;
     }
 
     // ------------------------------------------------------------------
@@ -218,7 +226,7 @@ public class ContestAiAnalysisService {
      *
      * @return 生成成功的学生ID列表
      */
-    public List<Long> generateAnalysis(Long contestId, Long teacherId, ContestAiAnalysisGenerateRequest req) {
+    public ContestAiAnalysisTaskVO startAnalysis(Long contestId, Long teacherId, ContestAiAnalysisGenerateRequest req) {
         if (!aiProviderSettings.isContestAnalysisEnabled()) {
             throw new IllegalStateException("榜单 AI 分析功能未开启，请联系管理员");
         }
@@ -234,43 +242,116 @@ public class ContestAiAnalysisService {
 
         // 确定要分析的学生列表
         Set<Long> targetUserIds = new HashSet<>();
+        Set<Long> eligibleStudentIds = new HashSet<>();
+        RankingVO ranking = rankingService.rankingInternal(contestId);
+        for (RankingRowVO row : ranking.getRows()) {
+            if (!row.isTeacher()) {
+                eligibleStudentIds.add(row.getUserId());
+            }
+        }
         if (req.getUserIds() != null && !req.getUserIds().isEmpty()) {
-            targetUserIds.addAll(req.getUserIds());
+            for (Long userId : req.getUserIds()) {
+                if (userId != null && eligibleStudentIds.contains(userId)) {
+                    targetUserIds.add(userId);
+                }
+            }
         } else {
             // 没有指定则取榜单全部学生
-            RankingVO ranking = rankingService.rankingInternal(contestId);
-            for (RankingRowVO row : ranking.getRows()) {
-                targetUserIds.add(row.getUserId());
-            }
+            targetUserIds.addAll(eligibleStudentIds);
         }
 
         // 已有的分析结果（用于缓存判断）
         Map<Long, ContestAiAnalysis> existingMap = force ? Map.of() : loadAnalysisMap(contestId, teacherId);
+        List<Long> pendingUserIds = targetUserIds.stream()
+                .filter(userId -> force || !existingMap.containsKey(userId))
+                .toList();
+        cleanupAnalysisTasks();
+        if (analysisTasks.values().stream().anyMatch(task -> task.isRunning()
+                && task.contestId.equals(contestId) && task.teacherId.equals(teacherId))) {
+            throw new IllegalStateException("该比赛已有学情分析任务正在运行，请稍后再试");
+        }
+        AnalysisTask task = new AnalysisTask(UUID.randomUUID().toString(), contestId, teacherId,
+                targetUserIds.size(), targetUserIds.size() - pendingUserIds.size());
+        analysisTasks.put(task.taskId, task);
+        try {
+            aiTaskExecutor.execute(() -> runAnalysisTask(task, contest, providers, pendingUserIds));
+        } catch (RuntimeException e) {
+            analysisTasks.remove(task.taskId);
+            throw new IllegalStateException("AI 分析任务暂时繁忙，请稍后重试");
+        }
+        return task.toVO();
+    }
 
-        List<Long> successIds = new ArrayList<>();
-        String lastError = null;
+    /** 查询后台分析任务进度。 */
+    public ContestAiAnalysisTaskVO getAnalysisTask(Long contestId, Long teacherId, String taskId) {
+        Contest contest = requireContest(contestId);
+        checkViewPermission(contest);
+        AnalysisTask task = analysisTasks.get(taskId);
+        if (task == null || !task.contestId.equals(contestId) || !task.teacherId.equals(teacherId)) {
+            throw new ResourceNotFoundException("分析任务不存在或已过期");
+        }
+        return task.toVO();
+    }
 
-        for (Long userId : targetUserIds) {
-            // 有缓存且不强制重生成 → 跳过
-            if (!force && existingMap.containsKey(userId)) {
-                successIds.add(userId);
-                continue;
-            }
-
+    private void runAnalysisTask(AnalysisTask task, Contest contest, List<AiProvider> providers,
+                                 List<Long> userIds) {
+        for (Long userId : userIds) {
             try {
-                generateForStudent(contest, teacherId, userId, providers);
-                successIds.add(userId);
+                generateForStudent(contest, task.teacherId, userId, providers);
+                task.succeeded++;
             } catch (Exception e) {
-                log.warn("生成比赛 AI 分析失败 contest={} user={}: {}", contestId, userId, e.getMessage());
-                lastError = e.getMessage();
+                task.failed++;
+                log.warn("生成比赛 AI 分析失败 contest={} user={}: {}", task.contestId, userId, e.getMessage());
+            } finally {
+                task.completed++;
             }
         }
+        task.status = "completed";
+        task.message = task.failed == 0 ? "分析完成" : "部分学生分析失败，可查看已生成报告后重试失败学生";
+        task.finishedAt = System.currentTimeMillis();
+    }
 
-        if (successIds.isEmpty() && lastError != null) {
-            throw new IllegalStateException("AI 分析生成失败：" + lastError);
+    private void cleanupAnalysisTasks() {
+        long expiry = System.currentTimeMillis() - Duration.ofHours(6).toMillis();
+        analysisTasks.values().removeIf(task -> !task.isRunning() && task.finishedAt > 0 && task.finishedAt < expiry);
+    }
+
+    private static final class AnalysisTask {
+        private final String taskId;
+        private final Long contestId;
+        private final Long teacherId;
+        private final int total;
+        private volatile int completed;
+        private volatile int succeeded;
+        private volatile int failed;
+        private volatile String status = "running";
+        private volatile String message = "正在生成分析";
+        private volatile long finishedAt;
+
+        private AnalysisTask(String taskId, Long contestId, Long teacherId, int total, int completed) {
+            this.taskId = taskId;
+            this.contestId = contestId;
+            this.teacherId = teacherId;
+            this.total = total;
+            this.completed = completed;
+            this.succeeded = completed;
         }
 
-        return successIds;
+        private boolean isRunning() {
+            return "running".equals(status);
+        }
+
+        private ContestAiAnalysisTaskVO toVO() {
+            ContestAiAnalysisTaskVO vo = new ContestAiAnalysisTaskVO();
+            vo.setTaskId(taskId);
+            vo.setStatus(status);
+            vo.setTotal(total);
+            vo.setCompleted(completed);
+            vo.setSucceeded(succeeded);
+            vo.setFailed(failed);
+            vo.setMessage(message);
+            return vo;
+        }
     }
 
     // ------------------------------------------------------------------

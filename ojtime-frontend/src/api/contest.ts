@@ -9,6 +9,7 @@ import type {
   ContestAiAnalysisGenerateRequest,
   ContestAiAnalysisDetailVO,
   ContestAiAnalysisListItemVO,
+  ContestAiAnalysisTaskVO,
   ParticipantVO,
   RankingVO,
   RejudgeResultVO,
@@ -121,7 +122,12 @@ export function generateContestAiAnalysis(
   id: number,
   data: ContestAiAnalysisGenerateRequest,
 ) {
-  return request.post<unknown, number[]>(`/contests/${id}/ai-analysis/generate`, data)
+  return request.post<unknown, ContestAiAnalysisTaskVO>(`/contests/${id}/ai-analysis/generate`, data)
+}
+
+/** 查询后台 AI 分析任务进度 */
+export function getContestAiAnalysisTask(id: number, taskId: string) {
+  return request.get<unknown, ContestAiAnalysisTaskVO>(`/contests/${id}/ai-analysis/tasks/${taskId}`)
 }
 
 /** 获取单个学生的详细 AI 分析报告 */

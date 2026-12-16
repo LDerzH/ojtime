@@ -6,6 +6,7 @@ import com.ojtime.web.common.ApiResult;
 import com.ojtime.web.contest.ai.dto.ContestAiAnalysisDetailVO;
 import com.ojtime.web.contest.ai.dto.ContestAiAnalysisGenerateRequest;
 import com.ojtime.web.contest.ai.dto.ContestAiAnalysisListItemVO;
+import com.ojtime.web.contest.ai.dto.ContestAiAnalysisTaskVO;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -55,11 +56,20 @@ public class ContestAiAnalysisController {
      * @return 成功生成的学生ID列表
      */
     @PostMapping("/{id}/ai-analysis/generate")
-    public ApiResult<List<Long>> generate(
+    public ApiResult<ContestAiAnalysisTaskVO> generate(
             @PathVariable Long id,
             @RequestBody ContestAiAnalysisGenerateRequest req) {
         CurrentUser cu = AuthUtils.requireUser();
-        return ApiResult.ok(service.generateAnalysis(id, cu.id(), req));
+        return ApiResult.ok(service.startAnalysis(id, cu.id(), req));
+    }
+
+    /** 查询后台生成任务的进度。 */
+    @GetMapping("/{id}/ai-analysis/tasks/{taskId}")
+    public ApiResult<ContestAiAnalysisTaskVO> task(
+            @PathVariable Long id,
+            @PathVariable String taskId) {
+        CurrentUser cu = AuthUtils.requireUser();
+        return ApiResult.ok(service.getAnalysisTask(id, cu.id(), taskId));
     }
 
     /**

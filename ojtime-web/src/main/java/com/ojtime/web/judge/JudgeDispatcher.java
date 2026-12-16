@@ -46,6 +46,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
@@ -104,6 +105,7 @@ public class JudgeDispatcher {
     private Thread dispatcherThread;
     /** 固定大小 worker 线程池：线程数 = 并发数，每个 worker 线程永久绑定一个 boxId。 */
     private ExecutorService workerPool;
+    private final SynchronousQueue<Runnable> spareCases = new SynchronousQueue<>(true);
 
     /** 调度并发数（每轮动态读取，改完下一轮生效） */
     private int concurrency() {
@@ -233,7 +235,7 @@ public class JudgeDispatcher {
                 continue;
             }
             if (record == null) {
-                sleepQuietly(pollIntervalMs());
+                runSpareCaseOrWait();
                 continue;
             }
             try {
@@ -246,6 +248,21 @@ public class JudgeDispatcher {
                 }
             }
         }
+    }
+
+    private void runSpareCaseOrWait() {
+        try {
+            Runnable testCase = spareCases.poll(pollIntervalMs(), TimeUnit.MILLISECONDS);
+            if (testCase != null) {
+                testCase.run();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private boolean tryScheduleSpareCase(Runnable testCase) {
+        return running.get() && recordMapper.selectOneWaiting() == null && spareCases.offer(testCase);
     }
 
     /** 维护线程：周期做「运行期超时回收」（与启动自愈互补）。 */
@@ -474,6 +491,7 @@ public class JudgeDispatcher {
                 spjPath,
                 record.getStd(),
                 record.getOptimize());
+        req.setRecordId(record.getId());
         req.setInteractorPath(interactorPath);
         req.setGraderPath(graderPath);
         req.setGraderHeaderDir(graderHeaderDir);
@@ -498,6 +516,7 @@ public class JudgeDispatcher {
         req.setInteractiveProcessesExtra(settingService.getJudgeInteractiveProcessesExtra(JudgeRequest.DEFAULT_INTERACTIVE_PROCESSES_EXTRA));
         // ---- 抗抖动：时限宽容系数 + TLE/MLE 智能重试（热生效，每次判题读最新值）----
         req.setToleranceFactor(settingService.getJudgeTimeToleranceFactor(JudgeRequest.DEFAULT_TOLERANCE_FACTOR));
+        req.setTimeGracePercent(settingService.getJudgeTimeGracePercent());
         req.setRetryCount(settingService.getJudgeTimeRetryCount(JudgeRequest.DEFAULT_RETRY_COUNT));
 
         // 比赛模式（备赛状态）：标记后判题机将测试数据按 <pid>.in / <pid>.out 命名，匹配 freopen
@@ -505,6 +524,9 @@ public class JudgeDispatcher {
             req.setContestModePid(problem.getPid());
         }
 
+        if ("diff".equalsIgnoreCase(checkerType) && settingService.isParallelCaseProblem(problem.getPid())) {
+            req.setSpareWorker(this::tryScheduleSpareCase);
+        }
         JudgeResult result = judgeService.judge(req, boxId);
         applyResult(record, result);
     }

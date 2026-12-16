@@ -1,65 +1,40 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { Aim, Clock, DataAnalysis, Flag, Reading, Trophy } from '@element-plus/icons-vue'
 import request from '@/api/request'
 import { getLadderMe } from '@/api/ladder'
-import CodeEditor from '@/components/CodeEditor.vue'
+import DuelEditor from '@/components/DuelEditor.vue'
 import MarkdownView from '@/components/MarkdownView.vue'
 import UserName from '@/components/UserName.vue'
-import { useSettingsStore } from '@/stores/settings'
+import { formatDuration, useDuelSession, type Match } from '@/composables/useDuelSession'
 
-interface Attempt {
-  status: string
-  passed: number
-  cases: number
-  submittedAt: string
-}
-interface Performance {
-  accepted: boolean
-  passed: number
-  cases: number
-  seconds: number
-}
-interface Match {
-  id: number
-  side: 'A' | 'B'
-  difficulty: number
-  opponentId: number
-  opponent: string
-  roundSeconds: number
-  endsAt: string
-  serverTime: string
-  problem: { pid: string; title: string; content: string }
-  attempts: Attempt[]
-  outcome: null | {
-    rating: { winner: 'A' | 'B' | 'draw' | 'void'; reason: string; deltaA: number; deltaB: number }
-    a: Performance
-    b: Performance
-  }
-}
-interface State {
-  enabled: boolean
-  queued: boolean
-  roundMinutes: number[]
-  match: Match | null
-}
-
-const router = useRouter()
-const settingsStore = useSettingsStore()
-const state = ref<State>()
+const route = useRoute()
+const historyTab = computed(() => route.name === 'duel-history')
+const { state, now, clockOffset, busy, failed, loading, queued, refresh, updateQueue } = useDuelSession()
 const rating = ref<number>()
-const busy = ref(false)
-const submitting = ref(false)
-const loading = ref(true)
-const failed = ref(false)
-const code = ref('')
-const language = ref('cpp')
-const now = ref(Date.now())
-const clockOffset = ref(0)
-const lastError = ref('')
-const match = computed(() => state.value?.match)
-const queued = computed(() => state.value?.queued)
+interface HistoryRow {
+  id: number
+  pid: string
+  title: string
+  opponent: string
+  settledAt: string
+  side: string
+  winner: string
+  delta: number
+  hasDraft: boolean
+}
+const history = ref<HistoryRow[]>([])
+const more = ref(false)
+const historyBusy = ref(false)
+const historyFailed = ref(false)
+const review = ref<Match>()
+const reviewBusy = ref(false)
+const editing = ref(false)
+const animate = ref(false)
+const arena = ref<HTMLElement>()
+let historyVersion = 0
+const match = computed(() => historyTab.value ? review.value : state.value?.match)
 const outcome = computed(() => match.value?.outcome)
 const latest = computed(() => match.value?.attempts[0])
 const pending = computed(() => ['WAITING', 'JUDGING', 'COMPILING'].includes(latest.value?.status || ''))
@@ -84,74 +59,60 @@ const statusLabels: Record<string, string> = {
   WAITING: '排队中', COMPILING: '编译中', JUDGING: '评测中', AC: '全部通过', WA: '答案错误',
   TLE: '运行超时', MLE: '内存超限', RE: '运行错误', CE: '编译失败', SE: '评测异常',
 }
-let poll = 0
-let clock = 0
-let updating = false
-let revision = 0
-
-function formatDuration(seconds: number) {
-  const total = Math.floor(seconds)
-  return [Math.floor(total / 60), total % 60].map(value => String(value).padStart(2, '0')).join(':')
-}
-
-function apply(next: State) {
-  if (next.match) {
-    now.value = Date.now()
-    clockOffset.value = Date.parse(next.match.serverTime) - now.value
+watch(() => state.value?.match, (next, previous) => {
+  if (historyTab.value) return
+  if (!next || queued.value || next.id !== previous?.id) {
+    editing.value = false
+    animate.value = false
   }
-  state.value = next
-  settingsStore.setDuelAvailability(next.enabled)
-  if (!next.enabled && !next.match) void router.replace('/ladder')
-}
+  if (next?.outcome && previous?.id === next.id && !previous.outcome) {
+    editing.value = true
+    animate.value = true
+    void loadRating()
+  }
+})
 
-async function refresh() {
-  if (updating || busy.value) return
-  updating = true
-  const startedRevision = revision
+async function loadHistory(append = false) {
+  const version = ++historyVersion
+  historyBusy.value = true
+  historyFailed.value = false
   try {
-    const next = await request.get<unknown, State>('/duels', {
-      params: { matchId: match.value?.id },
+    const rows = await request.get<unknown, HistoryRow[]>('/duels/history', {
+      params: { before: append ? history.value.at(-1)?.id : undefined },
     })
-    if (revision === startedRevision) {
-      apply(next)
-      failed.value = false
-    }
+    if (version !== historyVersion) return
+    history.value = append ? [...history.value, ...rows] : rows
+    more.value = rows.length === 10
   } catch {
-    if (revision === startedRevision) failed.value = true
+    if (version === historyVersion) historyFailed.value = true
   } finally {
-    loading.value = false
-    updating = false
+    if (version === historyVersion) historyBusy.value = false
   }
 }
 
-async function updateQueue(join: boolean) {
-  busy.value = true
-  revision++
+async function openReview(id: number) {
+  if (reviewBusy.value) return
+  reviewBusy.value = true
   try {
-    const next = join
-      ? await request.post<unknown, State>('/duels/queue')
-      : await request.delete<unknown, State>('/duels/queue')
-    apply(next)
-    failed.value = false
-  } catch {
-    // 请求层显示错误，轮询会同步实际状态。
-  } finally {
-    busy.value = false
-  }
+    review.value = await request.get<unknown, Match>('/duels/history/' + id)
+    editing.value = true
+    animate.value = false
+    window.scrollTo(0, 0)
+  } catch { /* 请求层显示错误。 */ }
+  finally { reviewBusy.value = false }
 }
 
-async function submit() {
-  if (!match.value || submitting.value || pending.value || !remaining.value || !code.value.trim()) return
-  submitting.value = true
-  lastError.value = ''
-  try {
-    await request.post('/duels/' + match.value.id + '/submissions', { language: language.value, code: code.value })
-    await refresh()
-  } catch (e) {
-    lastError.value = e instanceof Error ? e.message : '提交失败'
-  } finally {
-    submitting.value = false
-  }
+function exitReview() {
+  review.value = undefined
+  editing.value = false
+  animate.value = false
+  void loadHistory()
+}
+
+function verdict(row: HistoryRow) {
+  if (row.winner === 'void') return '取消'
+  if (row.winner === 'draw') return '平局'
+  return row.side === row.winner ? '获胜' : '落败'
 }
 
 async function loadRating() {
@@ -160,34 +121,20 @@ async function loadRating() {
   } catch { /* 请求层显示错误。 */ }
 }
 
-watch(() => match.value?.id, () => {
-  code.value = ''
-  lastError.value = ''
-})
-watch(() => outcome.value?.rating.winner, winner => {
-  if (winner) void loadRating()
-})
-
 onMounted(() => {
-  void refresh()
-  void loadRating()
-  poll = window.setInterval(refresh, 3000)
-  clock = window.setInterval(() => { now.value = Date.now() }, 200)
-})
-onBeforeUnmount(() => {
-  window.clearInterval(poll)
-  window.clearInterval(clock)
+  if (historyTab.value) void loadHistory()
+  else void loadRating()
 })
 </script>
 
 <template>
   <main class="duels">
-    <header class="duel-banner" :class="{ compact: match && !outcome }">
+    <header class="duel-banner" :class="{ compact: match && (!outcome || editing) }">
       <div class="banner-copy">
-        <h1>双人对战</h1>
-        <p>同题对决，率先通过即获胜。</p>
+        <h1>{{ historyTab ? '对战记录' : '双人对战' }}</h1>
+        <p v-if="!historyTab">同题对决，率先通过即获胜。</p>
       </div>
-      <div class="banner-rating">
+      <div v-if="!historyTab" class="banner-rating">
         <el-icon><Trophy /></el-icon>
         <div><span>我的天梯分</span><strong>{{ rating ?? '—' }}</strong></div>
       </div>
@@ -198,32 +145,43 @@ onBeforeUnmount(() => {
     <div v-if="loading" class="panel lobby"><el-skeleton :rows="3" animated /></div>
 
     <template v-else>
-      <section v-if="outcome && match" class="panel result" aria-live="polite">
+      <section v-if="outcome && match" class="panel result" :class="{ reveal: animate, victory: outcome.rating.winner === match.side }" aria-live="polite">
+        <div v-if="animate && outcome.rating.winner === match.side" class="sparks" aria-hidden="true">
+          <i v-for="n in 24" :key="n" :style="{ left: (n * 37 % 100) + '%', animationDelay: (n % 6) * 65 + 'ms' }" />
+        </div>
         <div class="result-head">
-          <div><h2>{{ resultLabel }}</h2><p>{{ outcome.rating.reason }} · {{ match.problem.title }}</p></div>
+          <div class="result-title">
+            <el-icon class="medal"><Trophy v-if="outcome.rating.winner === match.side" /><Flag v-else /></el-icon>
+            <div><h2>{{ resultLabel }}</h2><p>{{ outcome.rating.reason }} · {{ match.problem.title }}</p></div></div>
           <strong class="rating-change" :class="{ loss: (delta ?? 0) < 0 }">
             {{ (delta ?? 0) > 0 ? '+' : '' }}{{ delta ?? 0 }} <small>Elo</small>
           </strong>
         </div>
         <div class="result-players">
           <div v-for="player in performances" :key="player.label" class="player">
-            <span>{{ player.label }}</span>
+            <span>{{ player.label === '你' ? '你' : match.opponent }}</span>
             <strong>{{ player.accepted ? '全部通过' : `通过 ${player.passed} 个测试点` }}</strong>
             <time v-if="player.accepted || player.passed > 0">{{ formatDuration(player.seconds) }}</time>
           </div>
         </div>
+        <div class="result-actions">
+          <el-button v-if="!editing" type="primary" @click="editing = true">继续写代码</el-button>
+          <template v-else>
+            <el-button type="primary" @click="arena?.scrollIntoView({ block: 'start' })">继续写代码</el-button>
+            <el-button @click="exitReview">{{ historyTab ? '返回记录' : '返回大厅' }}</el-button>
+            <el-button v-if="!historyTab && state?.enabled" :loading="busy" @click="updateQueue(true)">再来一场</el-button>
+          </template>
+        </div>
       </section>
 
-      <div v-if="state?.enabled && (!match || outcome)" class="lobby-grid">
+      <div v-if="!historyTab && state?.enabled && (!match || outcome) && !editing" class="lobby-grid">
         <section class="panel lobby">
           <div class="section-icon"><el-icon><Aim /></el-icon></div>
           <h2>{{ queued ? '正在寻找对手' : '排位匹配' }}</h2>
-          <p v-if="queued">请保持页面打开。匹配成功后会公布本场题目和时限。</p>
+          <p v-if="queued">浏览站内其他页面时也会继续匹配。</p>
           <p v-else>系统参考双方天梯分随机抽题，两人作答同一道题。</p>
-          <div v-if="queued" class="search-status" role="status"><i /> 等待对手加入</div>
-          <div class="lobby-actions">
-            <el-button v-if="queued" size="large" :loading="busy" @click="updateQueue(false)">取消匹配</el-button>
-            <el-button v-else type="primary" size="large" :disabled="failed" :loading="busy" @click="updateQueue(true)">
+          <div v-if="!queued" class="lobby-actions">
+            <el-button type="primary" size="large" :disabled="failed" :loading="busy" @click="updateQueue(true)">
               {{ outcome ? '再来一场' : '开始匹配' }}
             </el-button>
           </div>
@@ -242,8 +200,22 @@ onBeforeUnmount(() => {
         </aside>
       </div>
 
-      <template v-else-if="match && !outcome">
-        <section class="panel match-bar">
+      <section v-if="historyTab && !review" class="panel history">
+        <p v-if="!history.length && !historyBusy && !historyFailed">完成第一场对战后，可以在这里查看结果、继续写代码。</p>
+        <button v-for="row in history" :key="row.id" class="history-row" :disabled="reviewBusy" @click="openReview(row.id)">
+          <strong :class="{ won: row.side === row.winner }">{{ verdict(row) }}</strong>
+          <span class="row-info">{{ row.pid }} · {{ row.title }}
+            <small>对手 {{ row.opponent }} · {{ new Date(row.settledAt).toLocaleString('zh-CN', { hour12: false }) }}</small>
+          </span>
+          <b>{{ row.delta > 0 ? '+' : '' }}{{ row.delta }} Elo</b>
+          <span class="resume">{{ row.hasDraft ? '继续写代码' : '查看对战' }} ›</span>
+        </button>
+        <el-button v-if="more || historyBusy || historyFailed" text :loading="historyBusy" @click="loadHistory(!!history.length)">
+          {{ historyFailed ? '重试' : '加载更多' }}
+        </el-button>
+      </section>
+      <template v-if="match && (!outcome || editing)">
+        <section v-if="!outcome" class="panel match-bar">
           <div><span>对战 #{{ match.id }} · 难度 {{ match.difficulty }}<template v-if="match.roundSeconds"> · 限时 {{ Math.round(match.roundSeconds / 60) }} 分钟</template></span>
             <strong>你 <small>对阵</small> <UserName :user-id="match.opponentId" :name="match.opponent" /></strong>
           </div>
@@ -252,29 +224,18 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <div class="arena">
+        <div ref="arena" class="arena">
           <article class="panel problem">
             <header class="pane-header"><el-icon><Reading /></el-icon><h2>{{ match.problem.pid }} {{ match.problem.title }}</h2></header>
             <div class="statement"><MarkdownView :content="match.problem.content" /></div>
           </article>
 
           <section class="panel submission">
-            <header class="pane-header">
-              <h2>提交代码</h2>
-              <el-select v-model="language" aria-label="提交语言" class="language">
-                <el-option label="C++" value="cpp" /><el-option label="Python" value="python" /><el-option label="Java" value="java" />
-              </el-select>
-            </header>
-            <CodeEditor v-model="code" :language="language" :readonly="!remaining" height="380px" aria-label="对战代码" placeholder="在这里编写你的代码" />
-            <div class="submit-bar">
-              <small role="status">{{ lastError || (pending ? '代码正在评测' : '') }}</small>
-              <el-button type="primary" :disabled="!remaining || pending || !code.trim()" :loading="submitting" @click="submit">
-                提交评测
-              </el-button>
-            </div>
+            <DuelEditor :key="match.id" :match-id="match.id" :problem-id="match.problem.id"
+              :practice="!!outcome" :locked="!outcome && (!remaining || pending)" @submitted="refresh" />
             <div v-if="match.attempts.length" class="attempts" aria-label="本场提交">
               <div v-for="(attempt, index) in match.attempts" :key="attempt.submittedAt" class="attempt">
-                <span>第 {{ match.attempts.length - index }} 次提交</span>
+                <span>对战第 {{ match.attempts.length - index }} 次提交</span>
                 <strong :class="{ accepted: attempt.status === 'AC' }">{{ statusLabels[attempt.status] || attempt.status }}</strong>
                 <span>{{ attempt.cases ? `${attempt.passed} / ${attempt.cases} 个测试点` : '—' }}</span>
               </div>
@@ -324,18 +285,13 @@ h2 { margin: 0; font-size: 21px; line-height: 1.32; }
   display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 16px;
   border-radius: 10px; font-size: 22px; color: var(--el-color-primary); background: var(--el-color-primary-light-9);
 }
-.search-status { display: flex; align-items: center; gap: 12px; margin-top: 24px; }
 .lobby-actions { margin-top: 20px; }
-.search-status { color: var(--el-color-primary); }
-.search-status i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 1.4s infinite alternate; }
-@keyframes pulse { to { opacity: .32; } }
-@media (prefers-reduced-motion: reduce) { .search-status i { animation: none; } }
 .rules dl { display: grid; gap: 18px; margin: 24px 0 0; }
 .rules dl > div { display: flex; gap: 12px; align-items: baseline; }
 .rules .el-icon { color: var(--el-color-primary); }
 .rules dt { font-weight: 650; }
 .rules dd { margin: 4px 0 0; font-size: 14px; }
-.result-head, .match-bar, .pane-header, .submit-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.result-head, .match-bar, .pane-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .result-head p { margin: 5px 0 0; }
 .rating-change { font-size: 32px; color: var(--el-color-success); white-space: nowrap; }
 .rating-change.loss, .round-clock.urgent { color: var(--el-color-danger); }
@@ -352,10 +308,9 @@ h2 { margin: 0; font-size: 21px; line-height: 1.32; }
 .pane-header { padding: 14px 18px; border-bottom: 1px solid var(--el-border-color); }
 .problem .pane-header { justify-content: flex-start; }
 .pane-header h2 { font-size: 18px; min-width: 0; overflow-wrap: anywhere; }
-.language { width: 115px; }
+
 .statement { padding: 16px 20px; overflow: auto; max-height: 640px; }
-.submit-bar { padding: 12px 16px; }
-.submit-bar small { color: var(--el-text-color-secondary); }
+
 .attempts { padding: 0 16px 12px; max-height: 206px; overflow: auto; }
 .attempt { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--el-border-color-lighter); font-size: 13px; }
 .attempt .accepted { color: var(--el-color-success); }
@@ -363,5 +318,46 @@ h2 { margin: 0; font-size: 21px; line-height: 1.32; }
   .lobby-grid, .arena { grid-template-columns: minmax(0, 1fr); }
   .statement { max-height: none; }
   .compact .banner-rating { border: 0; background: none; padding: 0; }
+}
+.arena { scroll-margin-top: 88px; }
+.history { padding: 22px; }
+.history h2 { margin-bottom: 12px; }
+.history-row {
+  width: 100%; display: grid; grid-template-columns: 52px 1fr auto 108px; gap: 14px;
+  padding: 16px 8px; border: 0; border-top: 1px solid var(--el-border-color-lighter);
+  align-items: center; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer;
+}
+.history-row:hover, .history-row:focus-visible { background: var(--el-fill-color-light); }
+.history-row strong { color: var(--el-text-color-secondary); }
+.history-row .won { color: var(--el-color-success); }
+.row-info, .player span { overflow-wrap: anywhere; }
+.row-info small { display: block; margin-top: 6px; color: var(--el-text-color-secondary); }
+.resume { text-align: right; color: var(--el-color-primary); }
+.result { position: relative; overflow: hidden; }
+.result-title, .result-actions { display: flex; align-items: center; gap: 14px; }
+.result-actions { flex-wrap: wrap; margin-top: 18px; gap: 8px; }
+.result-actions .el-button { margin: 0; }
+.medal { padding: 12px; border-radius: 50%; font-size: 27px; color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
+.victory .medal { color: #a96007; background: linear-gradient(145deg,#fff2bc,#f7c86d); box-shadow: 0 0 0 5px #efb93f21; }
+.victory { background: radial-gradient(ellipse at top left, #fbc7501a, transparent 60%), var(--el-bg-color); }
+.sparks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.sparks i { position: absolute; top: -12px; width: 6px; height: 10px; background: #edb339; }
+.sparks i:nth-child(3n) { background: #7598ff; }
+.sparks i:nth-child(3n+1) { background: #49c7ae; }
+@media (prefers-reduced-motion: no-preference) {
+  .reveal .medal { animation: award .65s cubic-bezier(.22,1.45,.5,1) both; }
+  .reveal .rating-change { animation: arrive .48s .28s both; }
+  .reveal .player { animation: arrive .45s .12s both; }
+  .reveal .player + .player { animation-delay: .22s; }
+  .sparks i { animation: fall 1.6s ease-in both; }
+}
+@keyframes award { from { opacity: 0; transform: scale(.35) rotate(-36deg); } }
+@keyframes arrive { from { opacity: 0; transform: translateY(12px); } }
+@keyframes fall { to { opacity: 0; transform: translate(32px, 320px) rotate(440deg); } }
+@media (max-width: 600px) {
+  .history-row { grid-template-columns: 1fr auto; gap: 8px; }
+  .row-info { grid-row: 2; }
+  .result-head { flex-wrap: wrap; }
+  .result-title { min-width: 0; overflow-wrap: anywhere; }
 }
 </style>

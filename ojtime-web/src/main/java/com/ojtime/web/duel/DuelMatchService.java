@@ -16,9 +16,15 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 @Service
 public class DuelMatchService {
+    private static final UUID LEGACY_PAGE = new UUID(0, 0);
+    private static final String LIVE_PAGE = """
+            EXISTS (SELECT FROM duel_queue_page p WHERE p.user_id = q.user_id
+                    AND NOT p.paused AND p.heartbeat_at > now() - interval '12 seconds')
+            """;
     private final JdbcTemplate jdbc;
     private final RecordService records;
     private final ObjectMapper json;
@@ -37,7 +43,7 @@ public class DuelMatchService {
             return Duration.between(start, end).toNanos() / 1_000_000_000.0;
         }
     }
-    public record Problem(String pid, String title, String content) {}
+    public record Problem(long id, String pid, String title, String content) {}
     public record Attempt(long userId, String status, int passed, int cases, OffsetDateTime submittedAt) {
         boolean pending() {
             return List.of("WAITING", "COMPILING", "JUDGING").contains(status);
@@ -46,9 +52,9 @@ public class DuelMatchService {
     public record Performance(boolean accepted, int passed, int cases, double seconds) {}
     public record Outcome(DuelRules.Result rating, Performance a, Performance b) {}
     private record MatchProblem(long id, int difficulty) {}
-    public record State(boolean enabled, boolean queued, MatchView match, List<Integer> roundMinutes) {
+    public record State(boolean enabled, boolean queued, MatchView match, List<Integer> roundMinutes, long waitSeconds) {
         State(boolean enabled, boolean queued, MatchView match) {
-            this(enabled, queued, match, DuelRules.ROUND_MINUTES);
+            this(enabled, queued, match, DuelRules.ROUND_MINUTES, 0);
         }
     }
     public record MatchView(long id, int difficulty, String side, long opponentId, String opponent,
@@ -57,6 +63,11 @@ public class DuelMatchService {
 
     @Transactional
     public State join(long user) {
+        return join(user, null);
+    }
+
+    @Transactional
+    public State join(long user, UUID ticket) {
         jdbc.execute(SystemSettingService.DUEL_MATCHMAKING_LOCK);
         if (!settings.isDuelEnabled()) throw new AccessDeniedException("双人对战暂未开放");
         Match current = latest(user);
@@ -69,24 +80,22 @@ public class DuelMatchService {
         List<Long> peers = jdbc.queryForList("""
                 SELECT q.user_id FROM duel_queue q JOIN users u ON u.id = q.user_id
                 WHERE q.user_id <> ? AND NOT coalesce(u.contest_mode, false)
-                  AND q.heartbeat_at > now() - interval '25 seconds'
+                  AND %s
                 ORDER BY q.queued_at, q.user_id LIMIT 1 FOR UPDATE OF q
-                """, Long.class, user);
+                """.formatted(LIVE_PAGE), Long.class, user);
         Long peer = peers.isEmpty() ? null : peers.getFirst();
         int ownRating = rating(user);
         long averageRating = peer == null ? ownRating : ((long) ownRating + rating(peer)) / 2;
         int floor = DuelRules.preferredDifficultyFloor(averageRating);
         MatchProblem problem = pickProblem(floor);
         if (peer == null) {
-            // difficulty 列保留给现有表结构；统一排队从匹配双方的积分重新抽题。
+            jdbc.update("DELETE FROM duel_queue q WHERE user_id = ? AND NOT " + LIVE_PAGE, user);
+            jdbc.update("INSERT INTO duel_queue (user_id, difficulty) VALUES (?, 0) ON CONFLICT DO NOTHING", user);
             jdbc.update("""
-                    INSERT INTO duel_queue (user_id, difficulty) VALUES (?, 0)
-                    ON CONFLICT (user_id) DO UPDATE SET difficulty = 0,
-                      queued_at = CASE WHEN duel_queue.heartbeat_at > now() - interval '25 seconds'
-                                      THEN duel_queue.queued_at ELSE now() END,
-                      heartbeat_at = now()
-                    """, user);
-            return new State(true, true, null);
+                    INSERT INTO duel_queue_page (user_id, ticket) VALUES (?, ?)
+                    ON CONFLICT (user_id, ticket) DO UPDATE SET paused = false, heartbeat_at = now()
+                    """, user, ticket == null ? LEGACY_PAGE : ticket);
+            return state(user, null, ticket);
         }
         jdbc.update("""
                 INSERT INTO duel_match (player_a, player_b, difficulty, problem_id, started_at, ends_at)
@@ -116,6 +125,11 @@ public class DuelMatchService {
 
     @Transactional
     public State state(long user, Long matchId) {
+        return state(user, matchId, null);
+    }
+
+    @Transactional
+    public State state(long user, Long matchId, UUID ticket) {
         if (!settings.isDuelEnabled()) {
             Match match = latest(user);
             if (match != null && (match.result() == null || Objects.equals(match.id(), matchId))) {
@@ -123,15 +137,128 @@ public class DuelMatchService {
             }
             return new State(false, false, null);
         }
+        UUID page = ticket == null ? LEGACY_PAGE : ticket;
         var queued = jdbc.queryForList("""
-                UPDATE duel_queue SET heartbeat_at = now()
-                WHERE user_id = ? AND heartbeat_at > now() - interval '25 seconds' RETURNING user_id
-                """, Long.class, user);
-        return queued.isEmpty() ? view(user, latest(user), true) : new State(true, true, null);
+                SELECT floor(extract(epoch FROM now() - q.queued_at))::bigint
+                FROM duel_queue q WHERE q.user_id = ? AND %s FOR UPDATE
+                """.formatted(LIVE_PAGE), Long.class, user);
+        if (!queued.isEmpty()) {
+            int active = jdbc.update("""
+                    INSERT INTO duel_queue_page (user_id, ticket) VALUES (?, ?)
+                    ON CONFLICT (user_id, ticket) DO UPDATE SET heartbeat_at = now()
+                    WHERE NOT duel_queue_page.paused
+                    """, user, page);
+            if (active == 1) {
+                jdbc.update("UPDATE duel_queue SET heartbeat_at = now() WHERE user_id = ?", user);
+                return new State(true, true, null, DuelRules.ROUND_MINUTES, queued.getFirst());
+            }
+        }
+        return view(user, latest(user), true);
     }
 
-    public void leave(long user) {
-        jdbc.update("DELETE FROM duel_queue WHERE user_id = ?", user);
+    public record History(long id, String pid, String title, String opponent, OffsetDateTime settledAt,
+                          String side, String winner, int delta, boolean hasDraft) {}
+
+    public List<History> history(long user, long before) {
+        return jdbc.query("""
+                SELECT m.id, p.pid, p.title, u.username, m.settled_at,
+                       CASE WHEN m.player_a = ? THEN 'A' ELSE 'B' END,
+                       m.result #>> '{rating,winner}',
+                       CASE WHEN m.player_a = ? THEN m.result #>> '{rating,deltaA}'
+                            ELSE m.result #>> '{rating,deltaB}' END,
+                       coalesce(d.code <> '', false)
+                FROM duel_match m JOIN problem p ON p.id = m.problem_id
+                JOIN users u ON u.id = CASE WHEN m.player_a = ? THEN m.player_b ELSE m.player_a END
+                LEFT JOIN duel_draft d ON d.match_id = m.id AND d.user_id = ?
+                WHERE (m.player_a = ? OR m.player_b = ?) AND m.result IS NOT NULL AND m.id < ?
+                ORDER BY m.id DESC LIMIT 10
+                """, (rs, n) -> new History(rs.getLong(1), rs.getString(2), rs.getString(3),
+                rs.getString(4), rs.getObject(5, OffsetDateTime.class), rs.getString(6),
+                rs.getString(7), rs.getInt(8), rs.getBoolean(9)), user, user, user, user, user, user, before);
+    }
+
+    private Match participant(long user, long id) {
+        return jdbc.query("SELECT * FROM duel_match WHERE id = ? AND (player_a = ? OR player_b = ?)",
+                this::mapMatch, id, user, user).stream().findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("对战不存在"));
+    }
+
+    public MatchView review(long user, long id) {
+        Match match = participant(user, id);
+        if (match.result() == null) throw new IllegalArgumentException("对战尚未结束");
+        return view(user, match, settings.isDuelEnabled()).match();
+    }
+
+    public record Draft(String language, String code, long revision) {}
+
+    public Draft draft(long user, long id) {
+        participant(user, id);
+        var saved = jdbc.query("SELECT language, code, revision FROM duel_draft WHERE match_id = ? AND user_id = ?",
+                (rs, n) -> new Draft(rs.getString(1), rs.getString(2), rs.getLong(3)), id, user);
+        if (!saved.isEmpty()) return saved.getFirst();
+        var last = jdbc.queryForList("""
+                SELECT r.id FROM duel_submission s JOIN record r ON r.id = s.record_id
+                WHERE s.match_id = ? AND r.user_id = ? AND NOT coalesce(r.canceled, false)
+                ORDER BY s.submitted_at DESC, r.id DESC LIMIT 1
+                """, Long.class, id, user);
+        if (!last.isEmpty()) {
+            var record = records.getRecord(last.getFirst());
+            if (record != null && record.getCode() != null) {
+                return new Draft(record.getLanguage(), record.getCode(), 0);
+            }
+        }
+        return new Draft("cpp", "", 0);
+    }
+
+    public long saveDraft(long user, long id, Draft draft) {
+        participant(user, id);
+        if (draft.language() == null || !List.of("cpp", "java", "python").contains(draft.language())
+                || draft.code() == null || draft.code().length() > 200_000 || draft.revision() < 0) {
+            throw new IllegalArgumentException("草稿语言或长度无效");
+        }
+        int changed = draft.revision() == 0
+                ? jdbc.update("""
+                    INSERT INTO duel_draft (match_id, user_id, language, code, revision)
+                    VALUES (?, ?, ?, ?, 1) ON CONFLICT DO NOTHING
+                    """, id, user, draft.language(), draft.code())
+                : jdbc.update("""
+                    UPDATE duel_draft SET language = ?, code = ?, revision = revision + 1
+                    WHERE match_id = ? AND user_id = ? AND revision = ?
+                    """, draft.language(), draft.code(), id, user, draft.revision());
+        return changed == 1 ? draft.revision() + 1 : 0;
+    }
+
+    @Transactional
+    public void leave(long user, UUID ticket) {
+        jdbc.execute(SystemSettingService.DUEL_MATCHMAKING_LOCK);
+        jdbc.update("""
+                DELETE FROM duel_queue q WHERE user_id = ? AND EXISTS (
+                    SELECT FROM duel_queue_page p WHERE p.user_id = q.user_id AND p.ticket = ? AND NOT p.paused
+                )
+                """, user, ticket == null ? LEGACY_PAGE : ticket);
+    }
+
+    @Transactional
+    public void pause(long user, UUID ticket) {
+        jdbc.execute(SystemSettingService.DUEL_MATCHMAKING_LOCK);
+        jdbc.update("""
+                INSERT INTO duel_queue_page (user_id, ticket, paused)
+                SELECT user_id, ?, true FROM duel_queue WHERE user_id = ? FOR UPDATE
+                ON CONFLICT (user_id, ticket) DO UPDATE SET paused = true
+                """, ticket, user);
+    }
+
+    @Transactional
+    public State resume(long user, UUID previous, UUID ticket) {
+        jdbc.queryForList("SELECT user_id FROM duel_queue WHERE user_id = ? FOR UPDATE", user);
+        jdbc.update("""
+                INSERT INTO duel_queue_page (user_id, ticket)
+                SELECT user_id, ? FROM duel_queue_page
+                WHERE user_id = ? AND ticket = ? AND heartbeat_at > now() - interval '25 seconds'
+                ON CONFLICT DO NOTHING
+                """, ticket, user, previous);
+        jdbc.update("UPDATE duel_queue_page SET paused = true WHERE user_id = ? AND ticket = ?", user, previous);
+        return state(user, null, ticket);
     }
 
     @Transactional
@@ -278,7 +405,7 @@ public class DuelMatchService {
         long opponentId = sideA ? match.b() : match.a();
         var opponent = jdbc.queryForObject("SELECT username FROM users WHERE id = ?", String.class, opponentId);
         var problem = jdbc.queryForObject("SELECT pid, title, content FROM problem WHERE id = ?",
-                (rs, n) -> new Problem(rs.getString(1), rs.getString(2), rs.getString(3)), match.problemId());
+                (rs, n) -> new Problem(match.problemId(), rs.getString(1), rs.getString(2), rs.getString(3)), match.problemId());
         var attempts = attempts(match.id()).stream().filter(a -> a.userId() == user).toList().reversed();
         Outcome outcome = null;
         if (match.result() != null) {

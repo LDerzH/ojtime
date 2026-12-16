@@ -20,6 +20,7 @@ import com.ojtime.judge.score.SubtaskScorer;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -30,6 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -81,6 +83,8 @@ import java.util.regex.Pattern;
  * 以 {@code sudo -n} 前缀执行。</p>
  */
 public class IsolateSandbox {
+
+    private static final System.Logger LOG = System.getLogger(IsolateSandbox.class.getName());
 
     /** sudo 可执行文件绝对路径 */
     private static final String SUDO = "/usr/bin/sudo";
@@ -256,20 +260,11 @@ public class IsolateSandbox {
                 //    （cp 直接在两箱之间拷贝产物，运行箱 cgroup 全新 → memory.peak 从 0 开始）
                 init(studentRunBox);
                 runInited = true;
-                String suffix = lang.compileProductSuffix();
-                if (suffix == null || suffix.isEmpty()) {
-                    sudoCp(compileBoxDir.resolve(productName), runBoxDir.resolve(productName));
-                } else {
-                    // Java 等多产物语言：把编译箱中所有同后缀产物（如全部 .class）拷入运行箱
-                    for (String name : listBoxFilesBySuffix(compileBoxDir, suffix)) {
-                        sudoCp(compileBoxDir.resolve(name), runBoxDir.resolve(name));
-                    }
-                }
+                populateRunBox(runBoxDir, metaDir, compileBoxDir, lang, req);
             } else {
-                // 解释型语言（Python）：无编译箱，源码直接写进运行箱，从运行箱开始
                 init(studentRunBox);
                 runInited = true;
-                writeSourceFile(req.getSourceCode(), metaDir, runBoxDir, srcName);
+                populateRunBox(runBoxDir, metaDir, null, lang, req);
             }
 
             // 4. SPJ：编译题目自带 checker（一次），失败判 SE（题目配置错误，非学生问题）
@@ -315,40 +310,23 @@ public class IsolateSandbox {
 
             // 6. 逐测试点运行（学生程序在运行箱，SPJ 的 checker 在 checker 箱）
             int[] caseScores = resolveCaseScores(req, cases.size());
-            List<CaseResult> results = new ArrayList<>(cases.size());
-            // 重试前重建运行箱（新增 cgroup → memory.peak/cg-oom-killed 归零，并重新拷入产物），
-            // 否则同一箱内多次 --run 会带着上一次的 cgroup 峰值/oom 标记（导致重试误判 MLE）。
-            final boolean compiled = lang.needsCompile();
-            final Path cBoxDir = compiled ? Path.of(BOX_ROOT, String.valueOf(studentCompileBox), "box") : null;
-            final String productSuffix = lang.compileProductSuffix();
-            final int runBoxId = studentRunBox;
-            final Path finalRunBoxDir = runBoxDir;
-            final Path finalMetaDir = metaDir;
-            final String finalSrcName = srcName;
-            final String finalProductName = productName;
-            Runnable reinitRunBox = () -> {
-                try {
-                    cleanup(runBoxId);
-                    init(runBoxId);
-                    if (compiled) {
-                        if (productSuffix == null || productSuffix.isEmpty()) {
-                            sudoCp(cBoxDir.resolve(finalProductName), finalRunBoxDir.resolve(finalProductName));
-                        } else {
-                            for (String name : listBoxFilesBySuffix(cBoxDir, productSuffix)) {
-                                sudoCp(cBoxDir.resolve(name), finalRunBoxDir.resolve(name));
-                            }
-                        }
-                    } else {
-                        writeSourceFile(req.getSourceCode(), finalMetaDir, finalRunBoxDir, finalSrcName);
-                    }
-                } catch (IOException e) {
-                    throw new RuntimeException("重建运行箱失败: " + e, e);
+            Path sharedMetaDir = metaDir;
+            Path compileDir = lang.needsCompile() ? Path.of(BOX_ROOT, String.valueOf(studentCompileBox), "box") : null;
+            Path finalCheckerDir = checkerBoxDir;
+            boolean finalTestlibChecker = testlibChecker;
+            int spareBox = boxId * 4 + 3;
+            Runnable reinitRunBox = () -> resetRunBox(studentRunBox, runBoxDir, sharedMetaDir,
+                    compileDir, lang, req);
+            boolean parallel = "diff".equalsIgnoreCase(req.getCheckerType()) && req.getSpareWorker() != null;
+            List<CaseResult> results = CaseExecution.run(cases.size(), i -> {
+                if (parallel && i > 0) {
+                    // A pilot case has the same clean starting state on either worker.
+                    reinitRunBox.run();
                 }
-            };
-            for (int i = 0; i < cases.size(); i++) {
-                TestCase tc = cases.get(i);
-                results.add(runCaseWithRetry(studentRunBox, runBoxDir, checkerBox, checkerBoxDir, metaDir, req, tc, spj, testlibChecker, runCmd, lang, reinitRunBox));
-            }
+                return runCaseWithRetry(studentRunBox, runBoxDir, checkerBox, finalCheckerDir,
+                        sharedMetaDir, req, cases.get(i), spj, finalTestlibChecker, runCmd, lang, reinitRunBox);
+            }, i -> runSpareCase(spareBox, sharedMetaDir, compileDir, req, cases.get(i), runCmd, lang),
+                    parallel ? req.getSpareWorker() : null);
 
             // 7. 汇总（按测试点给分：AC 得该点满分，其余 0；配置了子任务则按子任务分组计分）
             return aggregate(results, caseScores, req.getSubtasks());
@@ -1487,39 +1465,92 @@ public class IsolateSandbox {
         }
     }
 
-    /**
-     * 运行单个测试点，带 TLE/MLE 智能重试（抗抖动）：
-     *
-     * <p>首次结果为 TLE/MLE 时，重跑同一测试点（重新给完整时限、重新执行学生程序），
-     * 最多重试 {@link JudgeRequest#getRetryCount()} 次；期间一旦出现非 TLE/MLE 的结果
-     * （AC/WA/RE/SE）即立即采用并停止重试。只对 TLE/MLE 重试，其它状态一律不重试。</p>
-     *
-     * <p>采用「最好结果」：优先保留非 TLE/MLE 的首次出现；若全部重试后仍 TLE/MLE，
-     * 记首次的失败态。</p>
-     */
+    private CaseResult runSpareCase(int boxId, Path parentMetaDir, Path compileDir,
+                                    JudgeRequest req, TestCase testCase, List<String> runCmd,
+                                    Language lang) throws IOException {
+        Path metaDir = Files.createTempDirectory(parentMetaDir, "spare-");
+        Path runDir = Path.of(BOX_ROOT, String.valueOf(boxId), "box");
+        try {
+            init(boxId);
+            populateRunBox(runDir, metaDir, compileDir, lang, req);
+            return runCaseWithRetry(boxId, runDir, -1, null, metaDir, req, testCase, false, false, runCmd,
+                    lang, () -> resetRunBox(boxId, runDir, metaDir, compileDir, lang, req));
+        } finally {
+            cleanup(boxId);
+            deleteQuietly(metaDir);
+        }
+    }
+
+    private void resetRunBox(int boxId, Path runDir, Path metaDir, Path compileDir,
+                             Language lang, JudgeRequest req) {
+        try {
+            cleanup(boxId);
+            init(boxId);
+            populateRunBox(runDir, metaDir, compileDir, lang, req);
+        } catch (IOException e) {
+            throw new UncheckedIOException("重建运行箱失败", e);
+        }
+    }
+
+    private void populateRunBox(Path runDir, Path metaDir, Path compileDir,
+                                Language lang, JudgeRequest req) throws IOException {
+        if (compileDir == null) {
+            writeSourceFile(req.getSourceCode(), metaDir, runDir, lang.sourceFileName());
+            return;
+        }
+        String suffix = lang.compileProductSuffix();
+        if (suffix == null || suffix.isEmpty()) {
+            String product = lang.compileProductName();
+            sudoCp(compileDir.resolve(product), runDir.resolve(product));
+            return;
+        }
+        for (String name : listBoxFilesBySuffix(compileDir, suffix)) {
+            sudoCp(compileDir.resolve(name), runDir.resolve(name));
+        }
+    }
+
+    /** 单点重试耗尽时保留首次超限结果，其他测试点继续正常判题。 */
     private CaseResult runCaseWithRetry(int boxId, Path boxDir, int checkerBoxId, Path checkerBoxDir,
                                         Path metaDir, JudgeRequest req, TestCase tc, boolean spj, boolean testlib,
                                         List<String> runCmd, Language lang, Runnable reinitRunBox) throws IOException {
-        int retries = req.getRetryCount();
         CaseResult first = null;
-        for (int attempt = 0; attempt <= retries; attempt++) {
-            if (attempt > 0) {
-                // 重跑前重建运行箱：新增 cgroup（memory.peak/cg-oom-killed 归零）+ 重新拷入产物，
-                // 避免上一次 TLE/MLE 的 cgroup 残留影响本次判定。
+        for (int attempt = 1; ; attempt++) {
+            long startNanos = System.nanoTime();
+            if (attempt > 1) {
+                // 重建运行箱，清除上一次运行的 cgroup 内存统计和 OOM 标记。
                 reinitRunBox.run();
             }
-            CaseResult r = runCase(boxId, boxDir, checkerBoxId, checkerBoxDir, metaDir, req, tc, spj, testlib, runCmd, lang);
-            JudgeStatus st = r.getStatus();
-            // 非 TLE/MLE（含 AC/WA/RE/CE/SE/PE）→ 立即采用，不再重试
-            if (st != JudgeStatus.TLE && st != JudgeStatus.MLE) {
-                return r;
+            CaseResult result = runCase(boxId, boxDir, checkerBoxId, checkerBoxDir, metaDir, req, tc, spj, testlib, runCmd, lang);
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+            JudgeStatus status = result.getStatus();
+            boolean retry = shouldRetryCase(status, result.getTimeMs(), req.effectiveTimeLimitMs(),
+                    attempt, req.getRetryCount());
+            LOG.log(System.Logger.Level.INFO,
+                    "判题测试点 record={0} case={1} attempt={2} status={3} cpuMs={4} elapsedMs={5} retry={6}",
+                    String.valueOf(req.getRecordId()), tc.idx, attempt, status, String.valueOf(result.getTimeMs()),
+                    String.valueOf(elapsedMs), retry);
+
+            if (status != JudgeStatus.TLE && status != JudgeStatus.MLE) {
+                return result;
+            }
+            if (!retry) {
+                return first == null ? result : first;
             }
             if (first == null) {
-                first = r;
+                first = result;
             }
         }
-        // 重试耗尽仍 TLE/MLE → 记首次的失败态
-        return first;
+    }
+
+    static boolean shouldRetryCase(JudgeStatus status, int cpuMs, int cpuLimitMs, int attempt, int retryCount) {
+        if (attempt > retryCount) {
+            return false;
+        }
+        if (status == JudgeStatus.TLE) {
+            // CPU 已耗尽配额时直接采用结果。CPU 低于配额的墙钟超时最多复跑一次。
+            return attempt == 1 && cpuMs < cpuLimitMs;
+        }
+        return status == JudgeStatus.MLE;
     }
 
     /** 运行单个测试点：先跑学生程序，再做 diff 比对或 SPJ checker 判定。 */

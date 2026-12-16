@@ -1,14 +1,74 @@
-# OJTime 生产源码
+# OJTime
 
-主分支包含 Vue 前端、Spring Boot 服务和本地判题内核。发布包以 Git 提交命名。从仓库根目录运行下列命令。
+OJTime 是面向信息学教学和算法训练的在线评测平台。学生可以练习题目、参加作业和比赛、查看测试点结果和榜单，也可以参加双人对战。教师可以管理教学班和固定小组、布置作业、组织比赛并查看学习进度。平台还提供题解审核、站内消息、内容举报和 AI 答疑。进行中的比赛题目受 AI 答疑限制。
 
-```sh
-scripts/package.sh
-python3 scripts/release.py release/提交号
+## 源码结构
+
+| 目录 | 用途 |
+| --- | --- |
+| [ojtime-frontend](ojtime-frontend) | Vue 3、TypeScript、Vite 和 Element Plus 前端。页面在 `src/views`，路由在 `src/router`，接口封装在 `src/api` |
+| [ojtime-web](ojtime-web) | Spring Boot API、账号与权限、教学班、比赛、作业、对战、AI 和判题调度。数据库 SQL 位于 `src/main/resources` |
+| [ojtime-judge-core](ojtime-judge-core) | 判题请求、测试点执行和 Isolate 沙箱 |
+| [scripts](scripts) | 构建、临时 PostgreSQL 回归、生产打包和发布 |
+| [tests](tests) | PostgreSQL 集成检查、Chromium 页面回归及对应测试数据 |
+
+## 本地开发
+
+准备 Java 21、Maven、Node.js 24、npm 和 PostgreSQL。实际运行用户提交的程序还需要 Isolate 沙箱及对应语言的编译器或解释器。数据库和存储目录建议使用独立的开发实例。
+
+后端默认监听 `127.0.0.1:8080`。以仓库根目录为起点，按本地环境配置数据库和存储后启动：
+
+```bash
+export SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/ojtime_dev
+export SPRING_DATASOURCE_USERNAME=ojtime
+export OJTIME_STORAGE_ROOT="$PWD/.local-data"
+# 在本机环境中另外设置 OJTIME_DB_PASSWORD 和 OJTIME_JWT_SECRET
+mkdir -p "$OJTIME_STORAGE_ROOT"
+mvn -DskipTests package
+java -jar ojtime-web/target/ojtime-web-0.1.0.jar
 ```
 
-打包会从 HEAD 导出到空目录，用 Java 21 和 Maven 编译两个 Java 模块，用 npm ci 和 Vite 构建前端。发布回归覆盖判题调度单元测试、临时 PostgreSQL 中的班级权限和判题事务，以及 Chromium 桌面和手机尺寸下的导航与榜单。前端全量类型检查可在 ojtime-frontend 运行 npm run build，目前仍有历史类型报错。
+数据库需事先准备与当前版本匹配的结构。现有 SQL 包含基础表和多批历史变更，目前没有统一的空库初始化命令。`tests/schema.sql` 用于集成测试。配置项可查阅 [application.yml](ojtime-web/src/main/resources/application.yml)。开发数据和密钥请留在本机。
 
-依赖包括 Node.js 24、npm、Python Playwright、Chromium、PostgreSQL 客户端和服务端工具、unzip。可用 PG_BIN 指定 PostgreSQL 服务端工具目录，CHROMIUM_PATH 指定浏览器。离线构建可指定 MAVEN_REPO、NODE_BIN、OJTIME_NODE_MODULES 并传入 -o。复用的 node_modules 逐包核对锁文件版本。测试端口默认 19436，可用 TEST_PG_PORT 修改。
+另开一个终端启动前端：
 
-发布脚本在 OJTime 主机校验文件摘要，保存原 JAR 和首页，更新后端并检查 HTTP 健康状态，然后切换前端入口。旧静态资源保留，发布时若同名资源内容冲突会中止。回退时将发布输出中的备份目录作为同一脚本的参数。组内权限和判题轮次的历史数据库迁移位于 ojtime-web/src/main/resources 下的 schema-clazz-group.sql、schema-judge-attempt.sql。本次发布沿用已有生产数据库，不执行数据库迁移。后续含数据库变更的版本需单独安排迁移和回退。
+```bash
+cd ojtime-frontend
+npm ci
+npm run dev
+```
+
+打开 `http://localhost:5173`。Vite 会把 `/api` 请求代理到 `http://127.0.0.1:8080`。
+
+## 构建与验证
+
+| 命令 | 覆盖范围 |
+| --- | --- |
+| `mvn test` | Java 模块单元测试 |
+| `scripts/build.sh` | 清理并打包 Java 模块，执行脚本指定的后端单测，构建 Vite 前端 |
+| `scripts/test-postgres.sh` | 使用已构建的后端 JAR，在临时 PostgreSQL 中检查班级分组权限、判题轮次和对战 |
+| `cd ojtime-frontend && npm run build` | 运行 `vue-tsc` 全量类型检查并构建前端，当前仍可能遇到历史类型报错 |
+| `scripts/package.sh` | 导出当前 Git 提交、构建前后端，并运行数据库与 Chromium 页面回归 |
+
+完整打包需要 Python 3、Playwright、Chromium、PostgreSQL 客户端和服务端工具以及 `unzip`。本机有多套工具时，可用 `PG_BIN` 指定 PostgreSQL 服务端工具目录，用 `CHROMIUM_PATH` 指定浏览器。数据库回归默认使用端口 `19436`，可以通过 `TEST_PG_PORT` 覆盖。
+
+离线构建可通过 `MAVEN_REPO`、`NODE_BIN` 和 `OJTIME_NODE_MODULES` 指定现有缓存、Node.js 和依赖目录，并对构建或打包脚本传入 `-o`。复用的前端依赖会按 `package-lock.json` 核对版本。
+
+## 发布与回退
+
+打包脚本读取 Git `HEAD`，所以先提交准备发布的改动：
+
+```bash
+scripts/package.sh
+git rev-parse HEAD
+```
+
+每个发布包位于 `release/<提交哈希>/`，包含 `backend.jar`、`frontend/`、`REVISION` 和 `SHA256SUMS`。在 OJTime 部署主机上运行：
+
+```bash
+python3 scripts/release.py "release/<提交哈希>"
+```
+
+发布脚本会校验文件摘要，备份原后端 JAR 和前端首页，更新后端并检查 HTTP 健康状态，然后切换前端入口。旧静态资源会保留。相同文件名的资源若内容冲突，发布会中止。需要回退时，将发布输出给出的备份目录作为同一脚本的参数。
+
+GitHub `main` 同步和生产发布是两个操作。发布脚本只处理应用文件。涉及数据库变更时，应按当前数据库版本核对 SQL，在测试库验证后单独安排备份、迁移和回退。近期变更可参考 [班级分组](ojtime-web/src/main/resources/schema-clazz-group.sql)、[判题轮次](ojtime-web/src/main/resources/schema-judge-attempt.sql) 和 [对战](ojtime-web/src/main/resources/schema-duel-match.sql)。

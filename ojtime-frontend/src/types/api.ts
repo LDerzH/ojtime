@@ -858,6 +858,17 @@ export interface ContestAiAnalysisGenerateRequest {
   forceRegenerate?: boolean | null
 }
 
+/** 后台生成 AI 学情分析任务进度 */
+export interface ContestAiAnalysisTaskVO {
+  taskId: string
+  status: 'running' | 'completed'
+  total: number
+  completed: number
+  succeeded: number
+  failed: number
+  message: string
+}
+
 // ---------------------------------------------------------------------------
 // 题单 /api/training
 // ---------------------------------------------------------------------------

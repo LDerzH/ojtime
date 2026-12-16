@@ -8,6 +8,7 @@ import AppFooter from '@/components/layout/AppFooter.vue'
 import AiWidget from '@/components/AiWidget.vue'
 import AnnouncePopup from '@/components/AnnouncePopup.vue'
 import PmToast from '@/components/PmToast.vue'
+import { useDuelSession } from '@/composables/useDuelSession'
 import ForceNoticePopup from '@/components/ForceNoticePopup.vue'
 
 /**
@@ -16,6 +17,7 @@ import ForceNoticePopup from '@/components/ForceNoticePopup.vue'
  * 顶部导航与页脚已抽为子组件，本组件仅保留整体骨架与内容区容器；结构 / 样式 / 行为不变。
  */
 const userStore = useUserStore()
+const { queued, waitLabel, busy, updateQueue, canEnableNotifications, enableNotifications } = useDuelSession()
 const route = useRoute()
 const isAdmin = computed(() => route.path === '/admin' || route.path.startsWith('/admin/'))
 const AdminNavigation = defineAsyncComponent(() => import('@/components/layout/AdminNavigation.vue'))
@@ -30,6 +32,19 @@ async function backToOwner() {
 <template>
   <div class="layout">
     <AppHeader />
+
+    <div v-if="queued" class="contest-mode-bar duel-queue-bar">
+      <span class="cm-dot" aria-hidden="true" />
+      <span class="cm-text">正在匹配 · 已等待 <strong class="cm-no elapsed">{{ waitLabel }}</strong></span>
+      <div class="queue-actions">
+        <button v-if="canEnableNotifications" class="imp-back queue-notification" type="button" @click="enableNotifications">
+          开启桌面提醒
+        </button>
+        <button class="imp-back queue-cancel" type="button" :disabled="busy" @click="updateQueue(false)">
+          取消匹配
+        </button>
+      </div>
+    </div>
 
     <!-- 站长代登状态悬浮条（仅代登期间显示，可一键退回站长账号） -->
     <div v-if="userStore.isImpersonating" class="impersonate-bar">
@@ -163,6 +178,24 @@ async function backToOwner() {
   font-family: var(--oj-font-mono, ui-monospace, monospace);
   letter-spacing: 1px;
 }
+
+.duel-queue-bar {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  background: linear-gradient(90deg, #115e59, #0f766e);
+}
+.duel-queue-bar .cm-dot {
+  background: #99f6e4;
+  box-shadow: 0 0 0 3px rgba(153, 246, 228, 0.25);
+}
+.duel-queue-bar .cm-text { flex: 1 0 auto; }
+.elapsed { font-variant-numeric: tabular-nums; }
+.queue-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.queue-cancel { color: #115e59; }
+.queue-cancel:hover { background: #ccfbf1; }
+.queue-cancel:disabled { opacity: .7; cursor: wait; }
+.queue-notification { color: #fff; background: rgba(0, 0, 0, .2); }
+.queue-notification:hover { background: rgba(0, 0, 0, .3); }
 
 /* ===== 内容区 ===== */
 .layout-main {

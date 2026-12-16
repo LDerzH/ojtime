@@ -281,10 +281,12 @@ final class SettingDefaults {
         // 调度：轮询间隔 ms、并发数
         m.put("judge.scheduler.pollIntervalMs", "2000");
         m.put("judge.scheduler.concurrency", "2");
+        m.put("judge.scheduler.parallelCaseProblems", "");
         // ---- 抗抖动：时限宽容系数 + TLE/MLE 智能重试（热生效）----
-        // 时限宽容系数：实际判定时限 = 题面时限 × 系数（支持小数如 1.5）。范围 1.0 ~ 10.0。
+        // 时限宽容系数：倍率宽限时限 = 题面时限 × 系数（支持小数如 1.5）。范围 1.0 ~ 10.0。
         m.put("judge.time.toleranceFactor", "1.0");
-        // TLE/MLE 智能重试次数：每测试点首次判 TLE/MLE 时重跑该点，最多重试该次数（最多跑 1+N 次）。
+        m.put("judge.time.gracePercent", "0");
+        // 单点重试上限：内存超限按配置重试，墙钟超时最多重试一次，CPU 超时直接采用结果。
         // 0 = 不重试。范围 0 ~ 10。
         m.put("judge.time.retryCount", "2");
 

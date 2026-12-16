@@ -89,7 +89,33 @@ class DuelMatchCheck {
                 mock(MailSettings.class), db);
         var duel = new DuelMatchService(db, records, new ObjectMapper(), settings);
         var source = new DuelMatchService.Code("cpp", "example");
-        check(tx.execute(status -> duel.join(1)).queued(), "first user waits");
+        var first = java.util.UUID.randomUUID();
+        var refreshed = java.util.UUID.randomUUID();
+        check(tx.execute(status -> duel.join(1, first)).queued(), "first user waits");
+        db.update("UPDATE duel_queue SET queued_at = now() - interval '40 seconds'");
+        duel.pause(1, first);
+        check(!duel.state(1, null, first).queued(), "heartbeat cannot resume paused ticket");
+        check(tx.execute(status -> duel.resume(1, first, refreshed)).waitSeconds() >= 40, "refresh retains priority");
+        duel.pause(1, first);
+        duel.leave(1, first);
+        check(duel.state(1, null, refreshed).queued(), "late leave cannot cancel refreshed ticket");
+        var anotherTab = java.util.UUID.randomUUID();
+        check(duel.state(1, null, anotherTab).waitSeconds() >= 40, "second page shares queue time");
+        duel.pause(1, refreshed);
+        check(duel.state(1, null, anotherTab).queued(), "other tab remains active");
+        duel.pause(1, anotherTab);
+        check(tx.execute(status -> duel.join(2)).queued(), "closed page cannot be matched");
+        duel.leave(2, null);
+        duel.leave(1, refreshed);
+        check(!duel.state(1, null, refreshed).queued(), "leaving removes ticket");
+        check(tx.execute(status -> duel.join(1, first)).queued(), "new queue after leaving");
+        db.update("UPDATE duel_queue_page SET heartbeat_at = now() - interval '13 seconds'");
+        check(!duel.state(1, null, first).queued(), "expired tab cannot rejoin by polling");
+        check(tx.execute(status -> duel.join(2)).queued(), "lost connection cannot match");
+        duel.leave(2, null);
+        check(tx.execute(status -> duel.join(1)).queued(), "legacy queue");
+        db.update("UPDATE duel_queue SET queued_at = now() - interval '40 seconds'");
+        check(duel.state(1, null).waitSeconds() >= 40, "heartbeat retains queue age");
         var match = tx.execute(status -> duel.join(2)).match();
         long id = match.id();
         check(match.difficulty() == 2 && match.roundSeconds() == 900, "difficulty 2 uses 15 minutes");
@@ -100,6 +126,11 @@ class DuelMatchCheck {
         } catch (ResourceNotFoundException expected) {
             check(duel.state(3, null).match() == null, "outsider must not see the match");
         }
+        var unfinished = new DuelMatchService.Draft("python", "print(42)", 0);
+        check(duel.saveDraft(1, id, unfinished) == 1, "save unfinished code");
+        check(duel.saveDraft(1, id, unfinished) == 0, "reject stale tab");
+        check(duel.draft(2, id).code().isEmpty(), "draft is private");
+        check(duel.history(1, Long.MAX_VALUE).isEmpty(), "exclude live match");
         long a = tx.execute(status -> duel.submit(1, id, source)).getId();
         submittedBy.set(2);
         long b = tx.execute(status -> duel.submit(2, id, source)).getId();
@@ -109,6 +140,16 @@ class DuelMatchCheck {
         db.update("UPDATE record SET status = 'AC' WHERE id = ?", a);
         tx.executeWithoutResult(status -> duel.settle(id));
         tx.executeWithoutResult(status -> duel.settle(id));
+        check(duel.history(1, Long.MAX_VALUE).getFirst().hasDraft(), "history has draft");
+        check(duel.history(3, Long.MAX_VALUE).isEmpty(), "private history");
+        check(duel.draft(1, id).code().equals("print(42)"), "settlement retains draft");
+        check(duel.saveDraft(1, id, new DuelMatchService.Draft("python", "print(43)", 1)) == 2, "continue practice");
+        try {
+            duel.review(3, id);
+            throw new AssertionError("nonparticipant viewed match");
+        } catch (ResourceNotFoundException expected) {
+            check(duel.review(1, id).outcome() != null, "participant can review");
+        }
         var result = duel.state(1, null).match().outcome().rating();
         check(result.winner().equals("A") && result.deltaA() == 16, "first AC must win with Elo +16");
         check(db.queryForObject("SELECT count(*) FROM duel_rating_change", Integer.class) == 2, "settlement is idempotent");

@@ -17,6 +17,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.http.MediaType;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.io.IOException;
 
 import java.util.Map;
 
@@ -77,38 +80,52 @@ public class AiController {
      * {@code content}（正文增量）/ {@code done} / {@code error}。</p>
      */
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public org.springframework.web.servlet.mvc.method.annotation.SseEmitter chatStream(
+    public SseEmitter chatStream(
             @RequestBody AiChatRequest req) {
         // 5 分钟上限，推理模型思考链较长
-        org.springframework.web.servlet.mvc.method.annotation.SseEmitter emitter =
-                new org.springframework.web.servlet.mvc.method.annotation.SseEmitter(300_000L);
+        SseEmitter emitter = new SseEmitter(300_000L);
         // 关键：SecurityContext 是 ThreadLocal，异步线程里读不到，
         // 必须在请求线程先取好当前用户并做权限校验，再把对象传进去。
         final com.ojtime.web.auth.CurrentUser cu =
                 com.ojtime.web.auth.perm.PermissionService.require(
                         com.ojtime.web.auth.perm.PermKeys.AI_USE, "请登录后使用 AI 答疑");
-        final com.ojtime.web.auth.CurrentUser currentUser = cu;
+        // The upstream may spend a long time thinking before the first delta.
+        Thread heartbeat = Thread.ofVirtual().name("ai-stream-heartbeat").unstarted(() -> {
+            try {
+                while (!Thread.currentThread().isInterrupted()) {
+                    emitter.send(SseEmitter.event().comment("keepalive"));
+                    Thread.sleep(5_000);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (IOException | IllegalStateException e) {
+                // The servlet container handles disconnects and completed streams.
+            }
+        });
+        emitter.onCompletion(heartbeat::interrupt);
+        emitter.onTimeout(heartbeat::interrupt);
+        emitter.onError(error -> heartbeat.interrupt());
+        heartbeat.start();
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor();
         pool.submit(() -> {
             try {
-                aiService.chatStream(req, currentUser, (type, data) -> {
+                aiService.chatStream(req, cu, (type, data) -> {
                     try {
-                        emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter
-                                .event().name(type).data(data));
+                        emitter.send(SseEmitter.event().name(type).data(data));
                     } catch (Exception ignore) {
                         // 客户端断开
                     }
-                }, () -> emitter.complete());
+                }, emitter::complete);
             } catch (Exception e) {
                 try {
-                    emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter
-                            .event().name("error")
+                    emitter.send(SseEmitter.event().name("error")
                             .data(Map.of("message", e.getMessage() == null ? "AI 调用失败" : e.getMessage())));
                 } catch (Exception ignore) {
                     // 客户端已断开
                 }
                 emitter.complete();
             } finally {
+                heartbeat.interrupt();
                 pool.shutdown();
             }
         });

@@ -105,8 +105,8 @@ public class SystemSettingService {
             "judge.checker.timeS", "judge.checker.wallS", "judge.checker.memKb",
             "judge.checker.processes", "judge.checker.msgMax",
             "judge.interactive.memMarginKb", "judge.interactive.processesExtra",
-            "judge.scheduler.pollIntervalMs", "judge.scheduler.concurrency",
-            "judge.time.toleranceFactor", "judge.time.retryCount",
+            "judge.scheduler.pollIntervalMs", "judge.scheduler.concurrency", "judge.scheduler.parallelCaseProblems",
+            "judge.time.toleranceFactor", "judge.time.gracePercent", "judge.time.retryCount",
             "system.restartCommand",
             "backup.dir",
             // 防AI作弊配置（仅管理端可见，不对外公开）
@@ -139,6 +139,7 @@ public class SystemSettingService {
             Map.entry("judge.scheduler.pollIntervalMs", new long[]{100L, 60_000L}),
             Map.entry("judge.scheduler.concurrency", new long[]{1L, 16L}),
             // 抗抖动：TLE/MLE 智能重试次数（0 = 不重试）
+            Map.entry("judge.time.gracePercent", new long[]{0L, 10L}),
             Map.entry("judge.time.retryCount", new long[]{0L, 10L}));
 
     /** 时限宽容系数的可接受范围（double，支持小数）。 */
@@ -563,6 +564,21 @@ public class SystemSettingService {
             v = fallback;
         }
         return Math.max(TOLERANCE_FACTOR_RANGE[0], Math.min(TOLERANCE_FACTOR_RANGE[1], v));
+    }
+
+    /** 普通题逐点并行试点名单，题号以逗号或空白分隔。 */
+    public boolean isParallelCaseProblem(String pid) {
+        if (pid == null) {
+            return false;
+        }
+        String configured = resolve("judge.scheduler.parallelCaseProblems");
+        return configured != null && java.util.Arrays.stream(configured.split("[,，\\s]+"))
+                .anyMatch(pid::equalsIgnoreCase);
+    }
+
+    /** 额外时限宽限比例，0 表示关闭。 */
+    public int getJudgeTimeGracePercent() {
+        return (int) resolveJudgeLong("judge.time.gracePercent", 0);
     }
 
     /**

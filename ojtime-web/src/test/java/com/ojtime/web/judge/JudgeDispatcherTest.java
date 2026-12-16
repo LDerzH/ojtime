@@ -4,14 +4,21 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.ojtime.web.setting.SystemSettingService;
+import com.ojtime.web.record.entity.Record;
+import com.ojtime.web.record.mapper.RecordMapper;
 
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -102,6 +109,32 @@ class JudgeDispatcherTest {
 
         JudgeDispatcher d2 = withJudgingTimeout(500L);
         assertEquals("1 秒", m.invoke(d2));
+    }
+
+    @Test
+    void waitingSubmissionTakesPriorityOverAnExtraCase() throws Exception {
+        RecordMapper records = mock(RecordMapper.class);
+        when(records.selectOneWaiting()).thenReturn(new Record());
+        JudgeDispatcher dispatcher = new JudgeDispatcher(records, null, null, null, null, null,
+                null, null, null, null, null, null);
+        var running = JudgeDispatcher.class.getDeclaredField("running");
+        running.setAccessible(true);
+        ((AtomicBoolean) running.get(dispatcher)).set(true);
+        var queue = JudgeDispatcher.class.getDeclaredField("spareCases");
+        queue.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        var handoffs = (SynchronousQueue<Runnable>) queue.get(dispatcher);
+        try (var worker = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            var helper = worker.submit(handoffs::take);
+            Method offer = privateMethod("tryScheduleSpareCase", Runnable.class);
+            try {
+                Runnable testCase = () -> { };
+                assertFalse((boolean) offer.invoke(dispatcher, testCase));
+                assertFalse(helper.isDone());
+            } finally {
+                helper.cancel(true);
+            }
+        }
     }
 
     /**

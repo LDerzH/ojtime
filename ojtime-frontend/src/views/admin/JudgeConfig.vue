@@ -47,6 +47,7 @@ const interactiveProcessesExtra = ref(8)
 // ---- 调度参数 ----
 const schedulerPollIntervalMs = ref(2000)
 const schedulerConcurrency = ref(2)
+const parallelCaseProblems = ref('')
 
 // ---- 评测机参数（judge.* 运行参数）----
 const judgingTimeoutMs = ref(600000)
@@ -55,6 +56,7 @@ const selfrunMaxConcurrent = ref(1)
 
 // ---- 抗抖动（时间与稳定性）----
 const toleranceFactor = ref(1.0)
+const gracePercent = ref(0)
 const retryCount = ref(2)
 
 // ---- C++ 评测参数（judge.cpp.*）----
@@ -88,6 +90,7 @@ async function load() {
     interactiveMemMarginKb.value = clamp(num(data['judge.interactive.memMarginKb'], 65536), 0, 2_097_152)
     interactiveProcessesExtra.value = clamp(num(data['judge.interactive.processesExtra'], 8), 0, 128)
     schedulerPollIntervalMs.value = clamp(num(data['judge.scheduler.pollIntervalMs'], 2000), 100, 60_000)
+    parallelCaseProblems.value = data['judge.scheduler.parallelCaseProblems'] || ''
     schedulerConcurrency.value = clamp(num(data['judge.scheduler.concurrency'], 1), 1, 16)
     // 评测机参数
     judgingTimeoutMs.value = clamp(num(data['judge.judgingTimeoutMs'], 600000), 1_000, 86_400_000)
@@ -95,6 +98,7 @@ async function load() {
     selfrunMaxConcurrent.value = clamp(num(data['judge.selfrunMaxConcurrent'], 1), 1, 8)
     // 抗抖动
     toleranceFactor.value = clamp(num(data['judge.time.toleranceFactor'], 1.0), 1.0, 10.0)
+    gracePercent.value = clamp(num(data['judge.time.gracePercent'], 0), 0, 10)
     retryCount.value = clamp(num(data['judge.time.retryCount'], 2), 0, 10)
     // C++ 评测参数
     const allowedRaw = (data['judge.cpp.allowedStds'] ?? '').trim()
@@ -131,11 +135,13 @@ async function save() {
       'judge.interactive.memMarginKb': String(Math.round(interactiveMemMarginKb.value)),
       'judge.interactive.processesExtra': String(Math.round(interactiveProcessesExtra.value)),
       'judge.scheduler.pollIntervalMs': String(Math.round(schedulerPollIntervalMs.value)),
+      'judge.scheduler.parallelCaseProblems': parallelCaseProblems.value.trim(),
       'judge.scheduler.concurrency': String(Math.round(schedulerConcurrency.value)),
       'judge.judgingTimeoutMs': String(Math.round(judgingTimeoutMs.value)),
       'judge.timeoutCheckIntervalMs': String(Math.round(timeoutCheckIntervalMs.value)),
       'judge.selfrunMaxConcurrent': String(clamp(Math.round(selfrunMaxConcurrent.value), 1, 8)),
       'judge.time.toleranceFactor': String(toleranceFactor.value),
+      'judge.time.gracePercent': String(Math.round(gracePercent.value)),
       'judge.time.retryCount': String(Math.round(retryCount.value)),
       'judge.cpp.allowedStds': cppAllowedStds.value.join(','),
       'judge.cpp.defaultStd': cppDefaultStd.value,
@@ -440,6 +446,14 @@ onMounted(() => load())
             <br /><b>注意：</b>并发数变更后，新的调度周期会重建线程池，正在判的任务不受影响。
           </div>
         </el-form-item>
+
+        <el-form-item label="逐点并行试点题号">
+          <el-input v-model="parallelCaseProblems" placeholder="CCF0320" />
+          <div class="form-hint">
+            题号用逗号或空格分隔。普通题可借用空闲判题槽，同时执行最多两个测试点。
+            有提交等待时优先处理新提交。留空时所有题逐点串行。
+          </div>
+        </el-form-item>
       </el-form>
     </el-card>
 
@@ -457,20 +471,25 @@ onMounted(() => load())
           <el-input-number v-model="toleranceFactor" :min="1.0" :max="10.0" :step="0.1" :precision="2" />
           <span class="unit-hint">×（支持小数）</span>
           <div class="form-hint">
-            实际判定时限 = 题面时限 × 此系数。用于吸收机器负载/调度抖动：同一程序偶尔因抖动超时、
-            再跑一次就过。默认 1.0（不放大）。范围 1.0 ~ 10.0，如 1.5 表示放宽 50%。
-            <br /><b>注意：</b>只放大时间，不影响内存。
+            题面时限先乘以此系数，再加上下方的额外宽限。默认 1.0，只影响运行时间。
           </div>
         </el-form-item>
 
-        <el-form-item label="TLE/MLE 重试次数">
+        <el-form-item label="额外时限宽限">
+          <el-input-number v-model="gracePercent" :min="0" :max="10" :step="1" />
+          <span class="unit-hint">%</span>
+          <div class="form-hint">
+            按原题面时限计算，最少加 10 毫秒，最多加 100 毫秒。设为 0 即关闭。
+            例如题面 1 秒，倍率 1.5、额外宽限 5%，实际时限为 1.55 秒。
+          </div>
+        </el-form-item>
+
+        <el-form-item label="单点重试上限">
           <el-input-number v-model="retryCount" :min="0" :max="10" :step="1" />
           <span class="unit-hint">次（整数）</span>
           <div class="form-hint">
-            每个测试点首次判为 TLE 或 MLE 时，会重跑该点（重新给完整时限），最多重试该次数
-            （即最多跑 1+N 次）。期间只要某次跑出 AC/WA/RE 等非 TLE/MLE 结果，立即采用并停止重试。
-            默认 2（最多跑 3 次）。范围 0 ~ 10，0 = 不重试。
-            <br /><b>注意：</b>只影响状态判定，不改变计分（最终该点 AC 才得分）；TLE 点会因此变慢（每点最多跑 1+N 次）。
+            CPU 时间达到上限的测试点直接采用超时结果。CPU 时间低于上限的墙钟超时最多重试一次。
+            内存超限按此上限重试。默认 2，范围 0 ~ 10，设为 0 即关闭重试。
           </div>
         </el-form-item>
       </el-form>
