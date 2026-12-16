@@ -84,8 +84,7 @@ public class ContestAwardService {
                 || score.stripTrailingZeros().scale() > 3) {
             throw new IllegalArgumentException("成绩分数须为非负数，最多三位小数");
         }
-        certificateNumber = certificateNumber == null || certificateNumber.isBlank()
-                ? null : text(certificateNumber, 80, "证书编号");
+        certificateNumber = text(certificateNumber, 80, "证书编号");
         prize = text(prize, 80, "奖项");
         proofUrl = checkUrl(proofUrl);
         Proof proof = file == null || file.isEmpty() ? null : readProof(file);

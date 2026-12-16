@@ -59,8 +59,8 @@ function chooseProof(event: Event) {
 }
 
 async function submit() {
-  if (!form.competition || !form.year || !form.score.trim() || !form.prize.trim()) {
-    ElMessage.warning('请填写赛事、年份、成绩分数和奖项')
+  if (!form.competition || !form.year || !form.score.trim() || !form.certificateNumber.trim() || !form.prize.trim()) {
+    ElMessage.warning('请填写赛事、年份、成绩分数、奖项和证书编号')
     return
   }
   if (!proof.value && !form.proofUrl.trim()) {
@@ -176,7 +176,7 @@ watch(() => props.reviewing, () => {
             <el-input v-model="form.prize" maxlength="80" placeholder="如一等奖、金牌" />
           </el-form-item>
         </div>
-        <el-form-item label="证书编号">
+        <el-form-item label="证书编号" required>
           <el-input v-model="form.certificateNumber" maxlength="80" placeholder="按证书填写" />
         </el-form-item>
         <el-form-item label="官方公示链接">

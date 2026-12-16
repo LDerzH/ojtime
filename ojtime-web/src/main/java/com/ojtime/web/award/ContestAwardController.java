@@ -36,7 +36,7 @@ public class ContestAwardController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResult<Void> apply(@RequestParam String competition, @RequestParam int year,
                                  @RequestParam BigDecimal score, @RequestParam String prize,
-                                 @RequestParam(required = false) String certificateNumber,
+                                 @RequestParam String certificateNumber,
                                  @RequestParam(required = false) String proofUrl,
                                  @RequestParam(required = false) MultipartFile proof) throws IOException {
         awards.apply(competition, year, score, certificateNumber, prize, proofUrl, proof);
