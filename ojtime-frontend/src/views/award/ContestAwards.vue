@@ -219,7 +219,7 @@ watch(() => props.reviewing, () => {
     <el-card v-if="!reviewing && user.realnameStatus === 2" v-loading="lookupBusy" shadow="never">
       <template #header>
         <div class="award-row">
-          <strong>按实名查询到的获奖记录</strong>
+          <strong>河间市英华学校获奖记录</strong>
           <a href="https://oier.zshfoj.com/" target="_blank" rel="noopener noreferrer">数据来源 · 选手数据库</a>
         </div>
       </template>

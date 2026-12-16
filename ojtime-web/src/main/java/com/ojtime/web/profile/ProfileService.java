@@ -97,6 +97,7 @@ public class ProfileService {
         // 阶段55：非 staff 看不到他人真名（本人恒可见，故看自己主页仍显真名）
         vo.setRealname(realnameMasker.mask(user.getRealname(), user.getId(), viewer));
         vo.setGrade(user.getGrade());
+        vo.setSchool(user.getSchool());
         // 151 个性签名（公开展示）
         vo.setSignature(user.getSignature());
         // 172 提交记录公开开关（供个人主页决定是否展示「查看全部」入口）

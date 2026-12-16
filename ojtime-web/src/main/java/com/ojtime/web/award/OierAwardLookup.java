@@ -17,6 +17,8 @@ import java.util.List;
 
 @Component
 public class OierAwardLookup {
+    static final int SCHOOL_ID = 5904; // 河间市英华学校
+
     private record Cached(JsonNode body, long expiresAt) {}
 
     private final LinkedHashMap<String, Cached> cache = new LinkedHashMap<>(64, .75f, true);
@@ -35,7 +37,7 @@ public class OierAwardLookup {
                         BigDecimal score, String prize, String school) {}
 
     public List<Candidate> candidates(String name) {
-        JsonNode response = get("/oiers?name={value}&pageSize=50", name);
+        JsonNode response = get("/oiers?name={value}&pageSize=50&schoolId=" + SCHOOL_ID, name);
         List<Candidate> result = new ArrayList<>();
         for (JsonNode person : response.path("items")) {
             if (name.equals(person.path("name").asText()) && person.path("uid").asLong() > 0) {
@@ -48,12 +50,13 @@ public class OierAwardLookup {
 
     public List<Award> awards(String name, long uid) {
         if (uid <= 0) throw new IllegalArgumentException("无效的选手编号");
-        JsonNode person = get("/oiers/{value}", uid);
+        JsonNode person = get("/oiers/{value}?schoolId=" + SCHOOL_ID, uid);
         if (!name.equals(person.path("name").asText())) {
             throw new IllegalArgumentException("选手姓名与当前实名认证不一致");
         }
         List<Award> result = new ArrayList<>();
         for (JsonNode item : person.path("records")) {
+            if (item.path("schoolId").asInt(-1) != SCHOOL_ID) continue;
             String prize = item.path("level").asText("").strip();
             if (!prize.matches(".*(等奖|奖牌|金牌|银牌|铜牌|优秀奖|优胜奖|特别奖).*")) continue;
             String contest = item.path("contestName").asText();

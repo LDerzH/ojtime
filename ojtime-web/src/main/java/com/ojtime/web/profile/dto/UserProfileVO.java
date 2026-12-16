@@ -23,6 +23,8 @@ public class UserProfileVO {
     /** 年级（可空） */
     private String grade;
 
+    private String school;
+
     /** 个性签名（151，≤140 字；可空，公开展示） */
     private String signature;
 

@@ -162,6 +162,13 @@ public class AuthController {
         return ApiResult.ok(authService.updateSignature(req));
     }
 
+    public record SchoolUpdateRequest(String school) {}
+
+    @PutMapping("/school")
+    public ApiResult<UserInfoVO> updateSchool(@RequestBody SchoolUpdateRequest request) {
+        return ApiResult.ok(authService.updateSchool(request.school()));
+    }
+
     /**
      * PUT /api/auth/records-public 自助设置「提交记录公开」（172）。
      *

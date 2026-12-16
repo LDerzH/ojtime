@@ -103,6 +103,10 @@ export function updateSignature(data: SignatureUpdateRequest) {
   return request.put<unknown, UserInfo>('/auth/signature', data)
 }
 
+export function updateSchool(school: string) {
+  return request.put<unknown, UserInfo>('/auth/school', { school })
+}
+
 /**
  * 修改「提交记录公开」开关（需登录，172 · PUT /api/auth/records-public）。
  *

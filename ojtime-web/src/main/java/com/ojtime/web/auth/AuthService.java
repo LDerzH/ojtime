@@ -459,6 +459,21 @@ public class AuthService {
         return toVO(fresh);
     }
 
+    @Transactional
+    public UserInfoVO updateSchool(String input) {
+        CurrentUser cu = AuthUtils.requireUser();
+        String school = input == null ? "" : input.strip();
+        if (school.length() > 128 || school.codePoints().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("学校名称最多 128 字，且不能包含控制字符");
+        }
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, cu.id())
+                .set(User::getSchool, school.isEmpty() ? null : school));
+        User fresh = userMapper.selectById(cu.id());
+        if (fresh == null) throw new UnauthorizedException("用户不存在");
+        return toVO(fresh);
+    }
+
     /**
      * 自助设置「提交记录公开」开关（172）。
      *

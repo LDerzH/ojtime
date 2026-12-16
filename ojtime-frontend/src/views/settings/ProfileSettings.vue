@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules, UploadFile } from 'element-plus'
 import { ArrowLeft, Edit, Lock } from '@element-plus/icons-vue'
-import { changeEmailRequest, updateRecordsPublic, updateShowInRanking, updateSignature } from '@/api/auth'
+import { changeEmailRequest, updateRecordsPublic, updateShowInRanking, updateSignature, updateSchool } from '@/api/auth'
 import { clearAvatar, uploadAvatar } from '@/api/file'
 import ChangePasswordDialog from '@/components/ChangePasswordDialog.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
@@ -84,6 +84,25 @@ function openRenameDialog() {
 }
 async function onRenamed() {
   void userStore.fetchMe().catch(() => {})
+}
+
+const schoolDraft = ref('')
+const schoolSaving = ref(false)
+watch(() => info.value?.school, (value) => { schoolDraft.value = value ?? '' }, { immediate: true })
+
+async function saveSchool() {
+  if (schoolSaving.value) return
+  schoolSaving.value = true
+  try {
+    const updated = await updateSchool(schoolDraft.value.trim())
+    if (userStore.userInfo) Object.assign(userStore.userInfo, updated)
+    schoolDraft.value = updated.school ?? ''
+    ElMessage.success('学校已保存')
+  } catch {
+    // 请求拦截器负责显示错误。
+  } finally {
+    schoolSaving.value = false
+  }
 }
 
 // ---------------- 个性签名 ----------------
@@ -320,6 +339,17 @@ function goRealname() {
           <span class="row-value">{{ info?.email || '未绑定' }}</span>
           <el-button size="small" :icon="Edit" @click="openEmailDialog">修改</el-button>
         </div>
+      </div>
+
+      <el-divider class="row-divider" />
+
+      <div class="row">
+        <div class="row-label">学校</div>
+        <form class="row-body" @submit.prevent="saveSchool">
+          <el-input v-model="schoolDraft" aria-label="学校" maxlength="128" placeholder="填写学校名称" />
+          <el-button size="small" native-type="submit" :loading="schoolSaving"
+            :disabled="schoolDraft.trim() === (info?.school ?? '')">保存</el-button>
+        </form>
       </div>
 
       <el-divider class="row-divider" />

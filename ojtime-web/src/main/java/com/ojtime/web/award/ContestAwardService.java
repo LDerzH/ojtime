@@ -106,7 +106,7 @@ public class ContestAwardService {
             if (award.competition() == null) throw new IllegalArgumentException("该赛事暂不支持认证");
             validateResult(award.competition(), award.year(), award.score());
             String prize = text(award.prize(), 80, "奖项");
-            String source = "https://oier.zshfoj.com/api/v1/oiers/" + uid + "#record-" + award.id();
+            String source = "https://oier.zshfoj.com/api/v1/oiers/" + uid + "?schoolId=" + OierAwardLookup.SCHOOL_ID + "#record-" + award.id();
             boolean exists = Boolean.TRUE.equals(jdbc.queryForObject("""
                     SELECT EXISTS (SELECT 1 FROM contest_award
                         WHERE user_id = ? AND status IN ('pending', 'approved')

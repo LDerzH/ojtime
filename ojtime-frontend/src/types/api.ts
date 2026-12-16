@@ -2779,6 +2779,7 @@ export interface UserProfileVO {
   realname: string | null
   grade: string | null
   /** 个性签名（151，≤140 字；可空，公开展示） */
+  school?: string | null
   signature?: string | null
   /** 提交记录是否公开（172）：true=任何人可看（默认），false=仅本人+教师/管理员 */
   recordsPublic?: boolean | null
