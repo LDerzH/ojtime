@@ -81,23 +81,19 @@ public class ContestAwardService {
         return names.getFirst();
     }
 
-    public List<OierAwardLookup.Candidate> lookupCandidates() {
-        return lookup.candidates(verifiedName(AuthUtils.requireUser().id(), false));
-    }
-
-    public List<OierAwardLookup.Award> lookupAwards(long uid) {
-        return lookup.awards(verifiedName(AuthUtils.requireUser().id(), false), uid);
+    public List<OierAwardLookup.Award> lookupAwards() {
+        return lookup.awards(verifiedName(AuthUtils.requireUser().id(), false));
     }
 
     @Transactional
-    public int applyFromLookup(long uid, List<Long> recordIds) {
+    public int applyFromLookup(List<Long> recordIds) {
         if (recordIds == null || recordIds.isEmpty() || recordIds.size() > 40 || recordIds.stream().anyMatch(java.util.Objects::isNull)) {
             throw new IllegalArgumentException("请选择 1 至 40 条获奖记录");
         }
         Set<Long> selected = Set.copyOf(recordIds);
         long user = AuthUtils.requireUser().id();
         String name = verifiedName(user, false);
-        var records = lookup.awards(name, uid).stream().filter(award -> selected.contains(award.id())).toList();
+        var records = lookup.awards(name).stream().filter(award -> selected.contains(award.id())).toList();
         if (records.size() != selected.size()) throw new IllegalArgumentException("部分记录无法核验，请重新查询");
         if (!name.equals(verifiedName(user, true))) throw new IllegalArgumentException("实名信息已变更，请重新查询");
         long total = jdbc.queryForObject("SELECT count(*) FROM contest_award WHERE user_id = ?", Long.class, user);
@@ -106,7 +102,7 @@ public class ContestAwardService {
             if (award.competition() == null) throw new IllegalArgumentException("该赛事暂不支持认证");
             validateResult(award.competition(), award.year(), award.score());
             String prize = text(award.prize(), 80, "奖项");
-            String source = "https://oier.zshfoj.com/api/v1/oiers/" + uid + "?schoolId=" + award.schoolId() + "#record-" + award.id();
+            String source = award.sourceUrl();
             boolean exists = Boolean.TRUE.equals(jdbc.queryForObject("""
                     SELECT EXISTS (SELECT 1 FROM contest_award
                         WHERE user_id = ? AND status IN ('pending', 'approved')

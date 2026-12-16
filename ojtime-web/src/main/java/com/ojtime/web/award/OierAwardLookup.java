@@ -1,91 +1,135 @@
 package com.ojtime.web.award;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.http.HttpStatus;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.zip.ZipInputStream;
 
 @Component
 public class OierAwardLookup {
-    private record School(int id, String name) {}
+    private static final Logger log = LoggerFactory.getLogger(OierAwardLookup.class);
+    private static final String ARCHIVE = "https://codeload.github.com/OIerDb-ng/OIerDb/zip/refs/heads/master";
+    private static final String RAW_ENTRY = "OIerDb-master/data/raw.txt";
+    private static final String SOURCE = "https://github.com/OIerDb-ng/OIerDb/blob/master/data/raw.txt";
+    private static final Set<String> SCHOOLS = Set.of("河间市英华学校", "河间市英华高级中学", "河间英华学校", "河间市志峥高级中学");
+    private static final Pattern YEAR = Pattern.compile("[0-9]{4}");
+    private static final Pattern PRIZE = Pattern.compile("等奖|奖牌|金牌|银牌|铜牌|优秀奖|优胜奖|特别奖");
+    private static final long MAX_LINES = 1_000_000;
 
-    private static final List<School> SCHOOLS = List.of(
-            new School(5904, "河间市英华学校"),
-            new School(6784, "河间市英华高级中学"),
-            new School(6785, "河间英华学校"),
-            new School(12345, "河间市志峥高级中学"));
-
-    private record Cached(JsonNode body, long expiresAt) {}
-
-    private final LinkedHashMap<String, Cached> cache = new LinkedHashMap<>(64, .75f, true);
     private final RestClient client;
+    private volatile Map<String, List<Award>> snapshot;
+    private String etag;
+    private long nextRefreshAt;
 
     public OierAwardLookup() {
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(3)).build());
-        factory.setReadTimeout(Duration.ofSeconds(5));
-        client = RestClient.builder().baseUrl("https://oier.zshfoj.com/api/v1")
-                .requestFactory(factory).build();
+                .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).build());
+        factory.setReadTimeout(Duration.ofSeconds(30));
+        client = RestClient.builder().requestFactory(factory).build();
     }
 
-    public record Candidate(long uid, String province, String enrollmentYear, List<String> schools) {}
-    public record Award(long id, String contestName, String competition, int year,
-                        BigDecimal score, String prize, String school, int schoolId) {}
-
-    public List<Candidate> candidates(String name) {
-        var result = new LinkedHashMap<Long, Candidate>();
-        for (School school : SCHOOLS) {
-            for (JsonNode person : searchSchool(name, school)) {
-                long uid = person.path("uid").asLong();
-                if (!name.equals(person.path("name").asText()) || uid <= 0) continue;
-                var candidate = result.computeIfAbsent(uid, key -> new Candidate(key,
-                        person.path("province").asText(""), person.path("enroll_middle").asText(""), new ArrayList<>()));
-                if (!candidate.schools().contains(school.name())) candidate.schools().add(school.name());
-            }
+    public record Award(long id, String contestName, String competition, int year, BigDecimal score,
+                        String prize, String school, String grade, long sourceLine) {
+        public String sourceUrl() {
+            return SOURCE + "#L" + sourceLine;
         }
-        return List.copyOf(result.values());
     }
 
-    public List<Award> awards(String name, long uid) {
-        if (uid <= 0) throw new IllegalArgumentException("无效的选手编号");
-        var candidate = candidates(name).stream().filter(value -> value.uid() == uid).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("该选手不在当前实名对应的学校范围内"));
-        var result = new LinkedHashMap<Long, Award>();
-        for (School school : SCHOOLS) {
-            if (!candidate.schools().contains(school.name())) continue;
-            JsonNode person = get("/oiers/{value}?schoolId=" + school.id(), uid);
-            if (!name.equals(person.path("name").asText())) {
-                throw new IllegalArgumentException("选手姓名与当前实名认证不一致");
-            }
-            for (JsonNode item : person.path("records")) {
-                if (item.path("schoolId").asInt(-1) != school.id()) continue;
-                String prize = item.path("level").asText("").strip();
-                if (!prize.matches(".*(等奖|奖牌|金牌|银牌|铜牌|优秀奖|优胜奖|特别奖).*")) continue;
-                String contest = item.path("contestName").asText();
-                JsonNode score = item.path("score");
-                long id = item.path("id").asLong();
-                if (id <= 0) continue;
-                result.putIfAbsent(id, new Award(id, contest, competition(contest), item.path("year").asInt(),
-                        score.isNumber() ? score.decimalValue() : null, prize, school.name(), school.id()));
-            }
+    public List<Award> awards(String name) {
+        var current = snapshot;
+        if (current == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "获奖记录正在同步，请稍后重试");
         }
-        return result.values().stream().sorted(Comparator.comparingInt(Award::year).reversed()
-                .thenComparing(Comparator.comparingLong(Award::id).reversed())).toList();
+        return current.getOrDefault(name, List.of());
     }
 
-    private JsonNode searchSchool(String name, School school) {
-        return get("/oiers?name={value}&pageSize=50&schoolId=" + school.id(), name).path("items");
+    @Scheduled(initialDelayString = "PT2S", fixedDelayString = "PT1M")
+    public void refresh() {
+        if (System.currentTimeMillis() < nextRefreshAt) return;
+        try {
+            client.get().uri(ARCHIVE).headers(headers -> {
+                if (etag != null) headers.setIfNoneMatch(etag);
+            }).exchange((request, response) -> {
+                if (response.getStatusCode().value() == 304) return null;
+                if (!response.getStatusCode().is2xxSuccessful()) {
+                    throw new IOException("OIerDb HTTP " + response.getStatusCode().value());
+                }
+                try (var zip = new ZipInputStream(response.getBody())) {
+                    for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                        if (!RAW_ENTRY.equals(entry.getName())) continue;
+                        var reader = new BufferedReader(new InputStreamReader(zip, StandardCharsets.UTF_8));
+                        var updated = readAwards(reader);
+                        if (updated.isEmpty()) throw new IOException("OIerDb 中未找到指定学校的记录");
+                        snapshot = updated;
+                        etag = response.getHeaders().getETag();
+                        log.info("已同步 OIerDb 原始数据，匹配选手数={}", updated.size());
+                        return null;
+                    }
+                    throw new IOException("OIerDb 压缩包中缺少原始记录文件");
+                }
+            });
+            nextRefreshAt = System.currentTimeMillis() + Duration.ofHours(6).toMillis();
+        } catch (RuntimeException e) {
+            log.warn("OIerDb 原始数据同步失败，将保留上次成功结果", e);
+        }
+    }
+
+    static Map<String, List<Award>> readAwards(BufferedReader reader) throws IOException {
+        var people = new HashMap<String, Map<Long, Award>>();
+        long lineNumber = 0;
+        for (String line; (line = reader.readLine()) != null; ) {
+            if (++lineNumber > MAX_LINES) throw new IOException("OIerDb 原始数据超出预期行数");
+            String[] fields = line.split(",", -1);
+            if (fields.length != 9 || !SCHOOLS.contains(fields[4].strip())) continue;
+            String contest = fields[0].strip();
+            String prize = fields[1].strip();
+            String name = fields[2].strip();
+            String school = fields[4].strip();
+            var year = YEAR.matcher(contest);
+            if (name.isEmpty() || !year.find() || !PRIZE.matcher(prize).find()) continue;
+            BigDecimal score = parseScore(fields[5]);
+            String key = String.join("\u001f", name, contest, prize, school,
+                    score == null ? "" : score.toPlainString());
+            // Trim to 52 bits so a record ID round-trips through JavaScript without losing precision.
+            long id = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).getLeastSignificantBits() & ((1L << 52) - 1);
+            var award = new Award(id, contest, competition(contest), Integer.parseInt(year.group()),
+                    score, prize, school, fields[3].strip(), lineNumber);
+            people.computeIfAbsent(name, ignored -> new LinkedHashMap<>()).putIfAbsent(id, award);
+        }
+        var result = new HashMap<String, List<Award>>();
+        people.forEach((name, awards) -> result.put(name, awards.values().stream()
+                .sorted(Comparator.comparingInt(Award::year).reversed().thenComparing(Comparator.comparingLong(Award::sourceLine).reversed()))
+                .toList()));
+        return Map.copyOf(result);
+    }
+
+    private static BigDecimal parseScore(String raw) {
+        try {
+            return new BigDecimal(raw.strip()).stripTrailingZeros();
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static String competition(String name) {
@@ -94,25 +138,5 @@ public class OierAwardLookup {
         if (name.matches("NOIP\\d{4}(普及|提高|初赛|复赛|普及组|提高组)?")) return "NOIP";
         if (name.matches("NOI\\d{4}")) return "NOI";
         return null;
-    }
-
-    private JsonNode get(String path, Object value) {
-        String key = path + "|" + value;
-        synchronized (cache) {
-            Cached entry = cache.get(key);
-            if (entry != null && entry.expiresAt() > System.currentTimeMillis()) return entry.body();
-        }
-        JsonNode body;
-        try {
-            body = client.get().uri(path, value).retrieve().body(JsonNode.class);
-            if (body == null || !body.isObject()) throw new RestClientException("Empty lookup response");
-        } catch (RestClientException e) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "选手数据库暂时无法查询，请稍后重试");
-        }
-        synchronized (cache) {
-            cache.put(key, new Cached(body, System.currentTimeMillis() + Duration.ofMinutes(10).toMillis()));
-            if (cache.size() > 256) cache.pollFirstEntry();
-        }
-        return body;
     }
 }
