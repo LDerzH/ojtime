@@ -61,10 +61,10 @@ public class ContestAwardService {
                   AND u.realname_status = ? AND u.realname = a.applicant_name
                 ORDER BY a.award_year DESC,
                     CASE a.competition
-                        WHEN 'CSP-J' THEN 1
-                        WHEN 'CSP-S' THEN 2
-                        WHEN 'NOIP' THEN 3
-                        WHEN 'NOI' THEN 4
+                        WHEN 'NOI' THEN 1
+                        WHEN 'NOIP' THEN 2
+                        WHEN 'CSP-S' THEN 3
+                        WHEN 'CSP-J' THEN 4
                         ELSE 5
                     END, a.id DESC
                 """, (rs, row) -> new PublicAward(rs.getLong("id"), rs.getString("competition"),
