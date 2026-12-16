@@ -46,11 +46,14 @@ public class ContestAwardService {
     private final SystemSettingService settings;
 
     private final ApplicationEventPublisher events;
+    private final OierAwardLookup lookup;
 
-    public ContestAwardService(JdbcTemplate jdbc, SystemSettingService settings, ApplicationEventPublisher events) {
+    public ContestAwardService(JdbcTemplate jdbc, SystemSettingService settings,
+                               ApplicationEventPublisher events, OierAwardLookup lookup) {
         this.jdbc = jdbc;
         this.settings = settings;
         this.events = events;
+        this.lookup = lookup;
     }
 
     public List<PublicAward> publicAwards(long userId) {
@@ -84,11 +87,7 @@ public class ContestAwardService {
         Proof proof = file == null || file.isEmpty() ? null : readProof(file);
         if (proof == null && proofUrl == null) throw new IllegalArgumentException("请上传证书或填写官方公示链接");
 
-        List<String> names = jdbc.query("""
-                SELECT realname FROM users WHERE id = ? AND realname_status = ?
-                  AND NULLIF(BTRIM(realname), '') IS NOT NULL FOR UPDATE
-                """, (rs, row) -> rs.getString(1), user, RealnameStatus.APPROVED);
-        if (names.isEmpty()) throw new IllegalArgumentException("请先完成实名认证");
+        String name = verifiedName(user, true);
         Integer total = jdbc.queryForObject("SELECT count(*) FROM contest_award WHERE user_id = ?", Integer.class, user);
         if (total != null && total >= 40) throw new IllegalArgumentException("奖项申请已达到 40 条上限，请联系管理员");
         Long awardId;
@@ -98,12 +97,65 @@ public class ContestAwardService {
                     (user_id, applicant_name, competition, award_year, score, certificate_number, prize, proof_url, proof_kind, proof_bytes)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     RETURNING id
-                    """, Long.class, user, names.getFirst(), competition, year, score, certificateNumber, prize, proofUrl,
+                    """, Long.class, user, name, competition, year, score, certificateNumber, prize, proofUrl,
                     proof == null ? null : proof.kind(), proof == null ? null : proof.bytes());
         } catch (DuplicateKeyException e) {
             throw new IllegalArgumentException("同一奖项已有待审核或已通过的申请");
         }
         events.publishEvent(new ContestAwardNotifier.Pending(awardId, user, year, competition));
+    }
+
+    private String verifiedName(long user, boolean lock) {
+        requireEnabled();
+        List<String> names = jdbc.query("""
+                SELECT realname FROM users WHERE id = ? AND realname_status = ?
+                  AND NULLIF(BTRIM(realname), '') IS NOT NULL
+                """ + (lock ? " FOR UPDATE" : ""), (rs, row) -> rs.getString(1), user, RealnameStatus.APPROVED);
+        if (names.isEmpty()) throw new IllegalArgumentException("请先完成实名认证");
+        return names.getFirst();
+    }
+
+    public List<OierAwardLookup.Candidate> lookupCandidates() {
+        return lookup.candidates(verifiedName(AuthUtils.requireUser().id(), false));
+    }
+
+    public List<OierAwardLookup.Award> lookupAwards(long uid) {
+        return lookup.awards(verifiedName(AuthUtils.requireUser().id(), false), uid);
+    }
+
+    @Transactional
+    public int applyFromLookup(long uid, List<Long> recordIds) {
+        if (recordIds == null || recordIds.isEmpty() || recordIds.size() > 40 || recordIds.stream().anyMatch(java.util.Objects::isNull)) {
+            throw new IllegalArgumentException("请选择 1 至 40 条获奖记录");
+        }
+        Set<Long> selected = Set.copyOf(recordIds);
+        long user = AuthUtils.requireUser().id();
+        String name = verifiedName(user, false);
+        var records = lookup.awards(name, uid).stream().filter(award -> selected.contains(award.id())).toList();
+        if (records.size() != selected.size()) throw new IllegalArgumentException("部分记录无法核验，请重新查询");
+        if (!name.equals(verifiedName(user, true))) throw new IllegalArgumentException("实名信息已变更，请重新查询");
+        long total = jdbc.queryForObject("SELECT count(*) FROM contest_award WHERE user_id = ?", Long.class, user);
+        int submitted = 0;
+        for (var award : records) {
+            if (award.competition() == null) throw new IllegalArgumentException("该赛事暂不支持认证");
+            validateResult(award.competition(), award.year(), award.score());
+            String prize = text(award.prize(), 80, "奖项");
+            String source = "https://oier.zshfoj.com/api/v1/oiers/" + uid + "#record-" + award.id();
+            boolean exists = Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM contest_award
+                        WHERE user_id = ? AND status IN ('pending', 'approved')
+                          AND (proof_url = ? OR (competition = ? AND award_year = ? AND score = ? AND prize = ?)))
+                    """, Boolean.class, user, source, award.competition(), award.year(), award.score(), prize));
+            if (exists) continue;
+            if (total + submitted >= 40) throw new IllegalArgumentException("奖项申请已达到 40 条上限");
+            Long id = jdbc.queryForObject("""
+                    INSERT INTO contest_award (user_id, applicant_name, competition, award_year, score, prize, proof_url)
+                    VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
+                    """, Long.class, user, name, award.competition(), award.year(), award.score(), prize, source);
+            events.publishEvent(new ContestAwardNotifier.Pending(id, user, award.year(), award.competition()));
+            submitted++;
+        }
+        return submitted;
     }
 
     private static void validateResult(String competition, int year, BigDecimal score) {

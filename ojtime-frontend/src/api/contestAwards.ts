@@ -73,3 +73,31 @@ export async function downloadAwardProof(award: AwardApplication, reviewing: boo
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+export interface OierAwardCandidate {
+  uid: number
+  province: string
+  enrollmentYear: string
+}
+
+export interface OierAwardRecord {
+  id: number
+  contestName: string
+  competition: PublicAward['competition'] | null
+  year: number
+  score: number | null
+  prize: string
+  school: string
+}
+
+export function getOierAwardCandidates() {
+  return request.get<unknown, OierAwardCandidate[]>('/contest-awards/lookup')
+}
+
+export function getOierAwardRecords(uid: number) {
+  return request.get<unknown, OierAwardRecord[]>(`/contest-awards/lookup/${uid}`)
+}
+
+export function submitOierAwards(uid: number, recordIds: number[]) {
+  return request.post<unknown, number>(`/contest-awards/lookup/${uid}`, recordIds)
+}

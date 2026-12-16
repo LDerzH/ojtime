@@ -28,6 +28,21 @@ public class ContestAwardController {
         return ApiResult.ok(awards.publicAwards(userId));
     }
 
+    @GetMapping("/lookup")
+    public ApiResult<List<OierAwardLookup.Candidate>> lookup() {
+        return ApiResult.ok(awards.lookupCandidates());
+    }
+
+    @GetMapping("/lookup/{uid}")
+    public ApiResult<List<OierAwardLookup.Award>> lookupAwards(@PathVariable long uid) {
+        return ApiResult.ok(awards.lookupAwards(uid));
+    }
+
+    @PostMapping("/lookup/{uid}")
+    public ApiResult<Integer> applyFromLookup(@PathVariable long uid, @RequestBody List<Long> recordIds) {
+        return ApiResult.ok(awards.applyFromLookup(uid, recordIds));
+    }
+
     @GetMapping("/mine")
     public ApiResult<List<ContestAwardService.Application>> mine() {
         return ApiResult.ok(awards.mine());

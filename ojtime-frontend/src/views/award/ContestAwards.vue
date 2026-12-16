@@ -6,6 +6,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   awardStatuses, competitions, correctAward, downloadAwardProof, getAwardQueue, getMyAwards,
   reviewAward, setAwardDisplayed, submitAward,
+  getOierAwardCandidates, getOierAwardRecords, submitOierAwards,
+  type OierAwardCandidate, type OierAwardRecord,
   type AwardApplication, type AwardStatus,
 } from '@/api/contestAwards'
 import { useUserStore } from '@/stores/user'
@@ -25,6 +27,75 @@ const saving = ref(false)
 const applyOpen = ref(false)
 const correction = ref<AwardApplication>()
 const failed = ref(false)
+const candidates = ref<OierAwardCandidate[]>([])
+const lookupUid = ref<number>()
+const lookupRecords = ref<OierAwardRecord[]>([])
+const checkedRecords = ref<number[]>([])
+const lookupBusy = ref(false)
+const lookupFailed = ref(false)
+const submittingLookup = ref(false)
+let lookupVersion = 0
+
+async function loadLookup(uid?: number) {
+  const version = ++lookupVersion
+  lookupBusy.value = true
+  lookupFailed.value = false
+  lookupRecords.value = []
+  checkedRecords.value = []
+  try {
+    if (uid == null) {
+      const matches = await getOierAwardCandidates()
+      if (version !== lookupVersion) return
+      candidates.value = matches
+      uid = matches.length === 1 ? matches[0]?.uid : undefined
+    }
+    lookupUid.value = uid
+    if (uid != null) {
+      const records = await getOierAwardRecords(uid)
+      if (version === lookupVersion) lookupRecords.value = records
+    }
+  } catch {
+    if (version === lookupVersion) lookupFailed.value = true
+  } finally {
+    if (version === lookupVersion) lookupBusy.value = false
+  }
+}
+
+function existingApplication(record: OierAwardRecord) {
+  return rows.value.find(row => (row.status === 'pending' || row.status === 'approved')
+    && row.competition === record.competition && row.year === record.year
+    && row.score === record.score && row.prize === record.prize)
+}
+
+async function submitLookup() {
+  const uid = lookupUid.value
+  if (uid == null || !checkedRecords.value.length || submittingLookup.value) return
+  const ids = [...checkedRecords.value]
+  submittingLookup.value = true
+  try {
+    await ElMessageBox.confirm(`请核对学校、成绩和奖次，确认这 ${ids.length} 条记录属于你本人。`, '提交奖项认证')
+    const count = await submitOierAwards(uid, ids)
+    checkedRecords.value = []
+    await load()
+    ElMessage.success(count ? `已提交 ${count} 条申请，等待审核` : '所选奖项已有待审核或已通过的申请')
+  } catch {
+    // 请求拦截器负责显示错误。
+  } finally {
+    submittingLookup.value = false
+  }
+}
+
+watch(() => !props.reviewing && user.realnameStatus === 2, (enabled) => {
+  if (enabled) void loadLookup()
+  else {
+    lookupVersion++
+    lookupUid.value = undefined
+    candidates.value = []
+    lookupRecords.value = []
+    checkedRecords.value = []
+  }
+}, { immediate: true })
+
 let loadVersion = 0
 
 async function load(nextPage = 1) {
@@ -171,6 +242,42 @@ watch(() => props.reviewing, () => {
       <router-link to="/realname">前往实名认证</router-link>
     </el-alert>
 
+    <el-card v-if="!reviewing && user.realnameStatus === 2" v-loading="lookupBusy" shadow="never">
+      <template #header>
+        <div class="award-row">
+          <strong>按实名查询到的获奖记录</strong>
+          <a href="https://oier.zshfoj.com/" target="_blank" rel="noopener noreferrer">数据来源 · 选手数据库</a>
+        </div>
+      </template>
+      <el-alert v-if="lookupFailed" type="warning" title="查询暂时不可用" :closable="false">
+        <el-button text :disabled="lookupBusy" @click="loadLookup(lookupUid)">重试</el-button>
+      </el-alert>
+      <template v-else>
+        <div v-if="candidates.length > 1" class="lookup-choice">
+          <p>查到同名选手。请选择一个档案，再核对学校和获奖信息。</p>
+          <el-select :model-value="lookupUid" placeholder="选择选手档案" :disabled="submittingLookup" @change="loadLookup">
+            <el-option v-for="person in candidates" :key="person.uid" :value="person.uid"
+              :label="[person.province, person.enrollmentYear && person.enrollmentYear + ' 年入读初中', '编号 ' + person.uid].filter(Boolean).join(' · ')" />
+          </el-select>
+        </div>
+        <el-checkbox-group v-if="lookupRecords.length" v-model="checkedRecords" :max="40" :disabled="submittingLookup">
+          <div v-for="record in lookupRecords" :key="record.id" class="lookup-record">
+            <el-checkbox :value="record.id" :disabled="!record.competition || record.score == null || !!existingApplication(record)">
+              {{ record.contestName }} · <template v-if="record.score != null">{{ record.score }} 分 · </template>{{ record.prize }}
+            </el-checkbox>
+            <small v-if="record.school">{{ record.school }}</small>
+            <small v-if="existingApplication(record)">{{ awardStatuses[existingApplication(record)!.status] }}</small>
+            <small v-else-if="!record.competition || record.score == null">暂不支持认证</small>
+          </div>
+        </el-checkbox-group>
+        <p v-else-if="!lookupBusy && (lookupUid != null || !candidates.length)" class="award-hint">
+          未查到获奖记录。你仍可通过「新建申请」提交证明材料。
+        </p>
+        <el-button v-if="lookupRecords.length" type="primary" :loading="submittingLookup"
+          :disabled="!checkedRecords.length" @click="submitLookup">提交所选奖项（{{ checkedRecords.length }}）</el-button>
+      </template>
+    </el-card>
+
     <el-dialog
       v-model="applyOpen"
       :title="correction ? '更正奖项申请' : '提交奖项申请'"
@@ -262,6 +369,12 @@ watch(() => props.reviewing, () => {
 </template>
 
 <style scoped>
+.lookup-choice { display: grid; gap: 8px; margin-bottom: 12px; }
+.lookup-choice p { margin: 0; color: var(--el-text-color-secondary); }
+.lookup-record { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 6px 0; }
+.lookup-record :deep(.el-checkbox) { height: auto; margin: 0; white-space: normal; }
+.lookup-record small { color: var(--el-text-color-secondary); }
+.lookup-record:last-child { margin-bottom: 12px; }
 .award-page { display: grid; gap: 16px; }
 .award-page-heading { min-width: 0; }
 .award-page h1 { margin: 0; font-size: 23px; }
