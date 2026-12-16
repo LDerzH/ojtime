@@ -7,9 +7,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -48,15 +46,6 @@ public class ContestAwardController {
         return ApiResult.ok(awards.mine());
     }
 
-    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ApiResult<Void> apply(@RequestParam String competition, @RequestParam int year,
-                                 @RequestParam BigDecimal score, @RequestParam String prize,
-                                 @RequestParam String certificateNumber,
-                                 @RequestParam(required = false) String proofUrl,
-                                 @RequestParam(required = false) MultipartFile proof) throws IOException {
-        awards.apply(competition, year, score, certificateNumber, prize, proofUrl, proof);
-        return ApiResult.ok(null);
-    }
 
     @PutMapping("/{id}/display")
     public ApiResult<Void> display(@PathVariable long id, @RequestParam boolean displayed) {

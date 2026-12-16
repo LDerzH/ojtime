@@ -15,14 +15,11 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
 import java.net.URI;
 import java.math.BigDecimal;
 import java.time.Year;
 import java.time.ZoneId;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 
@@ -31,7 +28,6 @@ public class ContestAwardService {
     private static final Set<String> COMPETITIONS = Set.of("CSP-J", "CSP-S", "NOIP", "NOI");
     private static final Set<String> STATUSES = Set.of("pending", "approved", "rejected", "revoked");
     private static final int PAGE_SIZE = 20;
-    private static final int MAX_PROOF_BYTES = 5 * 1024 * 1024;
     private static final String COLUMNS = """
             a.id, a.user_id, a.applicant_name, a.competition, a.award_year, a.score, a.certificate_number, a.prize,
             a.proof_url, a.proof_kind, a.status, a.displayed, a.review_reason
@@ -73,36 +69,6 @@ public class ContestAwardService {
         requireEnabled();
         return jdbc.query("SELECT " + COLUMNS + " FROM contest_award a WHERE a.user_id = ? ORDER BY a.id DESC",
                 APPLICATION, AuthUtils.requireUser().id());
-    }
-
-    @Transactional
-    public void apply(String competition, int year, BigDecimal score, String certificateNumber, String prize, String proofUrl,
-                      MultipartFile file) throws IOException {
-        requireEnabled();
-        long user = AuthUtils.requireUser().id();
-        validateResult(competition, year, score);
-        certificateNumber = text(certificateNumber, 80, "证书编号");
-        prize = text(prize, 80, "奖项");
-        proofUrl = checkUrl(proofUrl);
-        Proof proof = file == null || file.isEmpty() ? null : readProof(file);
-        if (proof == null && proofUrl == null) throw new IllegalArgumentException("请上传证书或填写官方公示链接");
-
-        String name = verifiedName(user, true);
-        Integer total = jdbc.queryForObject("SELECT count(*) FROM contest_award WHERE user_id = ?", Integer.class, user);
-        if (total != null && total >= 40) throw new IllegalArgumentException("奖项申请已达到 40 条上限，请联系管理员");
-        Long awardId;
-        try {
-            awardId = jdbc.queryForObject("""
-                    INSERT INTO contest_award
-                    (user_id, applicant_name, competition, award_year, score, certificate_number, prize, proof_url, proof_kind, proof_bytes)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    RETURNING id
-                    """, Long.class, user, name, competition, year, score, certificateNumber, prize, proofUrl,
-                    proof == null ? null : proof.kind(), proof == null ? null : proof.bytes());
-        } catch (DuplicateKeyException e) {
-            throw new IllegalArgumentException("同一奖项已有待审核或已通过的申请");
-        }
-        events.publishEvent(new ContestAwardNotifier.Pending(awardId, user, year, competition));
     }
 
     private String verifiedName(long user, boolean lock) {
@@ -295,16 +261,6 @@ public class ContestAwardService {
             // 无效 URI 统一提示。
         }
         throw new IllegalArgumentException("公示链接须为有效的 HTTPS 地址");
-    }
-
-    private static Proof readProof(MultipartFile file) throws IOException {
-        if (file.getSize() > MAX_PROOF_BYTES) throw new IllegalArgumentException("证书上限为 5 MB");
-        byte[] bytes = file.getBytes();
-        String header = HexFormat.of().formatHex(bytes, 0, Math.min(bytes.length, 8));
-        if (header.startsWith("255044462d")) return new Proof("pdf", bytes);
-        if (header.startsWith("ffd8ff")) return new Proof("jpg", bytes);
-        if (header.equals("89504e470d0a1a0a")) return new Proof("png", bytes);
-        throw new IllegalArgumentException("证书须为 PDF、JPG 或 PNG");
     }
 
     public record PublicAward(long id, String competition, int year, BigDecimal score, String prize) {}

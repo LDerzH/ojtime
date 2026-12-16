@@ -5,7 +5,7 @@ import { reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   awardStatuses, competitions, correctAward, downloadAwardProof, getAwardQueue, getMyAwards,
-  reviewAward, setAwardDisplayed, submitAward,
+  reviewAward, setAwardDisplayed,
   getOierAwardCandidates, getOierAwardRecords, submitOierAwards,
   type OierAwardCandidate, type OierAwardRecord,
   type AwardApplication, type AwardStatus,
@@ -16,15 +16,13 @@ const props = defineProps<{ reviewing?: boolean }>()
 const user = useUserStore()
 const year = new Date().getFullYear()
 const form = reactive({ competition: '', year, score: '', certificateNumber: '', prize: '', proofUrl: '' })
-const proof = ref<File | null>(null)
-const fileInput = ref<HTMLInputElement | null>(null)
 const rows = ref<AwardApplication[]>([])
 const status = ref<AwardStatus>('pending')
 const page = ref(1)
 const hasMore = ref(false)
 const loading = ref(false)
 const saving = ref(false)
-const applyOpen = ref(false)
+const correctionOpen = ref(false)
 const correction = ref<AwardApplication>()
 const failed = ref(false)
 const candidates = ref<OierAwardCandidate[]>([])
@@ -120,18 +118,6 @@ async function load(nextPage = 1) {
   }
 }
 
-function chooseProof(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0] ?? null
-  if (file && file.size > 5 * 1024 * 1024) {
-    ElMessage.warning('证书文件不能超过 5 MB')
-    input.value = ''
-    proof.value = null
-    return
-  }
-  proof.value = file
-}
-
 function openCorrection(award: AwardApplication) {
   correction.value = award
   Object.assign(form, {
@@ -142,37 +128,28 @@ function openCorrection(award: AwardApplication) {
     prize: award.prize,
     proofUrl: award.proofUrl ?? '',
   })
-  applyOpen.value = true
+  correctionOpen.value = true
 }
 
-async function submit() {
+async function saveCorrection() {
+  const award = correction.value
+  if (!award || saving.value) return
   if (!form.competition || !form.year || !form.score.trim() || !form.certificateNumber.trim() || !form.prize.trim()) {
     ElMessage.warning('请填写赛事、年份、成绩分数、奖项和证书编号')
     return
   }
-  if (!proof.value && !correction.value?.proofKind && !form.proofUrl.trim()) {
-    ElMessage.warning('请上传证书或提供官方公示链接')
+  if (!award.proofKind && !form.proofUrl.trim()) {
+    ElMessage.warning('请保留至少一项证明材料')
     return
   }
   saving.value = true
-  const editedAward = correction.value
   try {
-    const data = new FormData()
-    for (const [key, value] of Object.entries(form)) data.set(key, String(value).trim())
-    if (proof.value) data.set('proof', proof.value)
-    if (editedAward) {
-      const fields = new URLSearchParams()
-      for (const [key, value] of Object.entries(form)) fields.set(key, String(value).trim())
-      await correctAward(editedAward.id, fields)
-    } else {
-      await submitAward(data)
-    }
-    Object.assign(form, { competition: '', year, score: '', certificateNumber: '', prize: '', proofUrl: '' })
-    if (fileInput.value) fileInput.value.value = ''
-    proof.value = null
-    applyOpen.value = false
-    ElMessage.success(editedAward ? '已保存更正，仍待审核' : '申请已提交，等待管理员审核')
-    await load(editedAward ? page.value : 1)
+    const fields = new URLSearchParams()
+    for (const [key, value] of Object.entries(form)) fields.set(key, String(value).trim())
+    await correctAward(award.id, fields)
+    correctionOpen.value = false
+    ElMessage.success('已保存更正，仍待审核')
+    await load(page.value)
   } catch {
     // 请求拦截器负责显示错误。
   } finally {
@@ -229,9 +206,6 @@ watch(() => props.reviewing, () => {
   <div class="award-page">
     <header class="award-row award-page-heading">
       <h1>{{ reviewing ? '竞赛奖项审核' : '竞赛奖项认证' }}</h1>
-      <el-button v-if="!reviewing && user.realnameStatus === 2" type="primary" @click="applyOpen = true">
-        新建申请
-      </el-button>
     </header>
     <el-alert
       v-if="!reviewing && user.realnameStatus !== 2"
@@ -271,7 +245,7 @@ watch(() => props.reviewing, () => {
           </div>
         </el-checkbox-group>
         <p v-else-if="!lookupBusy && (lookupUid != null || !candidates.length)" class="award-hint">
-          未查到获奖记录。你仍可通过「新建申请」提交证明材料。
+          选手数据库暂未查到获奖记录。
         </p>
         <el-button v-if="lookupRecords.length" type="primary" :loading="submittingLookup"
           :disabled="!checkedRecords.length" @click="submitLookup">提交所选奖项（{{ checkedRecords.length }}）</el-button>
@@ -279,15 +253,16 @@ watch(() => props.reviewing, () => {
     </el-card>
 
     <el-dialog
-      v-model="applyOpen"
-      :title="correction ? '更正奖项申请' : '提交奖项申请'"
+      v-if="reviewing"
+      v-model="correctionOpen"
+      title="更正奖项申请"
       @closed="correction = undefined"
       width="min(560px, calc(100vw - 24px))"
       :close-on-click-modal="false"
       :close-on-press-escape="!saving"
       :show-close="!saving"
     >
-      <el-form label-position="top" @submit.prevent="submit">
+      <el-form label-position="top" @submit.prevent="saveCorrection">
         <div class="award-fields">
           <el-form-item label="赛事" required>
             <el-select v-model="form.competition" placeholder="选择赛事">
@@ -310,14 +285,10 @@ watch(() => props.reviewing, () => {
         <el-form-item label="官方公示链接">
           <el-input v-model="form.proofUrl" maxlength="1500" placeholder="https://" />
         </el-form-item>
-        <el-form-item v-if="!correction" label="证书附件">
-          <input ref="fileInput" type="file" aria-label="证书附件" accept=".pdf,.jpg,.jpeg,.png" @change="chooseProof" />
-        </el-form-item>
-        <p v-if="correction" class="award-hint">请按证明材料更正。保存后仍需审核，原证书附件会保留。</p>
-        <p v-else class="award-hint">证书支持 PDF、JPG 或 PNG，最多 5 MB。请至少提供一项证明。证明材料仅本人及管理员可见。</p>
+        <p class="award-hint">请按证明材料更正。保存后仍需审核，原证书附件会保留。</p>
         <div class="award-actions dialog-actions">
-          <el-button :disabled="saving" @click="applyOpen = false">取消</el-button>
-          <el-button type="primary" native-type="submit" :loading="saving">{{ correction ? '保存更正' : '提交审核' }}</el-button>
+          <el-button :disabled="saving" @click="correctionOpen = false">取消</el-button>
+          <el-button type="primary" native-type="submit" :loading="saving">保存更正</el-button>
         </div>
       </el-form>
     </el-dialog>

@@ -37,10 +37,6 @@ export function getMyAwards() {
   return request.get<unknown, AwardApplication[]>('/contest-awards/mine')
 }
 
-export function submitAward(data: FormData) {
-  return request.post<unknown, void>('/contest-awards', data)
-}
-
 export function setAwardDisplayed(id: number, displayed: boolean) {
   return request.put<unknown, void>(`/contest-awards/${id}/display`, null, { params: { displayed } })
 }
