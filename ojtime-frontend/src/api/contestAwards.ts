@@ -26,6 +26,7 @@ export interface AwardApplication extends PublicAward {
   proofKind: string | null
   status: AwardStatus
   displayed: boolean
+  scoreDisplayed: boolean
   reviewReason: string | null
 }
 
@@ -39,6 +40,10 @@ export function getMyAwards() {
 
 export function setAwardDisplayed(id: number, displayed: boolean) {
   return request.put<unknown, void>(`/contest-awards/${id}/display`, null, { params: { displayed } })
+}
+
+export function setAwardScoreDisplayed(id: number, scoreDisplayed: boolean) {
+  return request.put<unknown, void>(`/contest-awards/${id}/display`, null, { params: { scoreDisplayed } })
 }
 
 export interface OierSyncStatus {

@@ -101,11 +101,11 @@ watch(() => props.userId, async (userId, _, onCleanup) => {
   align-items: center;
   gap: 4px 10px;
   color: var(--el-text-color-primary);
-  font-size: .875rem;
+  font-size: 1rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.competition { font-weight: 500; }
+.competition { font-weight: 600; }
 .empty {
   margin: 0;
   color: var(--el-text-color-secondary);
@@ -116,7 +116,7 @@ watch(() => props.userId, async (userId, _, onCleanup) => {
   text-align: right;
   overflow-wrap: anywhere;
   color: var(--el-text-color-primary);
-  font-size: .875rem;
+  font-size: 1rem;
   line-height: 1.5;
   font-weight: 600;
 }

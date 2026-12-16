@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS contest_award (
     proof_bytes BYTEA,
     status VARCHAR(10) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'revoked')),
     displayed BOOLEAN NOT NULL DEFAULT FALSE CHECK (NOT displayed OR status = 'approved'),
+    score_displayed BOOLEAN NOT NULL DEFAULT TRUE,
     review_reason VARCHAR(500),
     reviewer_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
     reviewed_at TIMESTAMPTZ,

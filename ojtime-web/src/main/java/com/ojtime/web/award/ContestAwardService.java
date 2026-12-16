@@ -30,13 +30,13 @@ public class ContestAwardService {
     private static final int PAGE_SIZE = 20;
     private static final String COLUMNS = """
             a.id, a.user_id, a.applicant_name, a.competition, a.award_year, a.score, a.certificate_number, a.prize,
-            a.proof_url, a.proof_kind, a.status, a.displayed, a.review_reason
+            a.proof_url, a.proof_kind, a.status, a.displayed, a.score_displayed, a.review_reason
             """;
     private static final RowMapper<Application> APPLICATION = (rs, row) -> new Application(
             rs.getLong("id"), rs.getLong("user_id"), rs.getString("applicant_name"),
             rs.getString("competition"), rs.getInt("award_year"), rs.getBigDecimal("score"),
             rs.getString("certificate_number"), rs.getString("prize"), rs.getString("proof_url"), rs.getString("proof_kind"),
-            rs.getString("status"), rs.getBoolean("displayed"), rs.getString("review_reason"));
+            rs.getString("status"), rs.getBoolean("displayed"), rs.getBoolean("score_displayed"), rs.getString("review_reason"));
 
     private final JdbcTemplate jdbc;
     private final SystemSettingService settings;
@@ -55,7 +55,7 @@ public class ContestAwardService {
     public List<PublicAward> publicAwards(long userId) {
         if (!enabled()) return List.of();
         return jdbc.query("""
-                SELECT a.id, a.competition, a.award_year, a.score, a.prize
+                SELECT a.id, a.competition, a.award_year, CASE WHEN a.score_displayed THEN a.score END AS score, a.prize
                 FROM contest_award a JOIN users u ON u.id = a.user_id
                 WHERE a.user_id = ? AND a.status = 'approved' AND a.displayed
                   AND u.realname_status = ? AND u.realname = a.applicant_name
@@ -195,14 +195,18 @@ public class ContestAwardService {
         events.publishEvent(updated.getFirst());
     }
 
-    public void display(long id, boolean displayed) {
+    public void display(long id, Boolean displayed, Boolean scoreDisplayed) {
         requireEnabled();
+        if (displayed == null && scoreDisplayed == null) {
+            throw new IllegalArgumentException("请选择要更新的展示设置");
+        }
         int updated = jdbc.update("""
-                UPDATE contest_award a SET displayed = ?
+                UPDATE contest_award a SET displayed = coalesce(?, a.displayed),
+                    score_displayed = coalesce(?, a.score_displayed)
                 WHERE a.id = ? AND a.user_id = ? AND a.status = 'approved'
                   AND EXISTS (SELECT 1 FROM users u WHERE u.id = a.user_id
                     AND u.realname_status = ? AND u.realname = a.applicant_name)
-                """, displayed, id, AuthUtils.requireUser().id(), RealnameStatus.APPROVED);
+                """, displayed, scoreDisplayed, id, AuthUtils.requireUser().id(), RealnameStatus.APPROVED);
         if (updated == 0) throw new ResourceNotFoundException("奖项不存在或无法展示");
     }
 
@@ -262,7 +266,7 @@ public class ContestAwardService {
     public record PublicAward(long id, String competition, int year, BigDecimal score, String prize) {}
     public record Application(long id, long userId, String applicantName, String competition, int year,
                               BigDecimal score, String certificateNumber, String prize, String proofUrl, String proofKind, String status,
-                              boolean displayed, String reviewReason) {}
+                              boolean displayed, boolean scoreDisplayed, String reviewReason) {}
     public record Page(List<Application> items, boolean hasMore, OierAwardLookup.SyncStatus syncStatus) {}
     public record Proof(String kind, byte[] bytes) {}
 }

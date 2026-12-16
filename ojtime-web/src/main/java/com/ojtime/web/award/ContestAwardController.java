@@ -43,8 +43,9 @@ public class ContestAwardController {
 
 
     @PutMapping("/{id}/display")
-    public ApiResult<Void> display(@PathVariable long id, @RequestParam boolean displayed) {
-        awards.display(id, displayed);
+    public ApiResult<Void> display(@PathVariable long id, @RequestParam(required = false) Boolean displayed,
+                                   @RequestParam(required = false) Boolean scoreDisplayed) {
+        awards.display(id, displayed, scoreDisplayed);
         return ApiResult.ok(null);
     }
 

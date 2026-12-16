@@ -5,7 +5,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   awardStatuses, competitions, correctAward, downloadAwardProof, getAwardQueue, getMyAwards,
-  reviewAward, setAwardDisplayed,
+  reviewAward, setAwardDisplayed, setAwardScoreDisplayed,
   getOierAwardRecords, submitOierAwards,
   type OierAwardRecord, type OierSyncStatus,
   type AwardApplication, type AwardStatus,
@@ -187,6 +187,19 @@ async function toggleDisplay(award: AwardApplication) {
   }
 }
 
+async function toggleScore(award: AwardApplication, displayed: boolean) {
+  saving.value = true
+  try {
+    await setAwardScoreDisplayed(award.id, displayed)
+    award.scoreDisplayed = displayed
+    ElMessage.success(displayed ? '主页将显示分数' : '主页分数已隐藏')
+  } catch {
+    // 请求拦截器负责显示错误。
+  } finally {
+    saving.value = false
+  }
+}
+
 function download(award: AwardApplication) {
   void downloadAwardProof(award, !!props.reviewing).catch(() => ElMessage.error('证书下载失败'))
 }
@@ -314,6 +327,10 @@ watch(() => props.reviewing, () => {
             <el-button type="danger" plain :disabled="saving || award.userId === user.userInfo?.id" @click="decide(award, 'rejected')">驳回</el-button>
           </template>
           <el-button v-if="reviewing && award.status === 'approved'" type="warning" plain :disabled="saving || award.userId === user.userInfo?.id" @click="decide(award, 'revoked')">撤销认证</el-button>
+          <el-switch v-if="!reviewing && award.status === 'approved' && award.score != null"
+            :model-value="award.scoreDisplayed" :disabled="saving"
+            active-text="主页显示分数" aria-label="主页显示分数"
+            @change="toggleScore(award, $event === true)" />
           <el-button v-if="!reviewing && award.status === 'approved'" plain :disabled="saving" @click="toggleDisplay(award)">
             {{ award.displayed ? '从主页隐藏' : '在主页展示' }}
           </el-button>
