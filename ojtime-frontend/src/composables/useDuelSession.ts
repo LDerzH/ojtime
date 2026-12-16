@@ -223,7 +223,7 @@ export function provideDuelSession() {
       clockOffset.value = Date.parse(next.match.serverTime) - now.value
     }
     const previous = state.value
-    state.value = next
+    state.value = next.match?.outcome && route.name !== 'duels' ? { ...next, match: null } : next
     settingsStore.setDuelAvailability(next.enabled)
     if (next.match && !next.match.outcome && previous &&
         previous.match?.id !== next.match.id) {
@@ -271,6 +271,16 @@ export function provideDuelSession() {
     }
   }
 
+  function dismissResult() {
+    const current = state.value
+    if (!current?.match?.outcome) return
+    revision++
+    state.value = { ...current, match: null }
+  }
+
+  watch(() => route.name, (_, previous) => {
+    if (previous === 'duels') dismissResult()
+  })
   watch(inDuelSection, (entered) => {
     if (entered) void refresh()
   })
@@ -305,7 +315,7 @@ export function provideDuelSession() {
     window.clearInterval(clock)
   })
 
-  const session = { state, now, clockOffset, busy, failed, loading, queued, waitLabel, refresh, updateQueue, entrySeconds, enterMatch, canEnableNotifications, enableNotifications }
+  const session = { dismissResult, state, now, clockOffset, busy, failed, loading, queued, waitLabel, refresh, updateQueue, entrySeconds, enterMatch, canEnableNotifications, enableNotifications }
   provide(sessionKey, session)
   return session
 }

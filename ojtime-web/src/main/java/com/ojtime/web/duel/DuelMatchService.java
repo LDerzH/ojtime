@@ -174,11 +174,15 @@ public class DuelMatchService {
                 return new State(true, true, null, DuelRules.ROUND_MINUTES, queued.getFirst());
             }
         }
-        return view(user, latest(user), true);
+        Match match = latest(user);
+        if (match != null && (match.result() == null || Objects.equals(match.id(), matchId))) {
+            return view(user, match, true);
+        }
+        return new State(true, false, null);
     }
 
     public record History(long id, String pid, String title, String opponent, OffsetDateTime settledAt,
-                          String side, String winner, Integer delta, boolean hasDraft) {}
+                          String side, String winner, Integer delta, boolean hasDraft, Integer oldRating, Integer newRating) {}
 
     private boolean ranked(long user) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
@@ -194,15 +198,19 @@ public class DuelMatchService {
                        m.result #>> '{rating,winner}',
                        CASE WHEN m.player_a = ? THEN m.result #>> '{rating,deltaA}'
                             ELSE m.result #>> '{rating,deltaB}' END,
-                       coalesce(d.code <> '', false)
+                       coalesce(d.code <> '', false), rc.old_rating, rc.new_rating
                 FROM duel_match m JOIN problem p ON p.id = m.problem_id
                 JOIN users u ON u.id = CASE WHEN m.player_a = ? THEN m.player_b ELSE m.player_a END
                 LEFT JOIN duel_draft d ON d.match_id = m.id AND d.user_id = ?
+                LEFT JOIN duel_rating_change rc ON rc.contest_id = m.id AND rc.user_id = ?
                 WHERE (m.player_a = ? OR m.player_b = ?) AND m.result IS NOT NULL AND m.id < ?
                 ORDER BY m.id DESC LIMIT 10
                 """, (rs, n) -> new History(rs.getLong(1), rs.getString(2), rs.getString(3),
                 rs.getString(4), rs.getObject(5, OffsetDateTime.class), rs.getString(6),
-                rs.getString(7), showRating ? rs.getInt(8) : null, rs.getBoolean(9)), user, user, user, user, user, user, before);
+                rs.getString(7), showRating ? rs.getInt(8) : null, rs.getBoolean(9),
+                showRating ? rs.getObject(10, Integer.class) : null,
+                showRating ? rs.getObject(11, Integer.class) : null),
+                user, user, user, user, user, user, user, before);
     }
 
     private Match participant(long user, long id) {

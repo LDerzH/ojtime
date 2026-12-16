@@ -150,7 +150,8 @@ class DuelMatchCheck {
         } catch (ResourceNotFoundException expected) {
             check(duel.review(1, id).outcome() != null, "participant can review");
         }
-        var result = duel.state(1, null).match().outcome().rating();
+        check(duel.state(1, null).match() == null, "settled match does not reopen in the lobby");
+        var result = duel.state(1, id).match().outcome().rating();
         check(result.winner().equals("A") && result.deltaA() == null && result.deltaB() == null,
                 "placement result hides Elo changes");
         check(duel.history(1, Long.MAX_VALUE).getFirst().delta() == null, "placement history hides Elo");
@@ -220,6 +221,11 @@ class DuelMatchCheck {
                 "valid submission after 15 minutes must still settle");
         check(duel.state(1, hard.id()).match().attempts().getFirst().recordId() == late,
                 "review links to the player's submission");
+        db.update("UPDATE duel_user_rating SET contests_count = 5 WHERE user_id = 1");
+        var historyRating = duel.history(1, Long.MAX_VALUE).getFirst();
+        check(historyRating.oldRating() != null && historyRating.newRating() != null
+                && historyRating.newRating() - historyRating.oldRating() == historyRating.delta(),
+                "ranked history includes Elo before and after");
         db.update("UPDATE duel_user_rating SET rating = 1600 WHERE user_id = 2");
         check(tx.execute(status -> duel.join(1)).queued(), "first player queues");
         check(tx.execute(status -> duel.join(2)).queued(), "a large Elo gap initially keeps both waiting");

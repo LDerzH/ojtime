@@ -11,7 +11,7 @@ import { formatDuration, useDuelSession, type Match } from '@/composables/useDue
 
 const route = useRoute()
 const historyTab = computed(() => route.name === 'duel-history')
-const { state, now, clockOffset, busy, failed, loading, queued, refresh, updateQueue } = useDuelSession()
+const { state, now, clockOffset, busy, failed, loading, queued, refresh, updateQueue, dismissResult } = useDuelSession()
 const rating = ref<number | null>()
 const placementCount = ref<number>()
 interface HistoryRow {
@@ -23,6 +23,8 @@ interface HistoryRow {
   side: string
   winner: string
   delta: number | null
+  oldRating: number | null
+  newRating: number | null
   hasDraft: boolean
 }
 const history = ref<HistoryRow[]>([])
@@ -107,7 +109,8 @@ function exitReview() {
   review.value = undefined
   editing.value = false
   animate.value = false
-  void loadHistory()
+  if (historyTab.value) void loadHistory()
+  else dismissResult()
 }
 
 function verdict(row: HistoryRow) {
@@ -171,9 +174,9 @@ onMounted(() => {
           <el-button v-if="!editing" type="primary" @click="editing = true">再做一遍</el-button>
           <template v-else>
             <el-button type="primary" @click="arena?.scrollIntoView({ block: 'start' })">再做一遍</el-button>
-            <el-button @click="exitReview">{{ historyTab ? '返回记录' : '返回大厅' }}</el-button>
             <el-button v-if="!historyTab && state?.enabled" :loading="busy" @click="updateQueue(true)">再来一场</el-button>
           </template>
+          <el-button @click="exitReview">{{ historyTab ? '返回记录' : '返回大厅' }}</el-button>
         </div>
       </section>
 
@@ -210,7 +213,10 @@ onMounted(() => {
           <span class="row-info">{{ row.pid }} · {{ row.title }}
             <small>对手 {{ row.opponent }} · {{ new Date(row.settledAt).toLocaleString('zh-CN', { hour12: false }) }}</small>
           </span>
-          <b v-if="row.delta != null">{{ row.delta > 0 ? '+' : '' }}{{ row.delta }} Elo</b>
+          <span v-if="row.delta != null" class="history-rating">
+            <span v-if="row.oldRating != null && row.newRating != null">{{ row.oldRating }} → {{ row.newRating }}</span>
+            <b>{{ row.delta > 0 ? '+' : '' }}{{ row.delta }} Elo</b>
+          </span>
           <span class="resume">{{ row.hasDraft ? '继续写代码' : '查看对战' }} ›</span>
         </button>
         <el-button v-if="more || historyBusy || historyFailed" text :loading="historyBusy" @click="loadHistory(!!history.length)">
@@ -327,6 +333,7 @@ h2 { margin: 0; font-size: 21px; line-height: 1.32; }
 .arena { scroll-margin-top: 88px; }
 .history { padding: 22px; }
 .history h2 { margin-bottom: 12px; }
+.history-rating { display: grid; gap: 3px; text-align: right; }
 .history-row {
   width: 100%; display: grid; grid-template-columns: 52px 1fr auto 108px; gap: 14px;
   padding: 16px 8px; border: 0; border-top: 1px solid var(--el-border-color-lighter);

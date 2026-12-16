@@ -5,7 +5,7 @@ import { Refresh } from '@element-plus/icons-vue'
 import { getLadder, getLadderMe } from '@/api/ladder'
 import { useUserStore } from '@/stores/user'
 import UserName from '@/components/UserName.vue'
-import { rankDisplayName, formatDateTime } from '@/utils/format'
+import { rankDisplayName } from '@/utils/format'
 import type { LadderMeVO, LadderVO } from '@/types/api'
 import { useListQuery } from '@/composables/useListQuery'
 
@@ -76,17 +76,6 @@ const progress = computed(() => {
 
 const myTierColor = computed(() => me.value?.tierColor || '#8a8a8a')
 
-/** delta 文案（带正负号） */
-function deltaText(delta: number | null | undefined): string {
-  if (delta == null) return '—'
-  return delta > 0 ? `+${delta}` : String(delta)
-}
-
-function deltaClass(delta: number | null | undefined): string {
-  if (delta == null || delta === 0) return 'delta-flat'
-  return delta > 0 ? 'delta-up' : 'delta-down'
-}
-
 watch(() => route.query, load, { deep: true })
 
 onMounted(() => {
@@ -128,15 +117,6 @@ onMounted(() => {
           <div class="my-stat-num oj-num">{{ me.contestsCount }}</div>
           <div class="my-stat-label">排位场次</div>
         </div>
-        <div class="my-stat">
-          <div
-            class="my-stat-num oj-num"
-            :class="deltaClass(me.changes[0]?.delta)"
-          >
-            {{ deltaText(me.changes[0]?.delta) }}
-          </div>
-          <div class="my-stat-label">最近一场</div>
-        </div>
       </div>
 
       <div v-if="progress" class="tier-progress">
@@ -145,39 +125,6 @@ onMounted(() => {
         <el-progress :percentage="progress.percent" :color="myTierColor" :show-text="false" :stroke-width="8" :aria-label="progress.label" />
       </div>
 
-      <div v-if="me?.ranked && me.changes.length" class="my-detail">
-        <div class="my-detail-title">涨跌明细</div>
-        <el-table :data="me.changes" size="small" stripe max-height="320">
-          <el-table-column label="对战" min-width="200">
-            <template #default="{ row }">
-              {{ row.contestTitle || `对战 #${row.contestId}` }}
-            </template>
-          </el-table-column>
-          <el-table-column label="名次" width="90" align="center">
-            <template #default="{ row }">
-              <span class="oj-num">{{ row.rank }}</span><span class="muted">/{{ row.participants }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="分数变化" width="150" align="center">
-            <template #default="{ row }">
-              <span class="muted oj-num">{{ row.oldRating }}</span>
-              <span class="arrow">→</span>
-              <span class="oj-num">{{ row.newRating }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="涨跌" width="90" align="center">
-            <template #default="{ row }">
-              <span class="oj-num" :class="deltaClass(row.delta)">{{ deltaText(row.delta) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="结算时间" width="170" align="center">
-            <template #default="{ row }">
-              <span class="muted">{{ formatDateTime(row.computedAt) }}</span>
-            </template>
-          </el-table-column>
-        </el-table>
-      </div>
-      <div v-else-if="me" class="my-empty">还没有正式排位对战的计分记录。</div>
     </el-card>
 
     <!-- 天梯榜 -->
@@ -219,11 +166,6 @@ onMounted(() => {
         <el-table-column label="场次" width="80" align="center">
           <template #default="{ row }">
             <span class="oj-num">{{ row.contestsCount }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="最近一场" width="110" align="center">
-          <template #default="{ row }">
-            <span class="oj-num" :class="deltaClass(row.lastDelta)">{{ deltaText(row.lastDelta) }}</span>
           </template>
         </el-table-column>
       </el-table>
@@ -329,24 +271,8 @@ onMounted(() => {
   line-height: 1.7;
 }
 
-.my-detail {
-  margin-top: 18px;
-  border-top: 1px solid var(--oj-border);
-  padding-top: 14px;
-}
 
-.my-detail-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--oj-text);
-  margin-bottom: 8px;
-}
 
-.my-empty {
-  margin-top: 14px;
-  color: var(--oj-text-muted);
-  font-size: 13px;
-}
 
 .table-card {
   margin-bottom: 16px;
@@ -402,20 +328,8 @@ onMounted(() => {
   font-variant-numeric: tabular-nums;
 }
 
-.delta-up {
-  color: var(--oj-success, #4a9e4b);
-  font-weight: 600;
-}
 
-.delta-down {
-  color: var(--oj-danger, #d9534f);
-  font-weight: 600;
-}
 
-.delta-flat {
-  color: var(--oj-text-muted);
-  font-weight: 600;
-}
 
 .contest-link {
   color: var(--oj-accent);
@@ -426,14 +340,7 @@ onMounted(() => {
   text-decoration: underline;
 }
 
-.muted {
-  color: var(--oj-text-muted);
-}
 
-.arrow {
-  margin: 0 4px;
-  color: var(--oj-text-muted);
-}
 
 .pager {
   margin-top: 14px;
