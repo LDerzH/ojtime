@@ -219,7 +219,7 @@ watch(() => props.reviewing, () => {
     <el-card v-if="!reviewing && user.realnameStatus === 2" v-loading="lookupBusy" shadow="never">
       <template #header>
         <div class="award-row">
-          <strong>河间市英华学校获奖记录</strong>
+          <strong>按实名查询到的获奖记录</strong>
           <a href="https://oier.zshfoj.com/" target="_blank" rel="noopener noreferrer">数据来源 · 选手数据库</a>
         </div>
       </template>
@@ -231,7 +231,7 @@ watch(() => props.reviewing, () => {
           <p>查到同名选手。请选择一个档案，再核对学校和获奖信息。</p>
           <el-select :model-value="lookupUid" placeholder="选择选手档案" :disabled="submittingLookup" @change="loadLookup">
             <el-option v-for="person in candidates" :key="person.uid" :value="person.uid"
-              :label="[person.province, person.enrollmentYear && person.enrollmentYear + ' 年入读初中', '编号 ' + person.uid].filter(Boolean).join(' · ')" />
+              :label="[person.schools.join(' / '), person.province, person.enrollmentYear && person.enrollmentYear + ' 年入读初中', '编号 ' + person.uid].filter(Boolean).join(' · ')" />
           </el-select>
         </div>
         <el-checkbox-group v-if="lookupRecords.length" v-model="checkedRecords" :max="40" :disabled="submittingLookup">

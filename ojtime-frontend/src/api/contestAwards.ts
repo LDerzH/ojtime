@@ -74,6 +74,7 @@ export interface OierAwardCandidate {
   uid: number
   province: string
   enrollmentYear: string
+  schools: string[]
 }
 
 export interface OierAwardRecord {
