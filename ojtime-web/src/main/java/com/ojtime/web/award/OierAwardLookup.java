@@ -89,7 +89,7 @@ public class OierAwardLookup {
                     throw new IOException("OIerDb 压缩包中缺少原始记录文件");
                 }
             });
-            nextRefreshAt = System.currentTimeMillis() + Duration.ofHours(6).toMillis();
+            nextRefreshAt = System.currentTimeMillis() + Duration.ofDays(1).toMillis();
         } catch (RuntimeException e) {
             log.warn("OIerDb 原始数据同步失败，将保留上次成功结果", e);
         }
