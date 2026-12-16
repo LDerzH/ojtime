@@ -12,7 +12,7 @@ import { formatDuration, useDuelSession, type Match } from '@/composables/useDue
 const route = useRoute()
 const historyTab = computed(() => route.name === 'duel-history')
 const { state, now, clockOffset, busy, failed, loading, queued, refresh, updateQueue } = useDuelSession()
-const rating = ref<number>()
+const rating = ref<number | null>()
 interface HistoryRow {
   id: number
   pid: string
@@ -21,7 +21,7 @@ interface HistoryRow {
   settledAt: string
   side: string
   winner: string
-  delta: number
+  delta: number | null
   hasDraft: boolean
 }
 const history = ref<HistoryRow[]>([])
@@ -136,7 +136,7 @@ onMounted(() => {
       </div>
       <div v-if="!historyTab" class="banner-rating">
         <el-icon><Trophy /></el-icon>
-        <div><span>我的天梯分</span><strong>{{ rating ?? '—' }}</strong></div>
+        <div><span>我的天梯分</span><strong>{{ rating === null ? '未定级' : rating ?? '—' }}</strong></div>
       </div>
     </header>
 
@@ -153,7 +153,7 @@ onMounted(() => {
           <div class="result-title">
             <el-icon class="medal"><Trophy v-if="outcome.rating.winner === match.side" /><Flag v-else /></el-icon>
             <div><h2>{{ resultLabel }}</h2><p>{{ outcome.rating.reason }} · {{ match.problem.title }}</p></div></div>
-          <strong class="rating-change" :class="{ loss: (delta ?? 0) < 0 }">
+          <strong v-if="delta != null" class="rating-change" :class="{ loss: (delta ?? 0) < 0 }">
             {{ (delta ?? 0) > 0 ? '+' : '' }}{{ delta ?? 0 }} <small>Elo</small>
           </strong>
         </div>
@@ -207,7 +207,7 @@ onMounted(() => {
           <span class="row-info">{{ row.pid }} · {{ row.title }}
             <small>对手 {{ row.opponent }} · {{ new Date(row.settledAt).toLocaleString('zh-CN', { hour12: false }) }}</small>
           </span>
-          <b>{{ row.delta > 0 ? '+' : '' }}{{ row.delta }} Elo</b>
+          <b v-if="row.delta != null">{{ row.delta > 0 ? '+' : '' }}{{ row.delta }} Elo</b>
           <span class="resume">{{ row.hasDraft ? '继续写代码' : '查看对战' }} ›</span>
         </button>
         <el-button v-if="more || historyBusy || historyFailed" text :loading="historyBusy" @click="loadHistory(!!history.length)">

@@ -151,7 +151,11 @@ class DuelMatchCheck {
             check(duel.review(1, id).outcome() != null, "participant can review");
         }
         var result = duel.state(1, null).match().outcome().rating();
-        check(result.winner().equals("A") && result.deltaA() == 16, "first AC must win with Elo +16");
+        check(result.winner().equals("A") && result.deltaA() == null && result.deltaB() == null,
+                "placement result hides Elo changes");
+        check(duel.history(1, Long.MAX_VALUE).getFirst().delta() == null, "placement history hides Elo");
+        check(db.queryForObject("SELECT rating FROM duel_user_rating WHERE user_id = 1", Integer.class) == 1016,
+                "first AC still earns Elo +16");
         check(db.queryForObject("SELECT count(*) FROM duel_rating_change", Integer.class) == 2, "settlement is idempotent");
 
         tx.execute(status -> duel.join(1));

@@ -157,9 +157,16 @@ public class DuelMatchService {
     }
 
     public record History(long id, String pid, String title, String opponent, OffsetDateTime settledAt,
-                          String side, String winner, int delta, boolean hasDraft) {}
+                          String side, String winner, Integer delta, boolean hasDraft) {}
+
+    private boolean ranked(long user) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM duel_user_rating WHERE user_id = ? AND contests_count >= ?)",
+                Boolean.class, user, DuelRules.PLACEMENT_MATCHES));
+    }
 
     public List<History> history(long user, long before) {
+        boolean showRating = ranked(user);
         return jdbc.query("""
                 SELECT m.id, p.pid, p.title, u.username, m.settled_at,
                        CASE WHEN m.player_a = ? THEN 'A' ELSE 'B' END,
@@ -174,7 +181,7 @@ public class DuelMatchService {
                 ORDER BY m.id DESC LIMIT 10
                 """, (rs, n) -> new History(rs.getLong(1), rs.getString(2), rs.getString(3),
                 rs.getString(4), rs.getObject(5, OffsetDateTime.class), rs.getString(6),
-                rs.getString(7), rs.getInt(8), rs.getBoolean(9)), user, user, user, user, user, user, before);
+                rs.getString(7), showRating ? rs.getInt(8) : null, rs.getBoolean(9)), user, user, user, user, user, user, before);
     }
 
     private Match participant(long user, long id) {
@@ -411,6 +418,11 @@ public class DuelMatchService {
         if (match.result() != null) {
             try {
                 outcome = json.readValue(match.result(), Outcome.class);
+                if (!ranked(user)) {
+                    var result = outcome.rating();
+                    outcome = new Outcome(new DuelRules.Result(result.winner(), result.reason(), null, null),
+                            outcome.a(), outcome.b());
+                }
             } catch (JsonProcessingException e) {
                 throw new IllegalStateException(e);
             }

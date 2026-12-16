@@ -3715,8 +3715,8 @@ export interface LadderMeVO {
   userId: number
   username: string
   realname: string
-  rating: number
-  initialRating: number
+  rating: number | null
+  initialRating: number | null
   tier: string
   tierColor: string
   contestsCount: number

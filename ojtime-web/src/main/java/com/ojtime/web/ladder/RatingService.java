@@ -35,7 +35,7 @@ import java.util.Set;
 @Service
 public class RatingService {
 
-    private static final String NOTE = "天梯只统计正式排位对战。对战按胜负和双方赛前天梯分结算 Elo，初始分为 1000。前 5 场照常计分，第 5 场结算后显示段位。";
+    private static final String NOTE = "天梯只统计正式排位对战。对战按胜负和双方赛前天梯分结算 Elo，前 5 场为定级赛，第 5 场结算后显示天梯分、段位和排名。";
 
     private final LadderSettings ladderSettings;
     private final UserRatingMapper userRatingMapper;
@@ -59,13 +59,18 @@ public class RatingService {
     // 天梯榜
     // ------------------------------------------------------------------
 
+    private static LambdaQueryWrapper<UserRating> rankedPlayers() {
+        return new LambdaQueryWrapper<UserRating>()
+                .ge(UserRating::getContestsCount, DuelRules.PLACEMENT_MATCHES);
+    }
+
     public LadderVO ladder(long page, long size) {
         LadderSettings.Config c = ladderSettings.load();
 
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), 100);
         Page<UserRating> result = userRatingMapper.selectPage(new Page<>(p, s),
-                new LambdaQueryWrapper<UserRating>()
+                rankedPlayers()
                         .orderByDesc(UserRating::getRating)
                         .orderByAsc(UserRating::getUserId));
 
@@ -123,16 +128,14 @@ public class RatingService {
 
         UserRating ur = userRatingMapper.selectById(cu.id());
         int rating = (ur == null || ur.getRating() == null) ? DuelRules.INITIAL_RATING : ur.getRating();
-        int totalRated = Math.toIntExact(userRatingMapper.selectCount(new LambdaQueryWrapper<>()));
+        int totalRated = Math.toIntExact(userRatingMapper.selectCount(rankedPlayers()));
 
         LadderMeVO vo = new LadderMeVO();
         vo.setUserId(cu.id());
         vo.setUsername(cu.username());
-        vo.setInitialRating(DuelRules.INITIAL_RATING);
-        vo.setRating(rating);
         vo.setContestsCount(ur == null ? 0 : (ur.getContestsCount() == null ? 0 : ur.getContestsCount()));
         vo.setTotalRated(totalRated);
-        vo.setRanked(ur != null);
+        vo.setRanked(vo.getContestsCount() >= DuelRules.PLACEMENT_MATCHES);
         var tier = c.tierOf(rating, vo.getContestsCount());
         if (tier != null) {
             vo.setTier(tier.getName());
@@ -143,11 +146,14 @@ public class RatingService {
         User meRow = userMapper.selectById(cu.id());
         vo.setRealname(realnameMasker.mask(meRow == null ? null : meRow.getRealname(), cu.id(), cu));
 
-        if (ur != null) {
+        if (!vo.getRanked()) return vo;
+        vo.setInitialRating(DuelRules.INITIAL_RATING);
+        vo.setRating(rating);
+        {
             // 名次：比我分高的人数 + 同分且 user_id 比我小的人数 + 1（与榜单排序一致）
-            Long higher = userRatingMapper.selectCount(new LambdaQueryWrapper<UserRating>()
+            Long higher = userRatingMapper.selectCount(rankedPlayers()
                     .gt(UserRating::getRating, rating));
-            Long sameBefore = userRatingMapper.selectCount(new LambdaQueryWrapper<UserRating>()
+            Long sameBefore = userRatingMapper.selectCount(rankedPlayers()
                     .eq(UserRating::getRating, rating)
                     .lt(UserRating::getUserId, cu.id()));
             vo.setRank((int) (higher + sameBefore + 1));

@@ -29,7 +29,7 @@ export interface Match {
   problem: { id: number; pid: string; title: string; content: string }
   attempts: Attempt[]
   outcome: null | {
-    rating: { winner: 'A' | 'B' | 'draw' | 'void'; reason: string; deltaA: number; deltaB: number }
+    rating: { winner: 'A' | 'B' | 'draw' | 'void'; reason: string; deltaA: number | null; deltaB: number | null }
     a: Performance
     b: Performance
   }

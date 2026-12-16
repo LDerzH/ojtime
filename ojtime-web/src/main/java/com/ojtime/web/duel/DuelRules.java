@@ -2,6 +2,7 @@ package com.ojtime.web.duel;
 
 /** Scoring and Elo settlement for ranked duels. */
 public final class DuelRules {
+    public static final int PLACEMENT_MATCHES = 5;
     public static final int INITIAL_RATING = 1000;
     public static final java.util.List<Integer> ROUND_MINUTES = java.util.List.of(15, 25, 35, 45, 60);
     private static final int K = 32;
@@ -9,7 +10,7 @@ public final class DuelRules {
     private DuelRules() {}
 
     public record Player(boolean accepted, double partialScore, double seconds, int rating) {}
-    public record Result(String winner, String reason, int deltaA, int deltaB) {}
+    public record Result(String winner, String reason, Integer deltaA, Integer deltaB) {}
 
     public static int roundSeconds(int difficulty) {
         if (difficulty < 1 || difficulty > 10) throw new IllegalArgumentException("无效的对战难度");

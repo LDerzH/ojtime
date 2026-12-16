@@ -1,5 +1,7 @@
 package com.ojtime.web.ladder;
 
+import com.ojtime.web.duel.DuelRules;
+
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ojtime.web.ladder.dto.LadderTierVO;
@@ -145,7 +147,7 @@ public class LadderSettings {
 
         /** 按分取段位（取不超过分的最高一档）。 */
         public LadderTierVO tierOf(int rating, Integer matches) {
-            if (matches == null || matches < 5) {
+            if (matches == null || matches < DuelRules.PLACEMENT_MATCHES) {
                 return makeTier("未定级", 0, "#8a8a8a");
             }
             LadderTierVO cur = tiers.isEmpty() ? null : tiers.get(0);

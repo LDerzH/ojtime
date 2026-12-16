@@ -55,16 +55,16 @@ function onPageChange(p: number) {
   load()
 }
 
-/** 我的段位徽章配色（后端下发；未上榜用初始分档） */
 const progress = computed(() => {
   const player = me.value
   if (!player) return null
-  if (player.contestsCount < 5) {
+  if (!player.ranked || player.rating == null) {
     return { label: `定级赛 ${player.contestsCount}/5 · 还需 ${5 - player.contestsCount} 场`, percent: player.contestsCount * 20 }
   }
+  const rating = player.rating
   const tiers = ladder.value?.tiers
   if (!tiers?.length) return null
-  const index = tiers.findIndex(t => t.min > player.rating)
+  const index = tiers.findIndex(t => t.min > rating)
   const next = tiers[index]
   if (!next) return { label: '已达到最高段位', percent: 100 }
   const start = tiers[index - 1]?.min ?? 0
@@ -105,7 +105,7 @@ onMounted(() => {
 
     <!-- 我的天梯 -->
     <el-card v-if="userStore.isLoggedIn" v-loading="meLoading" shadow="never" class="my-card">
-      <div v-if="me" class="my-grid">
+      <div v-if="me?.ranked" class="my-grid">
         <div class="my-rating">
           <div class="my-rating-num oj-num" :style="{ color: myTierColor }">
             {{ me.rating }}
@@ -120,7 +120,7 @@ onMounted(() => {
         </div>
         <div class="my-stat">
           <div class="my-stat-num oj-num">
-            {{ me.ranked ? `#${me.rank}` : '未上榜' }}
+            #{{ me.rank }}
           </div>
           <div class="my-stat-label">名次（共 {{ me.totalRated }} 人）</div>
         </div>
@@ -140,11 +140,12 @@ onMounted(() => {
       </div>
 
       <div v-if="progress" class="tier-progress">
+        <strong v-if="!me?.ranked">未定级</strong>
         <span>{{ progress.label }}</span>
         <el-progress :percentage="progress.percent" :color="myTierColor" :show-text="false" :stroke-width="8" :aria-label="progress.label" />
       </div>
 
-      <div v-if="me && me.changes.length" class="my-detail">
+      <div v-if="me?.ranked && me.changes.length" class="my-detail">
         <div class="my-detail-title">涨跌明细</div>
         <el-table :data="me.changes" size="small" stripe max-height="320">
           <el-table-column label="对战" min-width="200">

@@ -17,10 +17,10 @@ public class LadderMeVO {
 
     private String realname;
 
-    /** 当前 Elo 分（未上榜时 = 初始分）。 */
+    /** 当前 Elo 分（未定级时为空）。 */
     private Integer rating;
 
-    /** 初始分（配置值；用于「未上榜」时的参考）。 */
+    /** 初始分（未定级时为空）。 */
     private Integer initialRating;
 
     /** 段位名（按当前分配置档）。 */
@@ -35,7 +35,7 @@ public class LadderMeVO {
     /** 天梯名次（1 起）；未上榜为 null。 */
     private Integer rank;
 
-    /** 是否已上天梯榜（有过至少一场有效结算）。 */
+    /** 是否已上天梯榜（已完成定级）。 */
     private Boolean ranked;
 
     /** 天梯总人数。 */
