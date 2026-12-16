@@ -5,6 +5,7 @@ import {
   awardStatuses, competitions, downloadAwardProof, getAwardQueue, getMyAwards,
   reviewAward, setAwardDisplayed, submitAward,
   type AwardApplication, type AwardStatus,
+  displayAwardDivision,
 } from '@/api/contestAwards'
 import { useUserStore } from '@/stores/user'
 
@@ -205,7 +206,7 @@ watch(() => props.reviewing, () => {
       <el-empty v-else-if="!loading && !rows.length" :description="reviewing ? '该状态下暂无申请' : '你还没有提交过奖项申请'" :image-size="72" />
       <article v-for="award in rows" v-else :key="award.id" class="award-entry">
         <div class="award-row">
-          <strong>{{ award.year }} {{ award.competition }} · {{ award.division }} · {{ award.prize }}</strong>
+          <strong>{{ award.year }} {{ award.competition }}<template v-if="displayAwardDivision(award.division)"> · {{ displayAwardDivision(award.division) }}</template> · {{ award.prize }}</strong>
           <el-tag :type="award.status === 'approved' ? 'success' : award.status === 'pending' ? 'warning' : 'info'">
             {{ awardStatuses[award.status] }}
           </el-tag>
