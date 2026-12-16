@@ -39,8 +39,8 @@ watch(() => props.userId, async (userId, _, onCleanup) => {
       <li v-for="award in awards" :key="award.id" class="award">
         <div class="emblem" aria-hidden="true"><el-icon><Trophy /></el-icon></div>
         <div class="award-content">
-          <p class="competition">{{ award.competition }}</p>
           <h3>{{ award.prize }}</h3>
+          <span class="competition">{{ award.competition }}</span>
           <p class="metadata">
             <span>{{ award.year }} 年</span>
             <span v-if="displayAwardDivision(award.division)">{{ displayAwardDivision(award.division) }}</span>
@@ -72,7 +72,7 @@ watch(() => props.userId, async (userId, _, onCleanup) => {
 .manage:hover { text-decoration: underline; }
 .awards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  grid-template-columns: 1fr;
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -80,11 +80,10 @@ watch(() => props.userId, async (userId, _, onCleanup) => {
 }
 .award {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-content: start;
-  align-items: start;
-  gap: 10px 13px;
-  padding: 16px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 8px 10px;
   border: 1px solid var(--el-border-color-light);
   border-radius: 12px;
   background: linear-gradient(130deg, var(--el-color-warning-light-9), var(--el-bg-color) 60%);
@@ -92,30 +91,35 @@ watch(() => props.userId, async (userId, _, onCleanup) => {
 .emblem {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 32px;
+  height: 32px;
   border: 1px solid var(--el-color-warning-light-5);
   border-radius: 12px;
   color: var(--el-color-warning-dark-2);
   background: var(--el-color-warning-light-8);
-  font-size: 22px;
+  font-size: 17px;
 }
-.award-content { overflow-wrap: anywhere; }
+.award-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  overflow-wrap: anywhere;
+}
 .competition, .metadata, .empty {
   margin: 0;
   color: var(--el-text-color-secondary);
   font-size: .8125rem;
 }
 .award h3 {
-  margin: 3px 0 5px;
+  margin: 0;
   color: var(--el-text-color-primary);
-  font-size: 1.125rem;
+  font-size: .9375rem;
   line-height: 1.35;
 }
 .metadata { display: flex; flex-wrap: wrap; gap: 2px 12px; }
 .verified {
-  grid-column: 2;
-  justify-self: start;
+  white-space: nowrap;
   display: inline-flex;
   gap: 4px;
   align-items: center;
