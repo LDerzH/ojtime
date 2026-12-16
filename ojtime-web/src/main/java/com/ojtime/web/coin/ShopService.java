@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ojtime.web.audit.Audit;
 import com.ojtime.web.audit.AuditContext;
 import com.ojtime.web.auth.CurrentUser;
+import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.badge.BadgeService;
@@ -96,6 +97,7 @@ public class ShopService {
     private static final Pattern COLOR_PATTERN = Pattern.compile("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$");
 
     private final ShopGoodsMapper shopGoodsMapper;
+    private final ShopClassCatalog classCatalog;
     private final ApplicationEventPublisher events;
     private final ShopOrderMapper shopOrderMapper;
     private final CoinService coinService;
@@ -115,7 +117,7 @@ public class ShopService {
                        ObjectMapper objectMapper,
                        ClazzFeatureService clazzFeatureService,
                        com.ojtime.web.coin.mapper.GoodsCouponMapper goodsCouponMapper,
-                       ApplicationEventPublisher events) {
+                       ApplicationEventPublisher events, ShopClassCatalog classCatalog) {
         this.shopGoodsMapper = shopGoodsMapper;
         this.shopOrderMapper = shopOrderMapper;
         this.coinService = coinService;
@@ -125,6 +127,7 @@ public class ShopService {
         this.clazzFeatureService = clazzFeatureService;
         this.goodsCouponMapper = goodsCouponMapper;
         this.events = events;
+        this.classCatalog = classCatalog;
     }
 
     // ------------------------------------------------------------------
@@ -135,6 +138,12 @@ public class ShopService {
     public List<GoodsVO> listGoods() {
         LambdaQueryWrapper<ShopGoods> qw = new LambdaQueryWrapper<>();
         qw.eq(ShopGoods::getIsPublished, true).orderByAsc(ShopGoods::getId);
+        CurrentUser viewer = AuthUtils.currentUser();
+        var allowed = classCatalog.allowedGoods(viewer == null ? null : viewer.id());
+        if (allowed.isPresent()) {
+            if (allowed.get().isEmpty()) return List.of();
+            qw.in(ShopGoods::getId, allowed.get());
+        }
         return shopGoodsMapper.selectList(qw).stream().map(this::toGoodsVO).toList();
     }
 
@@ -159,6 +168,10 @@ public class ShopService {
         int qty = quantity == null ? 1 : quantity;
         if (qty < 1) {
             throw new IllegalArgumentException("兑换数量至少为 1");
+        }
+
+        if (classCatalog.allowedGoods(userId).filter(ids -> !ids.contains(goodsId)).isPresent()) {
+            throw new ResourceNotFoundException("该商品未对你开放兑换");
         }
 
         ShopGoods goods = shopGoodsMapper.selectById(goodsId);
@@ -896,6 +909,11 @@ public class ShopService {
                 .and(w -> w.isNull(GoodsCoupon::getExpiresAt)
                         .or().gt(GoodsCoupon::getExpiresAt, java.time.OffsetDateTime.now()))
                 .orderByAsc(GoodsCoupon::getId);
+        var allowed = classCatalog.allowedGoods(userId);
+        if (allowed.isPresent()) {
+            if (allowed.get().isEmpty()) return List.of();
+            qw.in(GoodsCoupon::getGoodsId, allowed.get());
+        }
         java.util.List<GoodsCoupon> list = goodsCouponMapper.selectList(qw);
         java.util.List<com.ojtime.web.coin.dto.MyCouponVO> out = new java.util.ArrayList<>();
         for (GoodsCoupon c : list) {

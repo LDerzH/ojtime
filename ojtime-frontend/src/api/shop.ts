@@ -143,3 +143,25 @@ export function batchAdjustCoin(data: {
 }) {
   return request.post<unknown, BatchAdjustResultVO>('/admin/coin/batch', data)
 }
+
+export interface ShopClassCatalogOption {
+  id: number
+  name: string
+}
+
+export interface ShopClassCatalogSelection {
+  restricted: boolean
+  goodsIds: number[]
+}
+
+export function listShopClassCatalogs() {
+  return request.get<unknown, ShopClassCatalogOption[]>('/admin/goods/class-catalogs')
+}
+
+export function getShopClassCatalog(clazzId: number) {
+  return request.get<unknown, ShopClassCatalogSelection>(`/admin/goods/class-catalogs/${clazzId}`)
+}
+
+export function saveShopClassCatalog(clazzId: number, selection: ShopClassCatalogSelection) {
+  return request.put<unknown, ShopClassCatalogSelection>(`/admin/goods/class-catalogs/${clazzId}`, selection)
+}

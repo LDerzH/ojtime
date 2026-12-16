@@ -36,6 +36,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -58,6 +59,7 @@ class ShopBadgeGoodsTest {
     private BadgeService badgeService;
     private ClazzFeatureService clazzFeatureService;
     private ShopService service;
+    private ShopClassCatalog classCatalog;
 
     @BeforeEach
     void setUp() {
@@ -71,10 +73,11 @@ class ShopBadgeGoodsTest {
         userMapper = mock(UserMapper.class);
         badgeService = mock(BadgeService.class);
         clazzFeatureService = mock(ClazzFeatureService.class);
+        classCatalog = mock(ShopClassCatalog.class);
         service = new ShopService(shopGoodsMapper, shopOrderMapper, coinService, userMapper,
                 badgeService, new ObjectMapper(), clazzFeatureService,
                 mock(com.ojtime.web.coin.mapper.GoodsCouponMapper.class),
-                mock(org.springframework.context.ApplicationEventPublisher.class));
+                mock(org.springframework.context.ApplicationEventPublisher.class), classCatalog);
     }
 
     @AfterEach
@@ -143,6 +146,14 @@ class ShopBadgeGoodsTest {
     // ------------------------------------------------------------------
     // 兑换分流
     // ------------------------------------------------------------------
+
+    @Test
+    void 商品未开放时兑换在扣币和扣库存前失败() {
+        when(classCatalog.allowedGoods(USER_ID)).thenReturn(java.util.Optional.of(Set.of(GOODS_ID + 1)));
+        assertThrows(com.ojtime.web.common.ResourceNotFoundException.class,
+                () -> service.exchange(USER_ID, GOODS_ID, 1));
+        verifyNoInteractions(shopGoodsMapper, coinService, shopOrderMapper);
+    }
 
     @Test
     void 兑换普通商品_订单待处理_不发徽章() {

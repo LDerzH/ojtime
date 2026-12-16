@@ -33,10 +33,28 @@ public class AdminGoodsController {
 
     private final ShopService shopService;
     private final CoinService coinService;
+    private final ShopClassCatalog classCatalog;
 
-    public AdminGoodsController(ShopService shopService, CoinService coinService) {
+    public AdminGoodsController(ShopService shopService, CoinService coinService, ShopClassCatalog classCatalog) {
         this.shopService = shopService;
         this.coinService = coinService;
+        this.classCatalog = classCatalog;
+    }
+
+    @GetMapping("/goods/class-catalogs")
+    public ApiResult<List<ShopClassCatalog.ClassOption>> classCatalogOptions() {
+        return ApiResult.ok(classCatalog.classOptions());
+    }
+
+    @GetMapping("/goods/class-catalogs/{clazzId}")
+    public ApiResult<ShopClassCatalog.Selection> classCatalog(@PathVariable long clazzId) {
+        return ApiResult.ok(classCatalog.selection(clazzId));
+    }
+
+    @PutMapping("/goods/class-catalogs/{clazzId}")
+    public ApiResult<ShopClassCatalog.Selection> saveClassCatalog(@PathVariable long clazzId,
+                                                                  @RequestBody ShopClassCatalog.Selection selection) {
+        return ApiResult.ok(classCatalog.save(clazzId, selection));
     }
 
     /** GET /api/admin/goods 商品全量列表（含未上架）。 */

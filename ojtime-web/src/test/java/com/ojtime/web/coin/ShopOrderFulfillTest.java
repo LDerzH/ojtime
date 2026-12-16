@@ -71,7 +71,7 @@ class ShopOrderFulfillTest {
         service = new ShopService(shopGoodsMapper, shopOrderMapper, coinService, userMapper,
                 badgeService, new ObjectMapper(), clazzFeatureService,
                 mock(com.ojtime.web.coin.mapper.GoodsCouponMapper.class),
-                mock(org.springframework.context.ApplicationEventPublisher.class));
+                mock(org.springframework.context.ApplicationEventPublisher.class), mock(ShopClassCatalog.class));
     }
 
     @AfterEach

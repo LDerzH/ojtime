@@ -15,6 +15,7 @@ import type { BadgeVO, GoodsVO } from '@/types/api'
 import BadgeIcon from '@/components/BadgeIcon.vue'
 import CoinGrantDialog from '@/components/admin/CoinGrantDialog.vue'
 import OrderManageDialog from '@/components/admin/OrderManageDialog.vue'
+import ShopClassCatalogDialog from '@/components/admin/ShopClassCatalogDialog.vue'
 import { formatDateTime } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
 import { useDialogDraft } from '@/composables/useDialogDraft'
@@ -22,7 +23,9 @@ import { useDialogDraft } from '@/composables/useDialogDraft'
 const userStore = useUserStore()
 
 const loading = ref(false)
+const goodsLoaded = ref(false)
 const items = ref<GoodsVO[]>([])
+const classCatalog = ref<InstanceType<typeof ShopClassCatalogDialog>>()
 /** 全部徽章定义（供「指定徽章」商品选择） */
 const badgeOptions = ref<BadgeVO[]>([])
 
@@ -46,6 +49,7 @@ async function load() {
   loading.value = true
   try {
     items.value = await adminListGoods()
+    goodsLoaded.value = true
   } catch {
     // 错误提示由 request 拦截器统一弹出
   } finally {
@@ -240,6 +244,7 @@ onMounted(() => {
           >
             哇点发放
           </el-button>
+          <el-button :disabled="loading || !goodsLoaded" @click="classCatalog?.open()">班级商品范围</el-button>
           <el-button v-if="userStore.can('coin.manage')" :icon="List" @click="openOrderManage">
             订单管理
           </el-button>
@@ -303,6 +308,7 @@ onMounted(() => {
 
     <!-- 订单管理 dialog（发放 / 撤销发放） -->
     <OrderManageDialog ref="orderManageRef" />
+    <ShopClassCatalogDialog ref="classCatalog" :goods="items" />
 
     <!-- 新建 / 编辑 dialog -->
     <el-dialog
