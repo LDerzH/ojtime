@@ -59,7 +59,14 @@ public class ContestAwardService {
                 FROM contest_award a JOIN users u ON u.id = a.user_id
                 WHERE a.user_id = ? AND a.status = 'approved' AND a.displayed
                   AND u.realname_status = ? AND u.realname = a.applicant_name
-                ORDER BY a.award_year DESC, a.id DESC
+                ORDER BY a.award_year DESC,
+                    CASE a.competition
+                        WHEN 'CSP-J' THEN 1
+                        WHEN 'CSP-S' THEN 2
+                        WHEN 'NOIP' THEN 3
+                        WHEN 'NOI' THEN 4
+                        ELSE 5
+                    END, a.id DESC
                 """, (rs, row) -> new PublicAward(rs.getLong("id"), rs.getString("competition"),
                 rs.getInt("award_year"), rs.getBigDecimal("score"), rs.getString("prize")),
                 userId, RealnameStatus.APPROVED);
