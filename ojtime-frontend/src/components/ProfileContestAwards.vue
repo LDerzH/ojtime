@@ -41,8 +41,8 @@ watch(() => props.userId, async (userId, _, onCleanup) => {
         <div class="award-content">
           <span class="competition">{{ award.year }} 年 {{ award.competition }}</span>
           <span v-if="displayAwardDivision(award.division)" class="competition">{{ displayAwardDivision(award.division) }}</span>
-          <strong class="prize">{{ award.prize }}</strong>
         </div>
+        <strong class="prize">{{ award.prize }}</strong>
       </li>
     </ul>
     <p v-else-if="!loading" class="empty">{{ failed ? '奖项暂时无法加载' : '暂无展示的奖项' }}</p>
@@ -76,7 +76,7 @@ watch(() => props.userId, async (userId, _, onCleanup) => {
 }
 .award {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) fit-content(38%);
   align-items: center;
   gap: 8px 10px;
   padding: 8px 10px;
@@ -112,8 +112,12 @@ watch(() => props.userId, async (userId, _, onCleanup) => {
   font-size: .8125rem;
 }
 .prize {
-  padding-inline-start: 10px;
-  border-inline-start: 1px solid var(--el-border-color);
+  padding-inline: 8px;
+  text-align: right;
+  overflow-wrap: anywhere;
+  color: var(--el-text-color-primary);
+  font-size: .875rem;
+  line-height: 1.5;
   font-weight: 600;
 }
 </style>
