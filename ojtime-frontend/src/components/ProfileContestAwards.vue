@@ -99,17 +99,21 @@ watch(() => props.userId, async (userId, _, onCleanup) => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 10px;
+  gap: 4px 10px;
+  color: var(--el-text-color-primary);
+  font-size: .875rem;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.competition, .empty {
+.competition { font-weight: 500; }
+.empty {
   margin: 0;
   color: var(--el-text-color-secondary);
   font-size: .8125rem;
 }
 .prize {
-  color: var(--el-text-color-primary);
-  font-size: .9375rem;
-  line-height: 1.35;
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--el-border-color);
+  font-weight: 600;
 }
 </style>
