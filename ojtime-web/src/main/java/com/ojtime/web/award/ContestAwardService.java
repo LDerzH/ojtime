@@ -77,13 +77,7 @@ public class ContestAwardService {
                       MultipartFile file) throws IOException {
         requireEnabled();
         long user = AuthUtils.requireUser().id();
-        if (!COMPETITIONS.contains(competition)) throw new IllegalArgumentException("请选择支持的赛事");
-        int currentYear = Year.now(ZoneId.of("Asia/Shanghai")).getValue();
-        if (year < 1984 || year > currentYear) throw new IllegalArgumentException("获奖年份无效");
-        if (score == null || score.signum() < 0 || score.compareTo(BigDecimal.valueOf(999999)) > 0
-                || score.stripTrailingZeros().scale() > 3) {
-            throw new IllegalArgumentException("成绩分数须为非负数，最多三位小数");
-        }
+        validateResult(competition, year, score);
         certificateNumber = text(certificateNumber, 80, "证书编号");
         prize = text(prize, 80, "奖项");
         proofUrl = checkUrl(proofUrl);
@@ -110,6 +104,43 @@ public class ContestAwardService {
             throw new IllegalArgumentException("同一奖项已有待审核或已通过的申请");
         }
         events.publishEvent(new ContestAwardNotifier.Pending(awardId, user, year, competition));
+    }
+
+    private static void validateResult(String competition, int year, BigDecimal score) {
+        if (!COMPETITIONS.contains(competition)) throw new IllegalArgumentException("请选择支持的赛事");
+        int currentYear = Year.now(ZoneId.of("Asia/Shanghai")).getValue();
+        if (year < 1984 || year > currentYear) throw new IllegalArgumentException("获奖年份无效");
+        if (score == null || score.signum() < 0 || score.compareTo(BigDecimal.valueOf(999999)) > 0
+                || score.stripTrailingZeros().scale() > 3) {
+            throw new IllegalArgumentException("成绩分数须为非负数，最多三位小数");
+        }
+    }
+
+    @Audit(action = "award.correct", targetType = "user")
+    @Transactional
+    public void correct(long id, String competition, int year, BigDecimal score,
+                        String certificateNumber, String prize, String proofUrl) {
+        long reviewer = requireReviewer();
+        validateResult(competition, year, score);
+        certificateNumber = text(certificateNumber, 80, "证书编号");
+        prize = text(prize, 80, "奖项");
+        proofUrl = checkUrl(proofUrl);
+        List<Long> updated;
+        try {
+            updated = jdbc.queryForList("""
+                    UPDATE contest_award SET competition = ?, award_year = ?, score = ?,
+                        certificate_number = ?, prize = ?, proof_url = ?, division = NULL
+                    WHERE id = ? AND status = 'pending' AND user_id <> ?
+                      AND (proof_bytes IS NOT NULL OR CAST(? AS text) IS NOT NULL)
+                    RETURNING user_id
+                    """, Long.class, competition, year, score, certificateNumber, prize,
+                    proofUrl, id, reviewer, proofUrl);
+        } catch (DuplicateKeyException e) {
+            throw new IllegalArgumentException("更正后的奖项与已有申请重复");
+        }
+        if (updated.isEmpty()) throw new IllegalArgumentException("只能更正他人的待审核申请，且须保留至少一项证明");
+        AuditContext.targetId(updated.getFirst());
+        AuditContext.put("awardId", id);
     }
 
     public Page queue(String status, int page) {

@@ -55,6 +55,15 @@ public class ContestAwardController {
         return ApiResult.ok(awards.queue(status, page));
     }
 
+    @PutMapping("/review/{id}")
+    public ApiResult<Void> correct(@PathVariable long id, @RequestParam String competition,
+                                   @RequestParam int year, @RequestParam BigDecimal score,
+                                   @RequestParam String certificateNumber, @RequestParam String prize,
+                                   @RequestParam(required = false) String proofUrl) {
+        awards.correct(id, competition, year, score, certificateNumber, prize, proofUrl);
+        return ApiResult.ok(null);
+    }
+
     @PostMapping("/review/{id}")
     public ApiResult<Void> review(@PathVariable long id, @RequestParam String decision,
                                   @RequestParam(required = false) String reason) {

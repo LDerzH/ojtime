@@ -51,6 +51,10 @@ export function getAwardQueue(status: AwardStatus, page: number) {
   })
 }
 
+export function correctAward(id: number, fields: URLSearchParams) {
+  return request.put<unknown, void>(`/contest-awards/review/${id}`, fields)
+}
+
 export function reviewAward(id: number, decision: Exclude<AwardStatus, 'pending'>, reason?: string) {
   const data = new URLSearchParams({ decision })
   if (reason) data.set('reason', reason)
