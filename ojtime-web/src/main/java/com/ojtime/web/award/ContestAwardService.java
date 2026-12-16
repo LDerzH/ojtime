@@ -8,6 +8,7 @@ import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.realname.RealnameStatus;
 import com.ojtime.web.setting.SystemSettingService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -43,9 +44,12 @@ public class ContestAwardService {
     private final JdbcTemplate jdbc;
     private final SystemSettingService settings;
 
-    public ContestAwardService(JdbcTemplate jdbc, SystemSettingService settings) {
+    private final ApplicationEventPublisher events;
+
+    public ContestAwardService(JdbcTemplate jdbc, SystemSettingService settings, ApplicationEventPublisher events) {
         this.jdbc = jdbc;
         this.settings = settings;
+        this.events = events;
     }
 
     public List<PublicAward> publicAwards(long userId) {
@@ -88,16 +92,19 @@ public class ContestAwardService {
         if (names.isEmpty()) throw new IllegalArgumentException("请先完成实名认证");
         Integer total = jdbc.queryForObject("SELECT count(*) FROM contest_award WHERE user_id = ?", Integer.class, user);
         if (total != null && total >= 40) throw new IllegalArgumentException("奖项申请已达到 40 条上限，请联系管理员");
+        Long awardId;
         try {
-            jdbc.update("""
+            awardId = jdbc.queryForObject("""
                     INSERT INTO contest_award
                     (user_id, applicant_name, competition, award_year, division, prize, proof_url, proof_kind, proof_bytes)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """, user, names.getFirst(), competition, year, division, prize, proofUrl,
+                    RETURNING id
+                    """, Long.class, user, names.getFirst(), competition, year, division, prize, proofUrl,
                     proof == null ? null : proof.kind(), proof == null ? null : proof.bytes());
         } catch (DuplicateKeyException e) {
             throw new IllegalArgumentException("同一奖项已有待审核或已通过的申请");
         }
+        events.publishEvent(new ContestAwardNotifier.Pending(awardId, user, year, competition));
     }
 
     public Page queue(String status, int page) {
@@ -120,19 +127,22 @@ public class ContestAwardService {
         };
         String note = "approved".equals(decision) ? null : text(reason, 500, "审核原因");
         AuditContext.put("awardId", id);
-        List<Long> updated = jdbc.queryForList("""
+        List<ContestAwardNotifier.Reviewed> updated = jdbc.query("""
                 UPDATE contest_award a SET status = ?, displayed = FALSE, review_reason = ?,
                       reviewer_id = ?, reviewed_at = NOW()
                 WHERE a.id = ? AND a.status = ? AND a.user_id <> ?
                   AND (? <> 'approved' OR EXISTS (
                       SELECT 1 FROM users u WHERE u.id = a.user_id
                           AND u.realname_status = ? AND u.realname = a.applicant_name))
-                RETURNING a.user_id
-                """, Long.class, decision, note, reviewer, id, previous, reviewer, decision, RealnameStatus.APPROVED);
+                RETURNING a.user_id, a.award_year, a.competition
+                """, (rs, row) -> new ContestAwardNotifier.Reviewed(id, rs.getLong(1),
+                        rs.getInt(2), rs.getString(3), decision),
+                decision, note, reviewer, id, previous, reviewer, decision, RealnameStatus.APPROVED);
         if (updated.isEmpty()) throw new IllegalArgumentException("无法审核此申请，申请状态或实名信息可能已变更，也不能审核自己的申请");
-        AuditContext.targetId(updated.getFirst());
+        AuditContext.targetId(updated.getFirst().applicant());
         AuditContext.put("previousStatus", previous);
         AuditContext.put("newStatus", decision);
+        events.publishEvent(updated.getFirst());
     }
 
     public void display(long id, boolean displayed) {
