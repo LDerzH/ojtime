@@ -39,7 +39,7 @@ watch(() => props.userId, async (userId, _, onCleanup) => {
       <li v-for="award in awards" :key="award.id" class="award">
         <div class="emblem" aria-hidden="true"><el-icon><Trophy /></el-icon></div>
         <div class="award-content">
-          <span class="competition">{{ award.year }} 年 {{ award.competition }}</span>
+          <span class="competition">{{ award.competition }} {{ award.year }}</span>
           <span v-if="award.score != null" class="competition">{{ award.score }} 分</span>
         </div>
         <strong class="prize">{{ award.prize }}</strong>
