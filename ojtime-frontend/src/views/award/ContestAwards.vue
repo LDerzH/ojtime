@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { moderationReasons } from '@/constants/moderationReasons'
 import { moderationPrompt } from '@/utils/moderationPrompt'
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   awardStatuses, competitions, correctAward, downloadAwardProof, getAwardQueue, getMyAwards,
   reviewAward, setAwardDisplayed,
   getOierAwardRecords, submitOierAwards,
-  type OierAwardRecord,
+  type OierAwardRecord, type OierSyncStatus,
   type AwardApplication, type AwardStatus,
 } from '@/api/contestAwards'
 import { useUserStore } from '@/stores/user'
@@ -25,6 +25,14 @@ const saving = ref(false)
 const correctionOpen = ref(false)
 const correction = ref<AwardApplication>()
 const failed = ref(false)
+const syncStatus = ref<OierSyncStatus>()
+const syncLabel = computed(() => {
+  const value = syncStatus.value
+  if (!value) return ''
+  const format = (time: string) => new Date(time).toLocaleString('zh-CN', { hour12: false })
+  const last = value.lastSuccessAt ? `上次同步成功于 ${format(value.lastSuccessAt)}` : '本次启动后尚未同步成功'
+  return value.failureSince ? `自 ${format(value.failureSince)} 起同步失败。 ${last}。` : `OIerDb · ${last}`
+})
 const lookupRecords = ref<OierAwardRecord[]>([])
 const checkedRecords = ref<number[]>([])
 const lookupBusy = ref(false)
@@ -90,6 +98,7 @@ async function load(nextPage = 1) {
     if (props.reviewing) {
       const result = await getAwardQueue(status.value, nextPage)
       if (version !== loadVersion) return
+      syncStatus.value = result.syncStatus
       rows.value = result.items
       hasMore.value = result.hasMore
       page.value = nextPage
@@ -193,6 +202,8 @@ watch(() => props.reviewing, () => {
     <header class="award-row award-page-heading">
       <h1>{{ reviewing ? '竞赛奖项审核' : '竞赛奖项认证' }}</h1>
     </header>
+    <el-alert v-if="reviewing && syncLabel" :title="syncLabel"
+      :type="syncStatus?.failureSince ? 'warning' : 'info'" :closable="false" show-icon />
     <el-alert
       v-if="!reviewing && user.realnameStatus !== 2"
       type="info"
@@ -296,7 +307,6 @@ watch(() => props.reviewing, () => {
         <p v-if="award.certificateNumber">证书编号：{{ award.certificateNumber }}</p>
         <p v-if="award.reviewReason">审核原因：{{ award.reviewReason }}</p>
         <div class="award-actions">
-          <a v-if="award.proofUrl" :href="award.proofUrl" target="_blank" rel="noopener noreferrer">查看公示链接</a>
           <el-button v-if="award.proofKind" text type="primary" @click="download(award)">下载证书</el-button>
           <template v-if="reviewing && award.status === 'pending'">
             <el-button :disabled="saving || award.userId === user.userInfo?.id" @click="openCorrection(award)">修改信息</el-button>

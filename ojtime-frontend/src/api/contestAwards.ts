@@ -41,8 +41,13 @@ export function setAwardDisplayed(id: number, displayed: boolean) {
   return request.put<unknown, void>(`/contest-awards/${id}/display`, null, { params: { displayed } })
 }
 
+export interface OierSyncStatus {
+  lastSuccessAt: string | null
+  failureSince: string | null
+}
+
 export function getAwardQueue(status: AwardStatus, page: number) {
-  return request.get<unknown, { items: AwardApplication[]; hasMore: boolean }>('/contest-awards/review', {
+  return request.get<unknown, { items: AwardApplication[]; hasMore: boolean; syncStatus?: OierSyncStatus }>('/contest-awards/review', {
     params: { status, page },
   })
 }

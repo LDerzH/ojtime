@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -38,15 +39,25 @@ public class OierAwardLookup {
     private static final long MAX_LINES = 1_000_000;
 
     private final RestClient client;
+    private final ContestAwardNotifier notifier;
+    private volatile SyncStatus status = new SyncStatus(null, null);
+    private boolean failureNotified;
     private volatile Map<String, List<Award>> snapshot;
     private String etag;
     private long nextRefreshAt;
 
-    public OierAwardLookup() {
+    public OierAwardLookup(ContestAwardNotifier notifier) {
+        this.notifier = notifier;
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).build());
         factory.setReadTimeout(Duration.ofSeconds(30));
         client = RestClient.builder().requestFactory(factory).build();
+    }
+
+    public record SyncStatus(Instant lastSuccessAt, Instant failureSince) {}
+
+    public SyncStatus syncStatus() {
+        return status;
     }
 
     public record Award(long id, String contestName, String competition, int year, BigDecimal score,
@@ -89,9 +100,18 @@ public class OierAwardLookup {
                     throw new IOException("OIerDb 压缩包中缺少原始记录文件");
                 }
             });
-            nextRefreshAt = System.currentTimeMillis() + Duration.ofDays(1).toMillis();
+            Instant now = Instant.now();
+            status = new SyncStatus(now, null);
+            failureNotified = false;
+            nextRefreshAt = now.plus(Duration.ofDays(1)).toEpochMilli();
         } catch (RuntimeException e) {
             log.warn("OIerDb 原始数据同步失败，将保留上次成功结果", e);
+            Instant now = Instant.now();
+            Instant since = status.failureSince() == null ? now : status.failureSince();
+            status = new SyncStatus(status.lastSuccessAt(), since);
+            if (!failureNotified && !now.isBefore(since.plus(Duration.ofMinutes(30)))) {
+                failureNotified = notifier.notifySyncFailure();
+            }
         }
     }
 

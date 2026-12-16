@@ -14,6 +14,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 @Component
 public class ContestAwardNotifier {
@@ -40,14 +41,7 @@ public class ContestAwardNotifier {
     public void notifyReviewers(Pending event) {
         try {
             Long sender = systemSender();
-            var reviewers = jdbc.queryForList("""
-                    SELECT u.id FROM users u
-                    WHERE coalesce(u.status, 0) = 0 AND u.id <> ? AND u.id <> ?
-                      AND (u.is_owner IS TRUE OR u.username = 'LDerzH' OR EXISTS (
-                          SELECT 1 FROM user_role ur JOIN role r ON r.id = ur.role_id
-                          WHERE ur.user_id = u.id AND jsonb_exists(r.permissions::jsonb, ?)
-                      ))
-                    """, Long.class, sender, event.applicant(), PermKeys.SYSTEM_SETTING);
+            var reviewers = reviewers(sender, event.applicant());
             String content = event.year() + " 年 " + event.competition() + " 奖项申请 #"
                     + event.id() + " 等待审核。\n\n[打开奖项审核](/admin/contest-awards)";
             for (long reviewer : reviewers) send(sender, reviewer, event.id(), content);
@@ -73,6 +67,33 @@ public class ContestAwardNotifier {
         }
     }
 
+    private List<Long> reviewers(long sender, long excludedUser) {
+        return jdbc.queryForList("""
+                    SELECT u.id FROM users u
+                    WHERE coalesce(u.status, 0) = 0 AND u.id <> ? AND u.id <> ?
+                      AND (u.is_owner IS TRUE OR u.username = 'LDerzH' OR EXISTS (
+                          SELECT 1 FROM user_role ur JOIN role r ON r.id = ur.role_id
+                          WHERE ur.user_id = u.id AND jsonb_exists(r.permissions::jsonb, ?)
+                      ))
+                    """, Long.class, sender, excludedUser, PermKeys.SYSTEM_SETTING);
+    }
+
+    public boolean notifySyncFailure() {
+        try {
+            long sender = systemSender();
+            boolean delivered = false;
+            for (long recipient : reviewers(sender, sender)) {
+                delivered |= send(sender, recipient, null,
+                        "OIerDb 获奖数据已连续 30 分钟同步失败。奖项页会继续使用上次同步成功的数据（如有）。"
+                        + "\n\n[查看最近同步状态](/admin/contest-awards)");
+            }
+            return delivered;
+        } catch (RuntimeException e) {
+            log.warn("OIerDb 同步异常通知投递失败", e);
+            return false;
+        }
+    }
+
     private Long systemSender() {
         return jdbc.queryForList("""
                 SELECT id FROM users WHERE is_system IS TRUE OR username = 'admin'
@@ -81,8 +102,8 @@ public class ContestAwardNotifier {
                 .orElseThrow(() -> new IllegalStateException("缺少系统站内信发件人"));
     }
 
-    private void send(long sender, long recipient, long award, String content) {
-        if (sender == recipient) return;
+    private boolean send(long sender, long recipient, Long award, String content) {
+        if (sender == recipient) return false;
         try {
             transactions.executeWithoutResult(status -> {
                 long conversation = conversations.findOrCreateDirect(sender, recipient);
@@ -97,8 +118,10 @@ public class ContestAwardNotifier {
                 messages.insert(message);
                 conversations.touch(conversation, now);
             });
+            return true;
         } catch (RuntimeException e) {
             log.warn("奖项站内信投递失败 award={} recipient={}", award, recipient, e);
+            return false;
         }
     }
 }

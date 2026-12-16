@@ -163,7 +163,7 @@ public class ContestAwardService {
         List<Application> rows = jdbc.query("SELECT " + COLUMNS
                         + " FROM contest_award a WHERE a.status = ? ORDER BY a.id DESC LIMIT ? OFFSET ?",
                 APPLICATION, status, PAGE_SIZE + 1, (page - 1L) * PAGE_SIZE);
-        return new Page(rows.subList(0, Math.min(rows.size(), PAGE_SIZE)), rows.size() > PAGE_SIZE);
+        return new Page(rows.subList(0, Math.min(rows.size(), PAGE_SIZE)), rows.size() > PAGE_SIZE, lookup.syncStatus());
     }
 
     @Audit(action = "award.review", targetType = "user")
@@ -263,6 +263,6 @@ public class ContestAwardService {
     public record Application(long id, long userId, String applicantName, String competition, int year,
                               BigDecimal score, String certificateNumber, String prize, String proofUrl, String proofKind, String status,
                               boolean displayed, String reviewReason) {}
-    public record Page(List<Application> items, boolean hasMore) {}
+    public record Page(List<Application> items, boolean hasMore, OierAwardLookup.SyncStatus syncStatus) {}
     public record Proof(String kind, byte[] bytes) {}
 }
