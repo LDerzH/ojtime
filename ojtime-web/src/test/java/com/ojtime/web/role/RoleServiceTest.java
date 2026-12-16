@@ -28,7 +28,7 @@ class RoleServiceTest {
     private static final RolePermissionResolver RESOLVER =
             new RolePermissionResolver(null, null, null, new ObjectMapper());
     private static final UserRoleService USER_ROLE_SERVICE =
-            new UserRoleService(null, null, null, RESOLVER);
+            new UserRoleService(null, null, null, RESOLVER, null);
     private static final RoleService SERVICE =
             new RoleService(null, null, new ObjectMapper(), RESOLVER, USER_ROLE_SERVICE, null);
 

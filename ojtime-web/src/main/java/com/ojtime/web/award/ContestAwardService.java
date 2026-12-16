@@ -244,7 +244,7 @@ public class ContestAwardService {
 
     private long requireReviewer() {
         requireEnabled();
-        PermissionService.require(PermKeys.SYSTEM_SETTING);
+        PermissionService.require(PermKeys.AWARD_REVIEW);
         return AuthUtils.requireUser().id();
     }
 

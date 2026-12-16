@@ -52,6 +52,11 @@ const { state, reset: resetQuery } = useListQuery({
 const gradeOptions = ref<string[]>([])
 const clazzOptions = ref<ClazzListItemVO[]>([])
 const roleOptions = ref<RoleVO[]>([])
+const fullRoleAccess = computed(() => userStore.can('role.manage'))
+const canAssignRole = computed(() => fullRoleAccess.value || userStore.can('user.role.assign'))
+const assignableRoles = computed(() => roleOptions.value.filter(role =>
+  role.name !== '审核组（已停用）' && (fullRoleAccess.value || ['学生', '受限学生'].includes(role.name)),
+))
 /** 年级字典（带 id，与「年级班级」管理页同源；行内编辑与筛选联动用） */
 const gradeDict = ref<GradeVO[]>([])
 
@@ -272,9 +277,9 @@ function handleSelectionChange(rows: AdminUserVO[]) { selectedRows.value = rows 
 const selectedCount = computed(() => selectedRows.value.length)
 /** 是否显示批量类按钮（勾选用户且具备 user.manage 时） */
 const showBatchActions = computed(() => selectedCount.value > 0 && userStore.can('user.manage'))
-/** 是否显示批量设置角色按钮（有 user.role.assign 或 user.manage 均可） */
+/** 是否显示批量设置角色按钮 */
 const showBatchRole = computed(() =>
-  selectedCount.value > 0 && (userStore.can('user.manage') || userStore.can('user.role.assign'))
+  selectedCount.value > 0 && canAssignRole.value
 )
 
 const batchGradeDialogRef = ref<InstanceType<typeof UserBatchGradeDialog>>()
@@ -531,7 +536,7 @@ watch(() => route.query, load, { deep: true })
               </el-button>
               <el-button size="small" @click="cancelEdit">取消</el-button>
             </template>
-            <template v-else-if="userStore.can('user.manage') || userStore.can('user.role.assign')">
+            <template v-else-if="userStore.can('user.manage') || canAssignRole">
               <template v-if="userStore.can('user.manage')">
                 <el-button size="small" @click="startEdit(row)">编辑</el-button>
               </template>
@@ -542,7 +547,7 @@ watch(() => route.query, load, { deep: true })
                     <el-dropdown-item v-if="userStore.can('realname.review') || userStore.can('user.manage')" command="realname">实名认证</el-dropdown-item>
                     <el-dropdown-item v-if="userStore.can('user.manage')" command="reset" :disabled="row.isOwner || row.isSystem">重置密码</el-dropdown-item>
                     <el-dropdown-item v-if="userStore.can('user.manage')" command="rename" :disabled="row.isOwner || row.isSystem">修改用户名</el-dropdown-item>
-                    <el-dropdown-item command="role" :disabled="row.isOwner || row.isSystem">设置角色</el-dropdown-item>
+                    <el-dropdown-item v-if="canAssignRole" command="role" :disabled="row.isOwner || row.isSystem">设置角色</el-dropdown-item>
                     <el-dropdown-item v-if="userStore.can('mute.apply')" command="mute" divided>禁言</el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
@@ -572,14 +577,14 @@ watch(() => route.query, load, { deep: true })
     <!-- 改名 dialog（145） -->
     <UserRenameDialog ref="renameDialogRef" @success="onRenameSuccess" />
     <!-- 角色分配 dialog（阶段31） -->
-    <UserRoleAssignDialog ref="roleDialogRef" :role-options="roleOptions" @success="onRoleAssignSuccess" />
+    <UserRoleAssignDialog ref="roleDialogRef" :role-options="assignableRoles" :limited="!fullRoleAccess" @success="onRoleAssignSuccess" />
     <!-- 批量设年级 dialog（阶段42：由行内改为按钮弹窗，纳入操作区） -->
     <UserBatchGradeDialog
       ref="batchGradeDialogRef" :grade-options="gradeOptions"
       @success="onBatchGradeSuccess" @busy="batchGradeBusy = $event"
     />
     <!-- 批量设置角色 dialog（阶段42） -->
-    <UserBatchRoleDialog ref="batchRoleDialogRef" :role-options="roleOptions" @success="onBatchRoleSuccess" />
+    <UserBatchRoleDialog ref="batchRoleDialogRef" :role-options="assignableRoles" :limited="!fullRoleAccess" @success="onBatchRoleSuccess" />
     <!-- 批量设置角色结果 -->
     <UserBatchRoleResultDialog ref="batchRoleResultRef" />
     <!-- 批量设年级结果 -->

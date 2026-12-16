@@ -4,7 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { batchSetUserRoles } from '@/api/adminUser'
 import type { AdminUserVO, BatchRolesResultVO, RoleVO } from '@/types/api'
 
-defineProps<{ roleOptions: RoleVO[] }>()
+defineProps<{ roleOptions: RoleVO[]; limited?: boolean }>()
 
 const emit = defineEmits<{ (e: 'success', result: BatchRolesResultVO): void }>()
 
@@ -77,15 +77,16 @@ defineExpose({ open })
       将为已选 <b class="oj-num">{{ selectedCount }}</b> 人设置角色
       <span class="muted">（站点所有者会被自动跳过）</span>
     </p>
-    <el-radio-group v-model="mode" class="batch-mode-group">
+    <el-radio-group v-if="!limited" v-model="mode" class="batch-mode-group">
       <el-radio-button value="append">追加（保留原有角色）</el-radio-button>
       <el-radio-button value="replace">覆盖（清空后重设）</el-radio-button>
     </el-radio-group>
-    <p class="batch-mode-tip">
+    <p v-if="limited" class="batch-mode-tip">仅切换负责班级学生的基础角色，其他角色会保留。</p>
+    <p v-else class="batch-mode-tip">
       <template v-if="mode === 'append'">在原有角色基础上追加所选角色，已存在的自动跳过。</template>
       <template v-else>先清空所选用户的原有角色，再设为下方所选角色（不选则清空）。</template>
     </p>
-    <el-checkbox-group v-model="selectedRoleIds" class="role-checkbox-group">
+    <el-checkbox-group v-model="selectedRoleIds" :max="limited ? 1 : undefined" class="role-checkbox-group">
       <el-checkbox v-for="r in roleOptions" :key="r.id" :value="r.id" class="role-checkbox">
         <span class="role-opt-name">{{ r.name }}</span>
         <el-tag v-if="r.builtin" size="small" type="info" effect="plain">内置</el-tag>

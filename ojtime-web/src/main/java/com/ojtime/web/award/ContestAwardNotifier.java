@@ -75,7 +75,7 @@ public class ContestAwardNotifier {
                           SELECT 1 FROM user_role ur JOIN role r ON r.id = ur.role_id
                           WHERE ur.user_id = u.id AND jsonb_exists(r.permissions::jsonb, ?)
                       ))
-                    """, Long.class, sender, excludedUser, PermKeys.SYSTEM_SETTING);
+                    """, Long.class, sender, excludedUser, PermKeys.AWARD_REVIEW);
     }
 
     public boolean notifySyncFailure() {

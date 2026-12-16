@@ -4,7 +4,7 @@ import { ElMessage } from 'element-plus'
 import { setUserRoles } from '@/api/role'
 import type { AdminUserVO, RoleVO } from '@/types/api'
 
-defineProps<{ roleOptions: RoleVO[] }>()
+const props = defineProps<{ roleOptions: RoleVO[]; limited?: boolean }>()
 
 const emit = defineEmits<{ (e: 'success'): void }>()
 
@@ -17,6 +17,7 @@ const selected = ref<number[]>([])
 function open(row: AdminUserVO) {
   target.value = row
   selected.value = (row.roles ?? []).map((r) => r.id)
+    .filter(id => props.roleOptions.some(role => role.id === id))
   visible.value = true
 }
 
@@ -47,9 +48,9 @@ defineExpose({ open })
     <template v-if="target">
       <p class="role-target">
         用户：<b class="oj-mono">{{ target.username }}</b>
-        <span class="muted">（可多选；最终权限为所有角色权限点的并集）</span>
+        <span class="muted">{{ limited ? '（仅切换基础学生角色）' : '（可多选）' }}</span>
       </p>
-      <el-checkbox-group v-model="selected" class="role-checkbox-group">
+      <el-checkbox-group v-model="selected" :max="limited ? 1 : undefined" class="role-checkbox-group">
         <el-checkbox v-for="r in roleOptions" :key="r.id" :value="r.id" class="role-checkbox">
           <span class="role-opt-name">{{ r.name }}</span>
           <el-tag v-if="r.builtin" size="small" type="info" effect="plain">内置</el-tag>

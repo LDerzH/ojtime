@@ -193,6 +193,7 @@ public final class PermCatalog {
 
         groups.add(new PermGroup("实名认证", List.of(
                 new PermItem(PermKeys.REALNAME_REVIEW, "实名认证审核"),
+                new PermItem(PermKeys.AWARD_REVIEW, "竞赛奖项审核"),
                 new PermItem(PermKeys.GRADE_MANAGE, "年级字典管理")
         )));
 

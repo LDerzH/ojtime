@@ -80,8 +80,10 @@ public class RolePermissionResolver {
                 return new LinkedHashSet<>(OwnerRegistry.fullPermissions());
             }
             List<Role> roles = rolesOfUser(userId);
+            boolean restrictedStudent = roles.stream().anyMatch(r -> UserRoleService.RESTRICTED_STUDENT.equals(r.getName()));
             Set<String> union = new LinkedHashSet<>();
             for (Role r : roles) {
+                if (restrictedStudent && UserRoleService.STUDENT.equals(r.getName())) continue;
                 union.addAll(parsePermissions(r.getPermissions()));
             }
             // 权限 = 各角色授予并集（阶段48：档位回退已废；阶段50：排除权限 deny 机制已废除）。
@@ -185,7 +187,7 @@ public class RolePermissionResolver {
     // ==================================================================
 
     /** 解析权限点 JSON 数组；异常/空 → 空列表。 */
-    private List<String> parsePermissions(String json) {
+    List<String> parsePermissions(String json) {
         if (json == null || json.isBlank()) {
             return new ArrayList<>();
         }

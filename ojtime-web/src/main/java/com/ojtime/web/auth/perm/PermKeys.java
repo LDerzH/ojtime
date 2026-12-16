@@ -274,6 +274,7 @@ public final class PermKeys {
     // ---------------- 实名认证 / 年级字典（阶段49） ----------------
     /** 实名认证审核：查看待审列表、通过 / 拒绝实名申请（管理员专属）。 */
     public static final String REALNAME_REVIEW = "realname.review";
+    public static final String AWARD_REVIEW = "award.review";
     /** 年级字典管理：新建 / 编辑 / 删除年级（管理员专属）。 */
     public static final String GRADE_MANAGE = "grade.manage";
 

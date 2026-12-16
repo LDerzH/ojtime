@@ -420,7 +420,7 @@ const routes: RouteRecordRaw[] = [
         name: 'admin-contest-awards',
         component: () => import('@/views/award/ContestAwards.vue'),
         props: { reviewing: true },
-        meta: { title: '竞赛奖项审核', perm: 'system.setting', siteModule: 'contestAward.enabled' },
+        meta: { title: '竞赛奖项审核', perm: 'award.review', siteModule: 'contestAward.enabled' },
       },
       {
         path: 'admin/realname',

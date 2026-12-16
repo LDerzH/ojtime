@@ -13,6 +13,8 @@ import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.auth.perm.RolePermissions;
 import com.ojtime.web.common.ResourceNotFoundException;
+import com.ojtime.web.clazz.TeachingScope;
+import org.springframework.security.access.AccessDeniedException;
 import com.ojtime.web.record.entity.User;
 import com.ojtime.web.record.mapper.UserMapper;
 import com.ojtime.web.role.dto.RoleAssignRequest;
@@ -47,31 +49,28 @@ public class UserRoleService {
     /** 单次批量设置角色的用户数上限。 */
     private static final int MAX_BATCH_USERS = 500;
 
-    /**
-     * 「提权」权限点黑名单：教师级角色分配者不可分配包含以下权限点的角色。
-     *
-     * <p>覆盖身份标识、角色管理、用户管理三类提权通道，防止教师通过分配角色绕过权限体系。</p>
-     */
-    private static final Set<String> ELEVATED_PERMS = Set.of(
-            PermKeys.IDENTITY_TEACHER,
-            PermKeys.IDENTITY_ADMIN,
-            PermKeys.ROLE_MANAGE,
-            PermKeys.USER_MANAGE
-    );
+    static final String STUDENT = "学生";
+    static final String RESTRICTED_STUDENT = "受限学生";
+    static final String TEACHER = "教师";
+    static final String TEACHER_PLUS = "教师plus";
+    private static final String RETIRED_REVIEW = "审核组（已停用）";
 
     private final RoleMapper roleMapper;
     private final UserRoleMapper userRoleMapper;
     private final UserMapper userMapper;
     private final RolePermissionResolver permissionResolver;
+    private final TeachingScope teachingScope;
 
     public UserRoleService(RoleMapper roleMapper,
                            UserRoleMapper userRoleMapper,
                            UserMapper userMapper,
-                           RolePermissionResolver permissionResolver) {
+                           RolePermissionResolver permissionResolver,
+                           TeachingScope teachingScope) {
         this.roleMapper = roleMapper;
         this.userRoleMapper = userRoleMapper;
         this.userMapper = userMapper;
         this.permissionResolver = permissionResolver;
+        this.teachingScope = teachingScope;
     }
 
     // ==================================================================
@@ -98,47 +97,29 @@ public class UserRoleService {
     @Audit(action = "user.roles.set", targetType = "user", idArg = 0)
     @Transactional
     public UserRolesVO setUserRoles(Long userId, RoleAssignRequest req) {
-        User user = userMapper.selectById(userId);
-        if (user == null) {
-            throw new ResourceNotFoundException("用户不存在: id=" + userId);
-        }
-        // 受保护账号（站点所有者 / 系统账号）：不可修改其角色（权限恒为全量，配置空角色也不生效）
+        CurrentUser actor = PermissionService.requireAny(PermKeys.ROLE_MANAGE, PermKeys.USER_ROLE_ASSIGN);
+        boolean limited = !PermissionService.has(actor, PermKeys.ROLE_MANAGE);
+        User user = lockUser(userId);
+        if (user == null) throw new ResourceNotFoundException("用户不存在: id=" + userId);
         if (permissionResolver.isProtectedUser(user)) {
-            throw new IllegalArgumentException("受保护账号（站点所有者/系统账号）不可修改角色（权限恒为全量）");
+            throw new IllegalArgumentException("站点所有者和系统账号的角色不可修改");
         }
-        // 教师级角色分配者：越权检查
-        checkRestrictedAssignment(user, req == null ? null : req.getRoleIds());
-        Set<Long> ids = new LinkedHashSet<>();
-        if (req != null && req.getRoleIds() != null) {
-            for (Long rid : req.getRoleIds()) {
-                if (rid != null) {
-                    ids.add(rid);
-                }
-            }
+        if (limited && !canAssignStudent(actor, user)) {
+            throw new AccessDeniedException("只能调整本人负责教学班内学生的基础角色");
         }
-        // 校验角色存在
-        if (!ids.isEmpty()) {
-            List<Role> found = roleMapper.selectBatchIds(ids);
-            if (found.size() != ids.size()) {
-                throw new IllegalArgumentException("存在无效的角色 id");
-            }
-        }
-        AuditContext.put("beforeRoles", userRoleMapper.selectList(
-                new LambdaQueryWrapper<UserRole>().eq(UserRole::getUserId, userId)));
-        userRoleMapper.delete(new LambdaQueryWrapper<UserRole>().eq(UserRole::getUserId, userId));
-        for (Long rid : ids) {
-            UserRole ur = new UserRole();
-            ur.setUserId(userId);
-            ur.setRoleId(rid);
-            userRoleMapper.insert(ur);
-        }
+        Set<Long> selected = requestedRoles(req == null ? null : req.getRoleIds(), limited);
+        List<UserRole> links = userRoleMapper.selectList(
+                new LambdaQueryWrapper<UserRole>().eq(UserRole::getUserId, userId));
+        Set<Long> current = new LinkedHashSet<>(links.stream().map(UserRole::getRoleId).toList());
+        AuditContext.put("beforeRoles", links);
+        updateRoles(userId, current, targetRoles(selected, current, limited, false, new RolePolicy()));
         return getUserRoles(userId);
     }
 
     /**
      * 批量设置用户角色（阶段42）：追加（append）/ 覆盖（replace）。
      *
-     * <p>权限点 {@link PermKeys#USER_MANAGE}（非管理员 → 403）。</p>
+     * <p>角色管理员可全量调整，教师只可切换负责班级学生的基础角色。</p>
      *
      * <p><b>安全底线</b>：站点所有者（{@code is_owner=true}，LDerzH / admin）一律<b>跳过</b>、
      * 绝不改动其角色，并在返回 {@code skipped} 中明确标注（不静默）。</p>
@@ -155,57 +136,24 @@ public class UserRoleService {
     @Audit(action = "user.roles.batch", targetType = "user")
     @Transactional
     public BatchRolesResultVO batchSetRoles(BatchRolesRequest req) {
-        PermissionService.requireAny(PermKeys.USER_MANAGE, PermKeys.USER_ROLE_ASSIGN);
-        if (req == null) {
-            throw new IllegalArgumentException("请求体不能为空");
-        }
+        CurrentUser actor = PermissionService.requireAny(PermKeys.ROLE_MANAGE, PermKeys.USER_ROLE_ASSIGN);
+        if (req == null) throw new IllegalArgumentException("请求体不能为空");
         List<Long> rawUserIds = req.getUserIds();
-        if (rawUserIds == null || rawUserIds.isEmpty()) {
-            throw new IllegalArgumentException("userIds 不能为空");
-        }
-        if (rawUserIds.size() > MAX_BATCH_USERS) {
-            throw new IllegalArgumentException("单次批量上限为 " + MAX_BATCH_USERS + " 个用户");
-        }
-
-        // 教师级角色分配者：先校验所有目标角色是否越权（避免逐条报错）
-        boolean restricted = isRestrictedAssigner();
-        if (restricted && req.getRoleIds() != null && !req.getRoleIds().isEmpty()) {
-            validateRolesNotElevated(new LinkedHashSet<>(req.getRoleIds()));
+        if (rawUserIds == null || rawUserIds.isEmpty()) throw new IllegalArgumentException("userIds 不能为空");
+        if (rawUserIds.size() > MAX_BATCH_USERS) throw new IllegalArgumentException("单次批量上限为 " + MAX_BATCH_USERS + " 个用户");
+        if (rawUserIds.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw new IllegalArgumentException("userIds 含非法元素");
         }
 
-        String mode = req.getMode() == null ? "" : req.getMode().trim().toLowerCase();
+        boolean restricted = !PermissionService.has(actor, PermKeys.ROLE_MANAGE);
+        String mode = req.getMode() == null ? "" : req.getMode().trim().toLowerCase(java.util.Locale.ROOT);
         if (!MODE_APPEND.equals(mode) && !MODE_REPLACE.equals(mode)) {
-            throw new IllegalArgumentException("mode 取值非法（append / replace）: " + req.getMode());
+            throw new IllegalArgumentException("mode 取值非法（append / replace）");
         }
-
-        // userIds：去重 + 校验非法元素
-        Set<Long> userIds = new LinkedHashSet<>();
-        for (Long id : rawUserIds) {
-            if (id == null || id <= 0) {
-                throw new IllegalArgumentException("userIds 含非法元素");
-            }
-            userIds.add(id);
-        }
-
-        // roleIds：去重 + 校验非法元素 + 校验存在性
-        Set<Long> roleIds = new LinkedHashSet<>();
-        if (req.getRoleIds() != null) {
-            for (Long rid : req.getRoleIds()) {
-                if (rid == null || rid <= 0) {
-                    throw new IllegalArgumentException("roleIds 含非法元素");
-                }
-                roleIds.add(rid);
-            }
-        }
-        if (!roleIds.isEmpty()) {
-            List<Role> found = roleMapper.selectBatchIds(roleIds);
-            if (found.size() != roleIds.size()) {
-                throw new IllegalArgumentException("存在无效的角色 id");
-            }
-        }
-        if (MODE_APPEND.equals(mode) && roleIds.isEmpty()) {
-            throw new IllegalArgumentException("追加模式下 roleIds 不能为空");
-        }
+        Set<Long> roleIds = requestedRoles(req.getRoleIds(), restricted);
+        if (MODE_APPEND.equals(mode) && roleIds.isEmpty()) throw new IllegalArgumentException("追加时请选择角色");
+        List<Long> userIds = rawUserIds.stream().distinct().sorted().toList();
+        RolePolicy policy = new RolePolicy();
 
         BatchRolesResultVO vo = new BatchRolesResultVO();
         vo.setMode(mode);
@@ -213,7 +161,7 @@ public class UserRoleService {
         Map<Long, String> nameCache = new LinkedHashMap<>();
 
         for (Long uid : userIds) {
-            User u = userMapper.selectById(uid);
+            User u = lockUser(uid);
             if (u == null) {
                 vo.getSkipped().add(skip(uid, null, "用户不存在"));
                 continue;
@@ -223,13 +171,9 @@ public class UserRoleService {
                 vo.getSkipped().add(skip(uid, u.getUsername(), "受保护账号（站点所有者/系统账号）不可被批量改角色"));
                 continue;
             }
-            // 教师级角色分配者：不能改教师/管理员的角色
-            if (restricted) {
-                Set<String> targetPerms = permissionResolver.effectivePermissions(uid, u.getPermission());
-                if (RolePermissions.canSeeRealname(targetPerms)) {
-                    vo.getSkipped().add(skip(uid, u.getUsername(), "教师/管理员身份的用户不可被教师级分配者修改角色"));
-                    continue;
-                }
+            if (restricted && !canAssignStudent(actor, u)) {
+                vo.getSkipped().add(skip(uid, u.getUsername(), "只能调整本人负责教学班内学生的基础角色"));
+                continue;
             }
 
             Set<Long> current = new LinkedHashSet<>();
@@ -240,31 +184,12 @@ public class UserRoleService {
                 }
             }
 
-            Set<Long> added = new LinkedHashSet<>();
-            Set<Long> removed = new LinkedHashSet<>();
-            for (Long rid : roleIds) {
-                if (!current.contains(rid)) {
-                    added.add(rid);
-                }
-            }
-            if (MODE_REPLACE.equals(mode)) {
-                for (Long rid : current) {
-                    if (!roleIds.contains(rid)) {
-                        removed.add(rid);
-                    }
-                }
-                userRoleMapper.delete(new LambdaQueryWrapper<UserRole>().eq(UserRole::getUserId, uid));
-                for (Long rid : roleIds) {
-                    UserRole ur = new UserRole();
-                    ur.setUserId(uid);
-                    ur.setRoleId(rid);
-                    userRoleMapper.insert(ur);
-                }
-            } else {
-                for (Long rid : added) {
-                    userRoleMapper.insertIgnore(uid, rid);
-                }
-            }
+            Set<Long> target = targetRoles(roleIds, current, restricted, MODE_APPEND.equals(mode), policy);
+            Set<Long> added = new LinkedHashSet<>(target);
+            added.removeAll(current);
+            Set<Long> removed = new LinkedHashSet<>(current);
+            removed.removeAll(target);
+            updateRoles(uid, current, target);
 
             if (added.isEmpty() && removed.isEmpty()) {
                 vo.setUnchanged(vo.getUnchanged() + 1);
@@ -353,6 +278,12 @@ public class UserRoleService {
         if (userId == null || roleId == null) {
             return;
         }
+        Long student = findRoleIdByName(STUDENT);
+        if (roleId.equals(student)) {
+            Long restricted = findRoleIdByName(RESTRICTED_STUDENT);
+            if (restricted != null && userRoleMapper.exists(new LambdaQueryWrapper<UserRole>()
+                    .eq(UserRole::getUserId, userId).eq(UserRole::getRoleId, restricted))) return;
+        }
         userRoleMapper.insertIgnore(userId, roleId);
     }
 
@@ -419,69 +350,72 @@ public class UserRoleService {
     // 越权检查（教师级角色分配者）
     // ==================================================================
 
-    /**
-     * 当前用户是否为「教师级角色分配者」：持有 {@code user.role.assign} 但不持有
-     * {@code user.manage} 也不持有 {@code role.manage}（即非管理员）。
-     */
-    private boolean isRestrictedAssigner() {
-        CurrentUser cu = AuthUtils.currentUser();
-        if (cu == null) return false;
-        return cu.hasPermission(PermKeys.USER_ROLE_ASSIGN)
-                && !cu.hasPermission(PermKeys.USER_MANAGE)
-                && !cu.hasPermission(PermKeys.ROLE_MANAGE);
+    private User lockUser(long id) {
+        return userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getId, id).last("FOR UPDATE"));
     }
 
-    /**
-     * 教师级角色分配越权检查：
-     * <ol>
-     *   <li>目标用户不能是教师/管理员身份</li>
-     *   <li>要分配的角色不能包含提权权限点（{@link #ELEVATED_PERMS}）</li>
-     * </ol>
-     *
-     * <p>管理员（持有 user.manage 或 role.manage）不受此限制。</p>
-     */
-    private void checkRestrictedAssignment(User targetUser, List<Long> roleIds) {
-        if (!isRestrictedAssigner()) {
-            return;
-        }
-        // 1. 目标用户不能是教师/管理员身份
-        Set<String> targetPerms = permissionResolver.effectivePermissions(targetUser.getId(), targetUser.getPermission());
-        if (RolePermissions.canSeeRealname(targetPerms)) {
-            throw new IllegalArgumentException("无权修改教师/管理员身份用户的角色");
-        }
-        // 2. 要分配的角色不能包含提权权限点
-        if (roleIds != null && !roleIds.isEmpty()) {
-            validateRolesNotElevated(new LinkedHashSet<>(roleIds));
-        }
+    private boolean canAssignStudent(CurrentUser actor, User target) {
+        return !actor.id().equals(target.getId())
+                && !RolePermissions.canSeeRealname(permissionResolver.effectivePermissions(target.getId(), target.getPermission()))
+                && teachingScope.managesStudent(actor, target.getId());
     }
 
-    /** 校验一批角色均不含提权权限点，否则抛异常。 */
-    private void validateRolesNotElevated(Set<Long> roleIds) {
-        if (roleIds == null || roleIds.isEmpty()) return;
-        List<Role> roles = roleMapper.selectBatchIds(roleIds);
-        for (Role r : roles) {
-            List<String> perms = parseRolePermissions(r);
-            for (String p : perms) {
-                if (ELEVATED_PERMS.contains(p)) {
-                    throw new IllegalArgumentException(
-                            "角色「" + r.getName() + "」包含提权权限点「" + p + "」，教师级分配者不可分配该角色");
-                }
+    private Set<Long> requestedRoles(List<Long> ids, boolean limited) {
+        Set<Long> result = new LinkedHashSet<>();
+        if (ids != null) {
+            for (Long id : ids) {
+                if (id == null || id <= 0) throw new IllegalArgumentException("角色编号无效");
+                result.add(id);
             }
         }
+        if (limited && result.size() != 1) throw new IllegalArgumentException("请选择学生或受限学生");
+        if (result.isEmpty()) return result;
+        List<Role> roles = roleMapper.selectBatchIds(result);
+        if (roles.size() != result.size()) throw new IllegalArgumentException("存在无效的角色编号");
+        for (Role role : roles) {
+            if (RETIRED_REVIEW.equals(role.getName())) throw new IllegalArgumentException("历史审核组已停用");
+            if (limited && (!(STUDENT.equals(role.getName()) || RESTRICTED_STUDENT.equals(role.getName()))
+                    || permissionResolver.parsePermissions(role.getPermissions()).stream().anyMatch(p -> !RolePermissions.isUniversal(p)))) {
+                throw new AccessDeniedException("教师只能分配学生或受限学生角色");
+            }
+        }
+        return result;
     }
 
-    /** 解析角色的权限点 JSON；异常/空 → 空列表。 */
-    private List<String> parseRolePermissions(Role r) {
-        if (r == null || r.getPermissions() == null || r.getPermissions().isBlank()) {
-            return new ArrayList<>();
+    private final class RolePolicy {
+        private final Long student = findRoleIdByName(STUDENT);
+        private final Long restricted = findRoleIdByName(RESTRICTED_STUDENT);
+        private final Long teacher = findRoleIdByName(TEACHER);
+        private final Long teacherPlus = findRoleIdByName(TEACHER_PLUS);
+    }
+
+    private static Set<Long> targetRoles(Set<Long> selected, Set<Long> current, boolean limited, boolean append,
+                                         RolePolicy policy) {
+        Set<Long> target = new LinkedHashSet<>();
+        if (limited || append) target.addAll(current);
+        target.addAll(selected);
+        if (policy.restricted != null && selected.contains(policy.restricted)) {
+            target.remove(policy.student);
+        } else if (policy.student != null && selected.contains(policy.student)) {
+            target.remove(policy.restricted);
+        } else if (policy.restricted != null && target.contains(policy.restricted)) {
+            target.remove(policy.student);
         }
-        try {
-            @SuppressWarnings("unchecked")
-            List<String> list = new com.fasterxml.jackson.databind.ObjectMapper()
-                    .readValue(r.getPermissions(), List.class);
-            return list == null ? new ArrayList<>() : new ArrayList<>(list);
-        } catch (Exception e) {
-            return new ArrayList<>();
+        if (policy.teacher != null && policy.teacherPlus != null && target.contains(policy.teacherPlus)) {
+            target.add(policy.teacher);
+        }
+        return target;
+    }
+
+    private void updateRoles(long userId, Set<Long> current, Set<Long> target) {
+        Set<Long> removed = new LinkedHashSet<>(current);
+        removed.removeAll(target);
+        if (!removed.isEmpty()) {
+            userRoleMapper.delete(new LambdaQueryWrapper<UserRole>().eq(UserRole::getUserId, userId)
+                    .in(UserRole::getRoleId, removed));
+        }
+        for (Long roleId : target) {
+            if (!current.contains(roleId)) userRoleMapper.insertIgnore(userId, roleId);
         }
     }
 

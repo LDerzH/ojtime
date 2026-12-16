@@ -15,6 +15,18 @@ public class TeachingScope {
         this.jdbc = jdbc;
     }
 
+    public boolean managesStudent(CurrentUser teacher, long studentId) {
+        if (!teacher.hasPermission(PermKeys.IDENTITY_TEACHER)) return false;
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM clazz_member student JOIN clazz c ON c.id = student.clazz_id
+                    WHERE student.user_id = ? AND NOT c.deleted AND (c.owner_id = ? OR EXISTS (
+                        SELECT 1 FROM clazz_member cm WHERE cm.clazz_id = c.id AND cm.user_id = ?
+                    ))
+                )
+                """, Boolean.class, studentId, teacher.id(), teacher.id()));
+    }
+
     public Set<Long> classes(CurrentUser teacher) {
         if (!teacher.hasPermission(PermKeys.IDENTITY_TEACHER)
                 && !teacher.hasPermission(PermKeys.IDENTITY_ADMIN)) {

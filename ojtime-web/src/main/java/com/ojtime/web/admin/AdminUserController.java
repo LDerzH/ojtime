@@ -142,7 +142,7 @@ public class AdminUserController {
      * PUT /api/admin/users/batch-roles 批量设置用户角色（阶段42，追加 / 覆盖）。
      *
      * <p>body：{@code {userIds:[...], roleIds:[...], mode:"append"|"replace"}}。权限点
-     * {@link com.ojtime.web.auth.perm.PermKeys#USER_MANAGE}。站点所有者（LDerzH / admin）
+     * 角色管理或角色分配。站点所有者和系统账号
      * 一律跳过、角色不变并在结果 {@code skipped} 中标注。</p>
      */
     @PutMapping("/batch-roles")

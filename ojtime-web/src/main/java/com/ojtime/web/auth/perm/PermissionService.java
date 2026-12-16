@@ -136,7 +136,8 @@ public final class PermissionService {
     public static boolean hasAnyManagement(CurrentUser cu) {
         return cu != null && (RolePermissions.isStaff(cu.permissions())
                 || hasAny(cu, PermKeys.ANTI_AI_VIEW, PermKeys.ANTI_AI_MARK, PermKeys.ANTI_AI_REVOKE,
-                        PermKeys.RECORD_SCORE_MANAGE, PermKeys.FORCE_NOTICE_SEND, PermKeys.FORCE_NOTICE_ALL));
+                        PermKeys.RECORD_SCORE_MANAGE, PermKeys.FORCE_NOTICE_SEND, PermKeys.FORCE_NOTICE_ALL,
+                        PermKeys.AWARD_REVIEW));
     }
 
     /** 校验当前用户拥有任意管理类权限点；未登录 401，缺权限 403。 */
