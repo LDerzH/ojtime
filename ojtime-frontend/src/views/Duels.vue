@@ -13,6 +13,7 @@ const route = useRoute()
 const historyTab = computed(() => route.name === 'duel-history')
 const { state, now, clockOffset, busy, failed, loading, queued, refresh, updateQueue } = useDuelSession()
 const rating = ref<number | null>()
+const placementCount = ref<number>()
 interface HistoryRow {
   id: number
   pid: string
@@ -117,7 +118,9 @@ function verdict(row: HistoryRow) {
 
 async function loadRating() {
   try {
-    rating.value = (await getLadderMe()).rating
+    const player = await getLadderMe()
+    rating.value = player.rating
+    placementCount.value = player.ranked ? undefined : player.contestsCount
   } catch { /* 请求层显示错误。 */ }
 }
 
@@ -136,7 +139,7 @@ onMounted(() => {
       </div>
       <div v-if="!historyTab" class="banner-rating">
         <el-icon><Trophy /></el-icon>
-        <div><span>我的天梯分</span><strong>{{ rating === null ? '未定级' : rating ?? '—' }}</strong></div>
+        <div><span>我的天梯分</span><strong>{{ rating === null ? '未定级' : rating ?? '—' }}</strong><small v-if="placementCount != null">定级赛 {{ placementCount }}/5 场</small></div>
       </div>
     </header>
 
@@ -165,9 +168,9 @@ onMounted(() => {
           </div>
         </div>
         <div class="result-actions">
-          <el-button v-if="!editing" type="primary" @click="editing = true">继续写代码</el-button>
+          <el-button v-if="!editing" type="primary" @click="editing = true">再做一遍</el-button>
           <template v-else>
-            <el-button type="primary" @click="arena?.scrollIntoView({ block: 'start' })">继续写代码</el-button>
+            <el-button type="primary" @click="arena?.scrollIntoView({ block: 'start' })">再做一遍</el-button>
             <el-button @click="exitReview">{{ historyTab ? '返回记录' : '返回大厅' }}</el-button>
             <el-button v-if="!historyTab && state?.enabled" :loading="busy" @click="updateQueue(true)">再来一场</el-button>
           </template>
@@ -195,7 +198,7 @@ onMounted(() => {
               以提交代码的时间计时，评测耗时不计入。
             </dd></div></div>
             <div><el-icon><Flag /></el-icon><div><dt>通过优先</dt><dd>双方都未通过时，比较通过的测试点数。同分比较达到该成绩的用时，双方零分则平局。</dd></div></div>
-            <div><el-icon><DataAnalysis /></el-icon><div><dt>Elo 排位</dt><dd>根据胜负和双方赛前天梯分结算，初始分为 1000。</dd></div></div>
+            <div><el-icon><DataAnalysis /></el-icon><div><dt>Elo 排位</dt><dd>完成 5 场有效排位后显示分数和段位。取消的对战不计入定级。</dd></div></div>
           </dl>
         </aside>
       </div>
@@ -234,8 +237,10 @@ onMounted(() => {
             <DuelEditor :key="match.id" :match-id="match.id" :problem-id="match.problem.id"
               :practice="!!outcome" :locked="!outcome && (!remaining || pending)" @submitted="refresh" />
             <div v-if="match.attempts.length" class="attempts" aria-label="本场提交">
-              <div v-for="(attempt, index) in match.attempts" :key="attempt.submittedAt" class="attempt">
-                <span>对战第 {{ match.attempts.length - index }} 次提交</span>
+              <div v-for="(attempt, index) in match.attempts" :key="attempt.recordId" class="attempt">
+                <router-link :to="{ name: 'record-detail', params: { id: attempt.recordId } }" target="_blank">
+                  第 {{ match.attempts.length - index }} 次提交
+                </router-link>
                 <strong :class="{ accepted: attempt.status === 'AC' }">{{ statusLabels[attempt.status] || attempt.status }}</strong>
                 <span>{{ attempt.cases ? `${attempt.passed} / ${attempt.cases} 个测试点` : '—' }}</span>
               </div>

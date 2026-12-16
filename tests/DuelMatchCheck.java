@@ -48,7 +48,7 @@ class DuelMatchCheck {
                 CREATE TABLE problem_data (problem_id bigint, version int, case_count int);
                 CREATE TABLE contest (id bigint PRIMARY KEY, deleted boolean, end_at timestamptz);
                 CREATE TABLE contest_problem (problem_id bigint, contest_id bigint);
-                CREATE TABLE record (id bigint PRIMARY KEY, user_id bigint, status text, canceled boolean);
+                CREATE TABLE record (id bigint PRIMARY KEY, user_id bigint, status text, canceled boolean, problem_id bigint);
                 CREATE TABLE record_case (record_id bigint, status text);
                 INSERT INTO users (id, username) VALUES (1, 'Alpha'), (2, 'Beta'), (3, 'Gamma');
                 INSERT INTO problem VALUES (8, 'P8', '公开题', '# 题面', 2, true, false, 'normal');
@@ -62,7 +62,7 @@ class DuelMatchCheck {
             SubmitRequest request = call.getArgument(0);
             check(request.getProblemId() == 8L, "server must set the matched problem");
             long id = next.getAndIncrement();
-            db.update("INSERT INTO record VALUES (?, ?, 'WAITING', false)", id, submittedBy.get());
+            db.update("INSERT INTO record (id,user_id,status,canceled) VALUES (?, ?, 'WAITING', false)", id, submittedBy.get());
             var record = new RecordDetailVO();
             record.setId(id);
             return record;
@@ -218,6 +218,14 @@ class DuelMatchCheck {
         var longOutcome = duel.state(1, hard.id()).match().outcome();
         check(longOutcome.rating().winner().equals("A") && longOutcome.a().seconds() > 900,
                 "valid submission after 15 minutes must still settle");
+        check(duel.state(1, hard.id()).match().attempts().getFirst().recordId() == late,
+                "review links to the player's submission");
+        db.update("UPDATE duel_user_rating SET rating = 1600 WHERE user_id = 2");
+        check(tx.execute(status -> duel.join(1)).queued(), "first player queues");
+        check(tx.execute(status -> duel.join(2)).queued(), "a large Elo gap initially keeps both waiting");
+        db.update("UPDATE duel_queue SET queued_at = now() - interval '61 seconds' WHERE user_id = 1");
+        check(tx.execute(status -> duel.state(1, null)).match() != null,
+                "polling pairs existing players once the wait limit is reached");
         SecurityContextHolder.clearContext();
         System.out.println("Duel matchmaking, settlement, admin-only switch, queue reset and active rounds verified");
     }

@@ -9,6 +9,7 @@ interface Attempt {
   status: string
   passed: number
   cases: number
+  recordId: number
   submittedAt: string
 }
 interface Performance {
