@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { moderationReasons } from '@/constants/moderationReasons'
+import ReasonPresets from '@/components/admin/ReasonPresets.vue'
 import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -414,6 +416,7 @@ onMounted(() => {
     <!-- 拒绝 dialog -->
     <el-dialog v-model="rejectVisible" title="拒绝实名认证" width="480px" destroy-on-close>
       <p class="reject-user">用户：{{ rejectTarget?.username }}（{{ rejectTarget?.realname || '未填姓名' }}）</p>
+      <ReasonPresets :presets="moderationReasons.realname" @select="rejectReason = $event" />
       <el-input
         v-model="rejectReason"
         type="textarea"

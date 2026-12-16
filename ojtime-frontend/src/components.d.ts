@@ -134,6 +134,7 @@ declare module 'vue' {
     ProblemSidePanel: typeof import('./components/problem/ProblemSidePanel.vue')['default']
     ProblemSolutionPublishDialog: typeof import('./components/problem/ProblemSolutionPublishDialog.vue')['default']
     ProfileContestAwards: typeof import('./components/ProfileContestAwards.vue')['default']
+    ReasonPresets: typeof import('./components/admin/ReasonPresets.vue')['default']
     RecordDetailDialog: typeof import('./components/contest/RecordDetailDialog.vue')['default']
     ReportImages: typeof import('./components/admin/ReportImages.vue')['default']
     RLink: typeof import('./components/RLink.vue')['default']

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { moderationReasons } from '@/constants/moderationReasons'
+import ReasonPresets from '@/components/admin/ReasonPresets.vue'
 import { onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { adminListReports, getReportTargetContent, handleReport } from '@/api/report'
@@ -174,13 +176,17 @@ onMounted(load)
     <el-dialog v-model="dialogOpen" title="处理举报" width="min(520px, 94vw)" :close-on-click-modal="!saving">
       <el-form label-position="top">
         <el-form-item label="处理方式">
-          <el-radio-group v-model="action">
+          <el-radio-group v-model="action" @change="resolutionReason = ''">
             <el-radio value="ignore">结案并保留</el-radio>
             <el-radio value="warn" :disabled="!selected?.targetAuthorId || !!selected?.targetDeleted">警告作者</el-radio>
             <el-radio value="delete">删除内容</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="处理理由">
+          <ReasonPresets
+            :presets="action === 'delete' ? moderationReasons.reportDelete : action === 'warn' ? moderationReasons.reportWarn : moderationReasons.reportIgnore"
+            @select="resolutionReason = $event"
+          />
           <el-input v-model="resolutionReason" type="textarea" :rows="4" maxlength="255" show-word-limit />
         </el-form-item>
         <p>举报人会收到处理结果。警告或删除时，作者也会收到处理理由。</p>

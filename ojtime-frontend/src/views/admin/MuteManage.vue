@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { moderationReasons } from '@/constants/moderationReasons'
+import ReasonPresets from '@/components/admin/ReasonPresets.vue'
 import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -496,6 +498,7 @@ onMounted(load)
           </el-select>
         </el-form-item>
         <el-form-item label="原因">
+          <ReasonPresets :presets="moderationReasons.mute" @select="batchMuteForm.reason = $event" />
           <el-input
             v-model="batchMuteForm.reason"
             type="textarea"

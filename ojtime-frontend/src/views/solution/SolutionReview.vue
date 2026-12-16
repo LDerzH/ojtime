@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { moderationReasons } from '@/constants/moderationReasons'
+import { moderationPrompt } from '@/utils/moderationPrompt'
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getSolution, listSolutions, reviewSolution } from '@/api/solution'
@@ -95,14 +97,8 @@ async function approveReview(row: SolutionListItemVO) {
 async function rejectReview(row: SolutionListItemVO) {
   let reason = ''
   try {
-    const r = await ElMessageBox.prompt('请填写驳回理由（作者可见）', '驳回题解', {
-      confirmButtonText: '确认驳回',
-      cancelButtonText: '取消',
-      inputType: 'textarea',
-      inputPlaceholder: '例如：思路不清晰 / 与题目无关',
-      inputValidator: (v: string) => (v && v.trim() ? true : '驳回理由不能为空'),
-    })
-    reason = r.value
+    reason = await moderationPrompt('驳回题解', '作者将看到此原因。',
+      moderationReasons.solution, { confirm: '确认驳回' })
   } catch {
     return
   }

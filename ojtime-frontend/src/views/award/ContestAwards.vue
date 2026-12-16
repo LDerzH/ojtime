@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { moderationReasons } from '@/constants/moderationReasons'
+import { moderationPrompt } from '@/utils/moderationPrompt'
 import { reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -94,11 +96,9 @@ async function decide(award: AwardApplication, decision: Exclude<AwardStatus, 'p
     if (decision === 'approved') {
       await ElMessageBox.confirm(`确认 ${award.applicantName} 的 ${award.competition} ${award.prize} 与证明材料一致？`, '通过认证')
     } else {
-      const response = await ElMessageBox.prompt('申请人将看到此原因。', `${label}认证`, {
-        inputType: 'textarea',
-        inputValidator: value => Boolean(value?.trim() && value.trim().length <= 500) || '请输入 1–500 字的原因',
-      })
-      reason = response.value.trim()
+      reason = await moderationPrompt(`${label}认证`, '申请人将看到此原因。',
+        decision === 'revoked' ? moderationReasons.awardRevoke : moderationReasons.awardReject,
+        { maxLength: 500 })
     }
     await reviewAward(award.id, decision, reason)
     ElMessage.success(`已${label}认证`)

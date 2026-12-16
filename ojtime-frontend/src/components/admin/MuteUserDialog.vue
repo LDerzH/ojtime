@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { moderationReasons } from '@/constants/moderationReasons'
+import ReasonPresets from '@/components/admin/ReasonPresets.vue'
 import { computed, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { applyMute } from '@/api/mute'
@@ -210,6 +212,7 @@ defineExpose({ open })
       </el-form-item>
 
       <el-form-item label="原因">
+        <ReasonPresets :presets="moderationReasons.mute" @select="form.reason = $event" />
         <el-input
           v-model="form.reason"
           type="textarea"

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { moderationReasons } from '@/constants/moderationReasons'
+import { moderationPrompt } from '@/utils/moderationPrompt'
 import UserName from '@/components/UserName.vue'
 /**
  * 头像审核（阶段207，被动审核）。
@@ -55,18 +57,8 @@ function resetFilter() {
 async function doReject(it: AdminAvatarItem) {
   let reason = ''
   try {
-    const r = await ElMessageBox.prompt(
-      `确定下架「${it.username}」的头像？下架后该头像不再对外显示。`,
-      '下架头像',
-      {
-        confirmButtonText: '下架',
-        cancelButtonText: '取消',
-        inputPlaceholder: '原因（可留空，仅管理员可见）',
-        inputType: 'textarea',
-        inputValidator: (v: string) => (v ?? '').length <= 200 || '原因不能超过 200 字',
-      },
-    )
-    reason = (r as { value?: string }).value ?? ''
+    reason = await moderationPrompt('下架头像', `下架后，「${it.username}」的头像将停止展示。原因可选，仅管理员可见。`,
+      moderationReasons.avatar, { confirm: '下架', optional: true, maxLength: 200 })
   } catch {
     return
   }

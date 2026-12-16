@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { moderationReasons } from '@/constants/moderationReasons'
+import { moderationPrompt } from '@/utils/moderationPrompt'
 import { reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Search } from '@element-plus/icons-vue'
@@ -175,13 +177,8 @@ async function handleApprove(row: AdminOrderVO) {
 async function handleReject(row: AdminOrderVO) {
   let reason = ''
   try {
-    const res = await ElMessageBox.prompt('请填写驳回理由（将展示给学生，并原路退回哇点）', '驳回定制徽章', {
-      confirmButtonText: '确认驳回',
-      cancelButtonText: '取消',
-      inputPlaceholder: '驳回理由',
-      inputValidator: (v: string) => (v && v.trim() ? true : '请填写驳回理由'),
-    })
-    reason = (res.value || '').trim()
+    reason = await moderationPrompt('驳回定制徽章', '理由将展示给学生，哇点会原路退回。',
+      moderationReasons.badge, { confirm: '确认驳回' })
   } catch {
     return
   }

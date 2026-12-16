@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { moderationReasons } from '@/constants/moderationReasons'
+import ReasonPresets from '@/components/admin/ReasonPresets.vue'
+import { moderationPrompt } from '@/utils/moderationPrompt'
 import { useUserStore } from '@/stores/user'
 import UserName from '@/components/UserName.vue'
 import RLink from '@/components/RLink.vue'
@@ -89,17 +92,9 @@ function viewCode(row: AntiAiViolationVO) {
 // 撤销处罚
 async function handleRevoke(row: AntiAiViolationVO) {
   try {
-    const { value: reason } = await ElMessageBox.prompt(
-      `确定要撤销用户「${row.username || '#' + row.userId}」的这条作弊处罚吗？`,
-      '撤销处罚',
-      {
-        confirmButtonText: '确认撤销',
-        cancelButtonText: '取消',
-        inputPlaceholder: '撤销原因（可选）',
-        inputValue: '',
-        type: 'warning',
-      },
-    )
+    const reason = await moderationPrompt('撤销处罚',
+      `撤销「${row.username || '#' + row.userId}」的这条作弊处罚。原因可选。`,
+      moderationReasons.antiAiRevoke, { confirm: '确认撤销', optional: true })
     await revokeAntiAiViolation(row.id, reason || undefined)
     ElMessage.success('已撤销处罚')
     load()
@@ -383,6 +378,7 @@ onMounted(load)
           <el-input v-model="markForm.userId" placeholder="请输入用户 ID" />
         </el-form-item>
         <el-form-item label="标记原因">
+          <ReasonPresets :presets="moderationReasons.antiAiMark" @select="markForm.reason = $event" />
           <el-input
             v-model="markForm.reason"
             type="textarea"
