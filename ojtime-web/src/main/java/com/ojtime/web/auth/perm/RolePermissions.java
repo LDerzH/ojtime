@@ -278,6 +278,7 @@ public final class RolePermissions {
     private static Set<String> buildAdmin() {
         Set<String> s = new LinkedHashSet<>(TEACHER);
         s.addAll(ADMIN_ONLY);
+        s.add(PermKeys.AWARD_REVIEW);
         s.add(PermKeys.FORCE_NOTICE_ALL);
         s.add(PermKeys.ANTI_AI_REVOKE);
         s.add(PermKeys.ANTI_AI_MARK);
