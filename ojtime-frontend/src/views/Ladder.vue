@@ -56,6 +56,24 @@ function onPageChange(p: number) {
 }
 
 /** 我的段位徽章配色（后端下发；未上榜用初始分档） */
+const progress = computed(() => {
+  const player = me.value
+  if (!player) return null
+  if (player.contestsCount < 5) {
+    return { label: `定级赛 ${player.contestsCount}/5 · 还需 ${5 - player.contestsCount} 场`, percent: player.contestsCount * 20 }
+  }
+  const tiers = ladder.value?.tiers
+  if (!tiers?.length) return null
+  const index = tiers.findIndex(t => t.min > player.rating)
+  const next = tiers[index]
+  if (!next) return { label: '已达到最高段位', percent: 100 }
+  const start = tiers[index - 1]?.min ?? 0
+  return {
+    label: `距离${next.name}段还差 ${next.min - player.rating} 分 · 目标 ${next.min} 分`,
+    percent: Math.floor(100 * (player.rating - start) / (next.min - start)),
+  }
+})
+
 const myTierColor = computed(() => me.value?.tierColor || '#8a8a8a')
 
 /** delta 文案（带正负号） */
@@ -119,6 +137,11 @@ onMounted(() => {
           </div>
           <div class="my-stat-label">最近一场</div>
         </div>
+      </div>
+
+      <div v-if="progress" class="tier-progress">
+        <span>{{ progress.label }}</span>
+        <el-progress :percentage="progress.percent" :color="myTierColor" :show-text="false" :stroke-width="8" :aria-label="progress.label" />
       </div>
 
       <div v-if="me && me.changes.length" class="my-detail">
@@ -254,6 +277,13 @@ onMounted(() => {
   flex-wrap: wrap;
 }
 
+.tier-progress {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+  font-size: 13px;
+  color: var(--oj-text-secondary);
+}
 .my-rating {
   text-align: center;
   min-width: 120px;

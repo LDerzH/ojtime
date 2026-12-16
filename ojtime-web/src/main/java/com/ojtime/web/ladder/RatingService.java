@@ -35,7 +35,7 @@ import java.util.Set;
 @Service
 public class RatingService {
 
-    private static final String NOTE = "天梯只统计正式排位对战。对战按胜负和双方赛前天梯分结算 Elo，初始分为 1000。";
+    private static final String NOTE = "天梯只统计正式排位对战。对战按胜负和双方赛前天梯分结算 Elo，初始分为 1000。前 5 场照常计分，第 5 场结算后显示段位。";
 
     private final LadderSettings ladderSettings;
     private final UserRatingMapper userRatingMapper;
@@ -96,7 +96,7 @@ public class RatingService {
             row.setRealname(realnameMasker.mask(u == null ? null : u.getRealname(), r.getUserId(), cu));
             int rating = r.getRating() == null ? DuelRules.INITIAL_RATING : r.getRating();
             row.setRating(rating);
-            var tier = c.tierOf(rating);
+            var tier = c.tierOf(rating, r.getContestsCount());
             if (tier != null) {
                 row.setTier(tier.getName());
                 row.setTierColor(tier.getColor());
@@ -133,7 +133,7 @@ public class RatingService {
         vo.setContestsCount(ur == null ? 0 : (ur.getContestsCount() == null ? 0 : ur.getContestsCount()));
         vo.setTotalRated(totalRated);
         vo.setRanked(ur != null);
-        var tier = c.tierOf(rating);
+        var tier = c.tierOf(rating, vo.getContestsCount());
         if (tier != null) {
             vo.setTier(tier.getName());
             vo.setTierColor(tier.getColor());

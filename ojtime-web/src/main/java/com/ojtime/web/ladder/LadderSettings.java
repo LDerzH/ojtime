@@ -108,11 +108,12 @@ public class LadderSettings {
     private static List<LadderTierVO> defaultTiers() {
         List<LadderTierVO> list = new ArrayList<>();
         list.add(makeTier("灰", 0, "#8a8a8a"));
-        list.add(makeTier("绿", 1200, "#4a9e4b"));
-        list.add(makeTier("青", 1400, "#17b3a3"));
-        list.add(makeTier("蓝", 1600, "#4a90d9"));
-        list.add(makeTier("紫", 1900, "#8e5ad9"));
-        list.add(makeTier("橙", 2200, "#e6a23c"));
+        list.add(makeTier("绿", 950, "#4a9e4b"));
+        list.add(makeTier("青", 1050, "#17b3a3"));
+        list.add(makeTier("蓝", 1150, "#4a90d9"));
+        list.add(makeTier("紫", 1250, "#8e5ad9"));
+        list.add(makeTier("橙", 1400, "#e6a23c"));
+        list.add(makeTier("红", 1600, "#e5484d"));
         return list;
     }
 
@@ -143,7 +144,10 @@ public class LadderSettings {
         public String note;
 
         /** 按分取段位（取不超过分的最高一档）。 */
-        public LadderTierVO tierOf(int rating) {
+        public LadderTierVO tierOf(int rating, Integer matches) {
+            if (matches == null || matches < 5) {
+                return makeTier("未定级", 0, "#8a8a8a");
+            }
             LadderTierVO cur = tiers.isEmpty() ? null : tiers.get(0);
             for (LadderTierVO t : tiers) {
                 int min = t.getMin() == null ? 0 : t.getMin();

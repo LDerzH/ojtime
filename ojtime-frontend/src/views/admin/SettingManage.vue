@@ -179,11 +179,12 @@ function parseTiers(raw?: string): { name: string; min: number; color: string }[
   }
   return [
     { name: '灰', min: 0, color: '#8a8a8a' },
-    { name: '绿', min: 1200, color: '#4a9e4b' },
-    { name: '青', min: 1400, color: '#17b3a3' },
-    { name: '蓝', min: 1600, color: '#4a90d9' },
-    { name: '紫', min: 1900, color: '#8e5ad9' },
-    { name: '橙', min: 2200, color: '#e6a23c' },
+    { name: '绿', min: 950, color: '#4a9e4b' },
+    { name: '青', min: 1050, color: '#17b3a3' },
+    { name: '蓝', min: 1150, color: '#4a90d9' },
+    { name: '紫', min: 1250, color: '#8e5ad9' },
+    { name: '橙', min: 1400, color: '#e6a23c' },
+    { name: '红', min: 1600, color: '#e5484d' },
   ]
 }
 
