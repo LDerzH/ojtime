@@ -26,6 +26,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -508,6 +509,33 @@ public class DiscussionSupport {
             }
         }
         return counts;
+    }
+
+    /** 批量取最后回复时间（未软删）；无回复的帖子不在 map 中。 */
+    Map<Long, OffsetDateTime> loadLastReplyTimes(List<Long> discussionIds) {
+        Map<Long, OffsetDateTime> times = new HashMap<>();
+        List<Long> ids = discussionIds.stream().filter(Objects::nonNull).toList();
+        if (ids.isEmpty()) {
+            return times;
+        }
+        for (Map<String, Object> row : discussionReplyMapper.lastReplyTimes(ids)) {
+            Object did = row.get("discussion_id");
+            Object at = row.get("last_at");
+            if (did instanceof Number n && at != null) {
+                OffsetDateTime t = null;
+                if (at instanceof OffsetDateTime o) {
+                    t = o;
+                } else if (at instanceof java.sql.Timestamp ts) {
+                    t = ts.toInstant().atOffset(java.time.ZoneOffset.UTC);
+                } else if (at instanceof java.time.LocalDateTime ldt) {
+                    t = ldt.atOffset(java.time.ZoneOffset.UTC);
+                }
+                if (t != null) {
+                    times.put(n.longValue(), t);
+                }
+            }
+        }
+        return times;
     }
 
     /** 批量取题目（过滤软删），列表页避免 N+1。 */

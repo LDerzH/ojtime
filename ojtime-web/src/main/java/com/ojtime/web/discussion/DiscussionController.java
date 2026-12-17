@@ -41,7 +41,7 @@ public class DiscussionController {
         this.discussionService = discussionService;
     }
 
-    /** GET /api/discussions 公开分页列表（category / problemId / contestId / keyword / featured 过滤）。 */
+    /** GET /api/discussions 公开分页列表（category / problemId / contestId / keyword / featured 过滤；sort 排序）。 */
     @GetMapping
     public ApiResult<DiscussionPageVO> list(@RequestParam(defaultValue = "1") long page,
                                             @RequestParam(defaultValue = "20") long size,
@@ -50,8 +50,9 @@ public class DiscussionController {
                                             @RequestParam(required = false) Long contestId,
                                             @RequestParam(required = false) String keyword,
                                             @RequestParam(required = false) Boolean featured,
+                                            @RequestParam(required = false, defaultValue = "latest") String sort,
                                             @RequestParam(defaultValue = "true") boolean pinnedFirst) {
-        return ApiResult.ok(discussionService.list(page, size, category, problemId, contestId, keyword, featured, pinnedFirst));
+        return ApiResult.ok(discussionService.list(page, size, category, problemId, contestId, keyword, featured, sort, pinnedFirst));
     }
 
     /** GET /api/discussions/{id} 公开详情（浏览量 +1，含回复分页列表）。 */

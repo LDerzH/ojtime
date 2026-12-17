@@ -1582,6 +1582,8 @@ export interface DiscussionListItemVO {
   locked: boolean
   views: number
   createdAt: string
+  /** 最后回复时间（无回复为空） */
+  lastReplyAt?: string | null
   /** 点赞数 */
   likeCount?: number
   /** 当前用户是否已赞 */
@@ -1660,6 +1662,9 @@ export interface DiscussionPageVO {
 }
 
 /** 列表查询参数 */
+/** 讨论列表排序：最新发布 / 最新回复 / 最多回复 / 最多浏览 / 最多赞 */
+export type DiscussionSort = 'latest' | 'last_reply' | 'most_replies' | 'most_views' | 'most_likes'
+
 export interface DiscussionListParams {
   page?: number
   size?: number
@@ -1669,6 +1674,8 @@ export interface DiscussionListParams {
   keyword?: string
   /** 只看精华帖（true 仅返回 featured=true；不传则不过滤） */
   featured?: boolean
+  /** 排序方式，默认 latest（按发帖时间倒序） */
+  sort?: DiscussionSort
   /** 置顶帖是否排在最前，默认 true；首页讨论区传 false 严格按发帖时间排序 */
   pinnedFirst?: boolean
 }

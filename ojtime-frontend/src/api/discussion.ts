@@ -65,7 +65,7 @@ export function categoryTag(category: string): 'primary' | 'success' | 'warning'
   return DISCUSSION_CATEGORIES.find((c) => c.value === category)?.tag ?? 'info'
 }
 
-/** 分页列表（公开；置顶优先，创建时间倒序） */
+/** 分页列表（公开；置顶优先；sort：latest/last_reply/most_replies/most_views/most_likes） */
 export function listDiscussions(params: DiscussionListParams = {}) {
   return request.get<unknown, DiscussionPageVO>('/discussions', { params })
 }

@@ -48,6 +48,9 @@ public class DiscussionListItemVO {
 
     private OffsetDateTime createdAt;
 
+    /** 最后回复时间（无回复为空） */
+    private OffsetDateTime lastReplyAt;
+
     /** 点赞数 */
     private Long likeCount = 0L;
 

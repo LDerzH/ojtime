@@ -30,6 +30,14 @@ const canPost = computed(() => userStore.can('discuss.post'))
 // ---- 筛选状态（全部进 URL） ----
 // URL 短名：page, size, cat(分类), kw(关键字), pid(题目ID), cid(比赛ID)
 type TabKey = 'all' | DiscussionCategory
+type SortKey = 'latest' | 'last_reply' | 'most_replies' | 'most_views' | 'most_likes'
+const SORT_OPTIONS: ReadonlyArray<{ value: SortKey; label: string }> = [
+  { value: 'latest', label: '最新发布' },
+  { value: 'last_reply', label: '最新回复' },
+  { value: 'most_replies', label: '最多回复' },
+  { value: 'most_views', label: '最多浏览' },
+  { value: 'most_likes', label: '最多赞' },
+]
 const { state, reset: resetQuery } = useListQuery({
   defaults: {
     page: 1,
@@ -39,6 +47,7 @@ const { state, reset: resetQuery } = useListQuery({
     pid: undefined as number | undefined, // 未设置 = undefined（空框不显示 0）
     cid: undefined as number | undefined, // 未设置 = undefined
     feat: false, // 只看精华（URL: feat=1）
+    sort: 'latest' as SortKey, // 排序（URL: sort=...，默认 latest 不写入）
   },
   debounceKeys: ['kw'],
 })
@@ -63,6 +72,7 @@ async function load() {
       contestId: state.cid > 0 ? state.cid : undefined,
       keyword: state.kw.trim() || undefined,
       featured: state.feat ? true : undefined,
+      sort: state.sort,
     })
     items.value = data.items
     total.value = data.total
@@ -91,8 +101,13 @@ function onSearch() {
   load()
 }
 
-function toggleFeatured() {
-  state.feat = !state.feat
+function setFeatured(v: boolean) {
+  if (state.feat === v) return
+  state.feat = v
+  state.page = 1
+}
+
+function onSortChange() {
   state.page = 1
 }
 
@@ -170,16 +185,6 @@ onMounted(async () => {
           >
             {{ c.label }}
           </button>
-          <span class="cat-sep" aria-hidden="true"></span>
-          <button
-            class="cat-chip feat-chip"
-            :class="{ 'is-active': state.feat }"
-            type="button"
-            :aria-pressed="state.feat"
-            @click="toggleFeatured"
-          >
-            只看精华
-          </button>
         </div>
         <div class="search-box">
           <el-input
@@ -191,6 +196,39 @@ onMounted(async () => {
             @clear="onSearch"
           />
           <el-button @click="onSearch">搜索</el-button>
+        </div>
+      </div>
+
+      <div class="sub-filter">
+        <div class="sub-group" role="group" aria-label="帖子类型筛选">
+          <span class="sub-label">筛选</span>
+          <button
+            class="cat-chip"
+            :class="{ 'is-active': !state.feat }"
+            type="button"
+            @click="setFeatured(false)"
+          >
+            全部
+          </button>
+          <button
+            class="cat-chip"
+            :class="{ 'is-active': state.feat }"
+            type="button"
+            @click="setFeatured(true)"
+          >
+            精华
+          </button>
+        </div>
+        <div class="sub-group">
+          <span class="sub-label">排序</span>
+          <el-select
+            v-model="state.sort"
+            size="small"
+            class="sort-select"
+            @change="onSortChange"
+          >
+            <el-option v-for="opt in SORT_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
+          </el-select>
         </div>
       </div>
 
@@ -261,7 +299,11 @@ onMounted(async () => {
             <div class="row-meta">
               <UserName class="author" :user-id="row.authorId" :name="row.authorName" message />
               <span class="sep">·</span>
-              <span>{{ formatDateTime(row.createdAt) }}</span>
+              <span>发布于 {{ formatDateTime(row.createdAt) }}</span>
+              <template v-if="row.lastReplyAt">
+                <span class="sep">·</span>
+                <span>最后回复 {{ formatDateTime(row.lastReplyAt) }}</span>
+              </template>
             </div>
           </div>
           <div class="row-stats">
@@ -287,7 +329,13 @@ onMounted(async () => {
         </div>
 
         <div v-if="!loading && items.length === 0" class="empty">
-          <p class="empty-title">{{ state.feat ? '还没有精华帖' : '还没有讨论' }}</p>
+          <p class="empty-title">{{
+            state.feat
+              ? state.cat === 'all'
+                ? '还没有精华帖'
+                : '该分类下还没有精华帖'
+              : '还没有讨论'
+          }}</p>
           <el-button v-if="canPost" type="primary" text @click="openCreate">
             来发第一帖 →
           </el-button>
@@ -351,12 +399,31 @@ onMounted(async () => {
   min-width: 300px;
 }
 
-.cat-sep {
-  width: 1px;
-  height: 18px;
-  background-color: var(--oj-border);
-  margin: 0 2px;
-  align-self: center;
+.sub-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 12px 0 4px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--oj-border);
+}
+
+.sub-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sub-label {
+  font-size: 12.5px;
+  color: var(--oj-text-muted);
+  margin-right: 2px;
+}
+
+.sort-select {
+  width: 118px;
 }
 
 /* 分类过滤：扁平一排（小圆角描边标签，贴合纸张风） */

@@ -7,6 +7,7 @@ import com.ojtime.web.limit.LimitSettings;
 import com.ojtime.web.sensitive.SensitiveGuard;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ojtime.web.audit.Audit;
 import com.ojtime.web.audit.AuditContext;
@@ -18,6 +19,7 @@ import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.contest.entity.Contest;
 import com.ojtime.web.discussion.dto.DiscussionCreateRequest;
 import com.ojtime.web.discussion.dto.DiscussionDetailVO;
+import com.ojtime.web.discussion.dto.DiscussionListItemVO;
 import com.ojtime.web.discussion.dto.DiscussionModerateRequest;
 import com.ojtime.web.discussion.dto.DiscussionPageVO;
 import com.ojtime.web.discussion.dto.DiscussionReplyRequest;
@@ -98,9 +100,16 @@ public class DiscussionService {
     // 公开读
     // ------------------------------------------------------------------
 
-    /** 公开分页列表：未软删；可按 category / problemId / contestId / keyword / featured 过滤；默认 pinned DESC、created_at DESC，pinnedFirst=false 时严格按发帖时间倒序（首页讨论区用）。 */
+    /**
+     * 公开分页列表：未软删；可按 category / problemId / contestId / keyword / featured 过滤。
+     *
+     * <p>排序 {@code sort}：{@code latest}（默认，按发帖时间倒序）/ {@code last_reply}（按最后回复时间倒序，
+     * 无回复按发帖时间兜底）/ {@code most_replies}（回复数倒序）/ {@code most_views}（浏览量倒序）/
+     * {@code most_likes}（点赞数倒序）。{@code pinnedFirst=true} 时置顶帖始终排在最前。</p>
+     */
     public DiscussionPageVO list(long page, long size, String category, Long problemId,
-                                 Long contestId, String keyword, Boolean featured, boolean pinnedFirst) {
+                                 Long contestId, String keyword, Boolean featured, String sort,
+                                 boolean pinnedFirst) {
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), 100);
 
@@ -146,15 +155,32 @@ public class DiscussionService {
         if (featured != null) {
             qw.eq(Discussion::getFeatured, featured);
         }
+        Page<Discussion> pageReq = new Page<>(p, s);
         if (pinnedFirst) {
-            qw.orderByDesc(Discussion::getPinned);
+            pageReq.addOrder(OrderItem.desc("pinned"));
         }
-        qw.orderByDesc(Discussion::getCreatedAt);
-        Page<Discussion> result = discussionMapper.selectPage(new Page<>(p, s), qw);
+        String sortKey = sort == null ? "" : sort.trim().toLowerCase();
+        switch (sortKey) {
+            case "last_reply" -> pageReq.addOrder(OrderItem.desc(
+                    "COALESCE((SELECT MAX(r.created_at) FROM discussion_reply r "
+                            + "WHERE r.discussion_id = discussion.id AND r.deleted = false), discussion.created_at)"));
+            case "most_replies" -> pageReq.addOrder(OrderItem.desc(
+                    "(SELECT COUNT(*) FROM discussion_reply r "
+                            + "WHERE r.discussion_id = discussion.id AND r.deleted = false)"));
+            case "most_views" -> pageReq.addOrder(OrderItem.desc("views"));
+            case "most_likes" -> pageReq.addOrder(OrderItem.desc(
+                    "(SELECT COUNT(*) FROM reaction rc "
+                            + "WHERE rc.target_type = 'discussion' AND rc.target_id = discussion.id)"));
+            default -> { /* latest：按发帖时间倒序 */ }
+        }
+        pageReq.addOrder(OrderItem.desc("created_at"));
+        pageReq.addOrder(OrderItem.desc("id"));
+        Page<Discussion> result = discussionMapper.selectPage(pageReq, qw);
 
         List<Discussion> records = result.getRecords();
         Map<Long, String> names = support.loadAuthorNames(records.stream().map(Discussion::getAuthorId).toList());
         Map<Long, Long> replyCounts = support.loadReplyCounts(records.stream().map(Discussion::getId).toList());
+        Map<Long, OffsetDateTime> lastReplyTimes = support.loadLastReplyTimes(records.stream().map(Discussion::getId).toList());
         // 批量取关联题目/比赛信息（避免 N+1）
         Map<Long, Problem> problems = support.loadProblems(records.stream().map(Discussion::getProblemId).toList());
         Map<Long, Contest> contests = support.loadContests(records.stream().map(Discussion::getContestId).toList());
@@ -164,10 +190,12 @@ public class DiscussionService {
         vo.setPage(result.getCurrent());
         vo.setSize(result.getSize());
         for (Discussion d : records) {
-            vo.getItems().add(support.toListItem(d, names.get(d.getAuthorId()),
+            DiscussionListItemVO item = support.toListItem(d, names.get(d.getAuthorId()),
                     replyCounts.getOrDefault(d.getId(), 0L),
                     d.getProblemId() == null ? null : problems.get(d.getProblemId()),
-                    d.getContestId() == null ? null : contests.get(d.getContestId())));
+                    d.getContestId() == null ? null : contests.get(d.getContestId()));
+            item.setLastReplyAt(lastReplyTimes.get(d.getId()));
+            vo.getItems().add(item);
         }
         return vo;
     }
