@@ -161,7 +161,6 @@ onMounted(async () => {
           发帖
         </el-button>
       </div>
-      <p class="page-sub">提问求助 · 算法复盘 · 交流分享，互学共进</p>
     </div>
 
     <el-card shadow="never" class="main-card">
@@ -377,12 +376,6 @@ onMounted(async () => {
   font-size: 30px;
   font-weight: 700;
   color: var(--oj-text);
-}
-
-.page-sub {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: var(--oj-text-muted);
 }
 
 .filter-bar {
