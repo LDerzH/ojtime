@@ -4,6 +4,7 @@
 import argparse
 from datetime import datetime, timedelta, timezone
 import fcntl
+import gzip
 import hashlib
 import json
 import os
@@ -29,13 +30,31 @@ HOST_CONFIG = (
     Path("/etc/systemd/system/ojtime-web.service"),
     Path("/etc/systemd/system/ojtime-web.service.d"),
     Path("/etc/systemd/system/isolate-cgroup.service"),
+    Path("/etc/systemd/system/ojtime-site-backup.service"),
+    Path("/etc/systemd/system/ojtime-site-rehearsal@.service"),
+    Path("/etc/systemd/system/ojtime-site-backup-scheduled.service"),
+    Path("/etc/systemd/system/ojtime-site-backup-scheduled.timer"),
     Path("/etc/sudoers.d/ojtime-service"),
+    Path("/etc/sudoers.d/ojtime-backup-control"),
+    Path("/usr/local/sbin/ojtime-site-backup"),
     Path("/usr/local/etc/isolate"),
     Path("/usr/local/bin/isolate"),
 )
 # The database is captured with pg_dump. Logs and previous backup generations
 # are independent of the state required to recover the application.
-EXCLUDES = ("/pgdata", "/backups", "/logs", "/dump", "/wwwroot.bak-*", "/run")
+EXCLUDES = (
+    "/pgdata", "/backups", "/logs", "/dump", "/run",
+    "/wwwroot.bak*", "/jar/*.bak*", "/jar/*.pre*",
+    "/data/data.tgz", "/dist/dist.tgz", "/build-*.log",
+    "/toolchain", "/jdk", "/gccbuild", "/gcc15build",
+)
+RUNTIME_TREES = (
+    Path("/usr/lib/jvm/java-21-openjdk-amd64"),
+    Path("/etc/java-21-openjdk"),
+    Path("/etc/ssl/certs/java"),
+    Path("/usr/local/gcc-15"),
+)
+RUNTIME_LINKS = (Path("/usr/bin/gcc"), Path("/usr/bin/g++"))
 POINT_NAME = re.compile(r"site-[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9_]+")
 
 
@@ -98,26 +117,102 @@ def dump_database(destination, environment):
         env=env,
     )
     run(PG_BIN / "pg_restore", "--list", destination, stdout=subprocess.DEVNULL)
+    with (destination.parent / "host/postgres-roles.sql").open("wb") as roles:
+        run(
+            PG_BIN / "pg_dumpall", "--roles-only", "--no-password",
+            "--host", target.hostname, "--port", str(target.port or 5432),
+            "--username", environment["SPRING_DATASOURCE_USERNAME"],
+            "--database", target.path.lstrip("/"), env=env, stdout=roles,
+        )
+
+
+def backup_host_file(host, source):
+    target = host / source.relative_to("/")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if source.is_dir() and not source.is_symlink():
+        shutil.copytree(source, target, symlinks=True)
+    else:
+        shutil.copy2(source, target, follow_symlinks=False)
+        owner = source.lstat()
+        os.chown(target, owner.st_uid, owner.st_gid, follow_symlinks=False)
+
+
+def save_runtime(host, previous):
+    for source in RUNTIME_TREES:
+        relative = source.relative_to("/")
+        target = host / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        candidate = previous / relative if previous is not None else None
+        options = ["-aHAX", "--numeric-ids", "--checksum"]
+        if candidate is not None and candidate.is_dir():
+            options.append(f"--link-dest={candidate}")
+        run("/usr/bin/rsync", *options, f"{source}/", f"{target}/")
+    for source in RUNTIME_LINKS:
+        backup_host_file(host, source)
+
+
+def save_images(host, containers, previous):
+    destination = host / "images"
+    destination.mkdir()
+    recorded = {}
+    if previous is not None:
+        recorded = json.loads((previous.parent / "manifest.json").read_text())["entries"]
+    for digest in sorted({container["Image"] for container in containers}):
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+            raise ValueError("Unexpected OJTime container image identifier")
+        archive = destination / f"{digest[7:]}.tar.gz"
+        candidate = previous / "images" / archive.name if previous is not None else None
+        if candidate is not None and candidate.is_file():
+            expected = recorded.get(f"host/images/{archive.name}", {}).get("sha256")
+            with candidate.open("rb") as source:
+                intact = hashlib.file_digest(source, "sha256").hexdigest() == expected
+            if intact:
+                os.link(candidate, archive)
+                continue
+        with tempfile.TemporaryFile(dir=destination) as raw:
+            run("/usr/bin/docker", "image", "save", digest, stdout=raw)
+            raw.seek(0)
+            with gzip.open(archive, "wb", compresslevel=3) as compressed:
+                shutil.copyfileobj(raw, compressed)
 
 
 def save_host_config(point, environment):
     host = point / "host"
     host.mkdir(mode=0o700)
     for source in HOST_CONFIG:
-        target = host / source.relative_to("/")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if source.is_dir():
-            shutil.copytree(source, target, symlinks=True)
-        else:
-            shutil.copy2(source, target, follow_symlinks=False)
-    # Persist only application configuration, never inherited shell environment.
+        backup_host_file(host, source)
+    if SCHEDULE.is_file():
+        backup_host_file(host, SCHEDULE)
+        target = host / SCHEDULE.parent.relative_to("/")
+        info = SCHEDULE.parent.stat()
+        os.chown(target, info.st_uid, info.st_gid)
+        target.chmod(stat.S_IMODE(info.st_mode))
+    # These host files can include credentials, so they stay in the private
+    # recovery point and never appear in the web index or job output.
     config = {
         key: value for key, value in environment.items()
         if key.startswith(("OJTIME_", "SPRING_", "SERVER_")) or key == "PATH"
     }
     (host / "service-environment.json").write_text(json.dumps(config, ensure_ascii=True))
-    with (host / "containers.json").open("w") as output:
-        run("/usr/bin/docker", "inspect", "ojtime-pg", "ojtime-nginx", stdout=output)
+    containers = json.loads(subprocess.check_output(
+        ["/usr/bin/docker", "inspect", "ojtime-pg", "ojtime-nginx"]
+    ))
+    (host / "containers.json").write_text(json.dumps(containers))
+    account_db = {}
+    for name in ("passwd", "group", "subuid", "subgid"):
+        account_db[name] = [
+            entry for entry in Path("/etc", name).read_text().splitlines()
+            if entry.split(":", 1)[0] in {"ojtime", "isolate"}
+        ]
+    (host / "service-accounts.json").write_text(json.dumps(account_db))
+    (host / "runtime-platform.json").write_text(json.dumps({
+        "architecture": os.uname().machine,
+        "osRelease": Path("/etc/os-release").read_text(),
+        "postgresClient": subprocess.check_output([PG_BIN / "pg_restore", "--version"], text=True).strip(),
+    }))
+    previous = next((p / "host" for p in recovery_points() if (p / "host/images").is_dir()), None)
+    save_runtime(host, previous)
+    save_images(host, containers, previous)
 
 
 def raise_walk_error(error):
@@ -357,6 +452,7 @@ def stage(point, destination):
 def check_rehearsal_frontend(point, postgres, pid, temporary):
     captured = json.loads((point / "host/containers.json").read_text())
     nginx = next(container for container in captured if container["Name"] == "/ojtime-nginx")
+    ensure_rehearsal_image(point, nginx["Image"])
     site = point / "site"
     config = (site / "nginx/default.conf").read_text()
     config, substitutions = re.subn(
@@ -469,9 +565,22 @@ def verify_rehearsal_application(point, container_id):
             run("/usr/bin/setfacl", "-x", "u:ojtime", point)
             shutil.rmtree(work)
 
+def ensure_rehearsal_image(point, digest):
+    prefix = ["/usr/bin/docker", "image"]
+    found = subprocess.run([*prefix, "inspect", digest], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if found.returncode == 0:
+        return
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        raise ValueError("Unexpected OJTime container image identifier")
+    image = point / "host/images" / f"{digest[7:]}.tar.gz"
+    run(*prefix, "load", "--input", image, stdout=subprocess.DEVNULL)
+    run(*prefix, "inspect", digest, stdout=subprocess.DEVNULL)
+
+
 def restore_into_test_database(point):
     containers = json.loads((point / "host/containers.json").read_text())
     pg = next(container for container in containers if container["Name"] == "/ojtime-pg")
+    ensure_rehearsal_image(point, pg["Image"])
     container_id = subprocess.check_output([
         "/usr/bin/docker", "run", "--detach", "--network", "none", "--pull", "never",
         "--env", "POSTGRES_HOST_AUTH_METHOD=trust", "--env", "POSTGRES_DB=recovery",
@@ -493,7 +602,17 @@ def restore_into_test_database(point):
             raise RuntimeError("The isolated PostgreSQL server did not become ready")
         environment = json.loads((point / "host/service-environment.json").read_text())
         role = environment["SPRING_DATASOURCE_USERNAME"]
-        if role != "postgres":
+        roles_file = point / "host/postgres-roles.sql"
+        if roles_file.is_file():
+            with roles_file.open("rb") as roles:
+                result = subprocess.run(
+                    ["/usr/bin/docker", "exec", "-i", container_id, "psql", "--no-psqlrc",
+                     "--username=postgres", "--dbname=recovery", "--set=ON_ERROR_STOP=1"],
+                    stdin=roles, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                )
+                if result.returncode:
+                    raise RuntimeError("The saved PostgreSQL roles could not be created in rehearsal")
+        elif role != "postgres":
             # Foreign-data wrappers can retain references to their mapped roles
             # even when pg_restore is told to omit ownership and grants.
             subprocess.run(
