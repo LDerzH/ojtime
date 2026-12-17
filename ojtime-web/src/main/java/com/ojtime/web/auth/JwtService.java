@@ -3,8 +3,6 @@ package com.ojtime.web.auth;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -15,19 +13,11 @@ import java.util.Date;
 /**
  * JWT 签发 / 解析服务（jjwt 0.12.x，HS256，无状态）。
  *
- * <p>密钥来源：环境变量 {@code OJTIME_JWT_SECRET}（由启动脚本生成 jwt.env 提供）。</p>
- *
- * <p><b>DEV-ONLY 回退</b>：仅当环境变量缺失时（例如本地 IDE 直接启动）才使用下面的
- * 固定常量，并打印警告。该常量只是开发兜底，<b>绝不能用于生产</b>；生产必须注入真实随机密钥。</p>
+ * <p>密钥来源：环境变量 {@code OJTIME_JWT_SECRET}（由 EnvironmentFile 注入）。
+ * 未配置或长度不足时启动直接失败，不再提供开发回退密钥。</p>
  */
 @Component
 public class JwtService {
-
-    private static final Logger log = LoggerFactory.getLogger(JwtService.class);
-
-    /** DEV-ONLY 回退密钥（>= 32 字节），仅开发兜底，生产禁止使用 */
-    private static final String DEV_ONLY_SECRET =
-            "ojtime-dev-only-jwt-secret-do-not-use-in-production-0123456789";
 
     private final SecretKey key;
     private final long expirationMs;
@@ -35,8 +25,7 @@ public class JwtService {
     public JwtService(@Value("${ojtime.jwt.secret:}") String secret,
                       @Value("${ojtime.jwt.expiration-days:7}") long expirationDays) {
         if (secret == null || secret.isBlank()) {
-            log.warn("未配置 OJTIME_JWT_SECRET，使用 DEV-ONLY 回退密钥（仅限开发，生产必须注入真实密钥）");
-            secret = DEV_ONLY_SECRET;
+            throw new IllegalStateException("必须配置 OJTIME_JWT_SECRET（>= 32 字节）");
         }
         if (secret.getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalStateException("OJTIME_JWT_SECRET 长度必须 >= 32 字节（HS256 要求）");

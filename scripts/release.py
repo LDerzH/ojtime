@@ -74,6 +74,18 @@ if __name__ == '__main__':
     parser.add_argument('bundle', type=Path, help='Release bundle or rollback directory')
     args = parser.parse_args()
     root = Path('/vol1/@appdata/ojtime')
+    bundle = args.bundle.resolve()
+    revision = bundle / 'REVISION'
+    if revision.is_file():
+        repo = '/home/LDerzH/ojtime'
+        git = ['git', '-c', f'safe.directory={repo}', '-C', repo]
+        head = subprocess.check_output([*git, 'rev-parse', 'HEAD'], text=True).strip()
+        rev = revision.read_text().strip()
+        if rev != head:
+            raise SystemExit(f'Bundle {rev[:12]} does not match HEAD {head[:12]}; rebuild with scripts/ci.sh')
+        dirty = subprocess.check_output([*git, 'status', '--porcelain'], text=True).strip()
+        if dirty:
+            raise SystemExit('Working tree is dirty; commit and rebuild before release')
     with (root/'backups/.codex-frontend-publish.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        switch(root, args.bundle.resolve())
+        switch(root, bundle)

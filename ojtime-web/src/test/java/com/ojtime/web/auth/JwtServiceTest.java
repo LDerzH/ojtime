@@ -44,9 +44,9 @@ class JwtServiceTest {
     }
 
     @Test
-    void 空密钥回退到开发密钥不报错() {
-        // 未配置 secret（null / 空白）时应回退到 DEV-ONLY 密钥而不是崩
-        assertNotNull(new JwtService(null, 7).generate(new CurrentUser(1L, "u", 0, 0, null)));
-        assertNotNull(new JwtService("", 7).generate(new CurrentUser(1L, "u", 0, 0, null)));
+    void 空密钥拒绝构造() {
+        // 未配置 secret（null / 空白）时必须启动失败，不允许回退到开发密钥
+        assertThrows(IllegalStateException.class, () -> new JwtService(null, 7));
+        assertThrows(IllegalStateException.class, () -> new JwtService("", 7));
     }
 }

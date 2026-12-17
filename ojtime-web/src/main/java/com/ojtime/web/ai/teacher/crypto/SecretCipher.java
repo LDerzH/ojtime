@@ -27,9 +27,6 @@ public class SecretCipher {
 
     private static final Logger log = LoggerFactory.getLogger(SecretCipher.class);
 
-    /** 开发兜底（生产必须由环境变量注入真实密钥）。 */
-    private static final String DEV_FALLBACK = "ojtime-dev-only-ai-crypto-key-do-not-use-in-prod";
-
     private static final int IV_LEN = 12;
     private static final int TAG_BITS = 128;
 
@@ -46,8 +43,7 @@ public class SecretCipher {
             material = System.getenv("OJTIME_JWT_SECRET");
         }
         if (material == null || material.isBlank()) {
-            material = DEV_FALLBACK;
-            log.warn("未检测到 OJTIME_AI_CRYPTO_SECRET / OJTIME_JWT_SECRET，AI 密钥加密回退到开发兜底密钥（生产请务必配置）");
+            throw new IllegalStateException("必须配置 OJTIME_AI_CRYPTO_SECRET 或 OJTIME_JWT_SECRET");
         }
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
