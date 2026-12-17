@@ -26,8 +26,7 @@ const varNameValid = computed(() => /^[A-Za-z_][A-Za-z0-9_]*$/.test(defaultVar.v
     <div class="card-head">
       <h3 class="card-title">防AI作弊</h3>
       <span class="card-desc">
-        题面末尾会埋入一段不可见的提示，要求「使用指定变量存储答案」。学生提交的代码若出现该变量名，
-        判定为 AI 生成并自动处罚：取消成绩（比赛则整场作废）→ 扣行为分 → 名字变灰 → 角色降为「作弊者」。
+        学生提交命中检测规则时会收到强制提醒，并被标记为作弊者一周。教师和管理员豁免自动检测及手动标记。
       </span>
     </div>
 

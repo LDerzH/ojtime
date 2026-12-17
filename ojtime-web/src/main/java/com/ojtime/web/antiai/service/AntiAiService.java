@@ -23,6 +23,7 @@ import com.ojtime.web.record.entity.Record;
 import com.ojtime.web.record.entity.User;
 import com.ojtime.web.record.mapper.RecordMapper;
 import com.ojtime.web.record.mapper.UserMapper;
+import com.ojtime.web.role.RolePermissionResolver;
 import com.ojtime.web.role.RoleService;
 import com.ojtime.web.role.UserRoleService;
 import com.ojtime.web.role.dto.RoleAssignRequest;
@@ -61,6 +62,7 @@ public class AntiAiService {
     private final RoleMapper roleMapper;
     private final UserRoleService userRoleService;
     private final RoleService roleService;
+    private final RolePermissionResolver rolePermissions;
     private static final String WEEKLY_MARK = "标记作弊者一周";
     private final ContestMapper contestMapper;
     private final ForceNoticeService forceNotices;
@@ -74,6 +76,7 @@ public class AntiAiService {
                          RoleMapper roleMapper,
                          UserRoleService userRoleService,
                          RoleService roleService,
+                         RolePermissionResolver rolePermissions,
                          ContestMapper contestMapper, ForceNoticeService forceNotices) {
         this.violationMapper = violationMapper;
         this.settingService = settingService;
@@ -84,6 +87,7 @@ public class AntiAiService {
         this.roleMapper = roleMapper;
         this.userRoleService = userRoleService;
         this.roleService = roleService;
+        this.rolePermissions = rolePermissions;
         this.contestMapper = contestMapper;
         this.forceNotices = forceNotices;
     }
@@ -115,7 +119,7 @@ public class AntiAiService {
         if (varName == null || varName.isBlank()) {
             return false;
         }
-        if (!codeContainsIdentifier(code, varName)) {
+        if (!codeContainsIdentifier(code, varName) || isExempt(userId)) {
             return false;
         }
 
@@ -427,6 +431,10 @@ public class AntiAiService {
             throw new com.ojtime.web.common.ResourceNotFoundException("用户不存在: id=" + userId);
         }
 
+        if (isExempt(userId)) {
+            throw new IllegalArgumentException("教师和管理员享有 AI 作弊检测豁免，无法标记");
+        }
+
         AntiAiViolation violation = new AntiAiViolation();
         violation.setUserId(userId);
         violation.setSource("manual");
@@ -551,6 +559,11 @@ public class AntiAiService {
     // ------------------------------------------------------------------
     // 内部：处罚执行
     // ------------------------------------------------------------------
+
+    private boolean isExempt(Long userId) {
+        var permissions = rolePermissions.effectivePermissions(userId, null);
+        return permissions.contains(PermKeys.IDENTITY_TEACHER) || permissions.contains(PermKeys.IDENTITY_ADMIN);
+    }
 
     private void applyWeeklyMark(AntiAiViolation violation) {
         Long userId = violation.getUserId();
