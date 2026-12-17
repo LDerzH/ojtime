@@ -7,7 +7,6 @@ import com.ojtime.web.limit.LimitSettings;
 import com.ojtime.web.sensitive.SensitiveGuard;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ojtime.web.audit.Audit;
 import com.ojtime.web.audit.AuditContext;
@@ -155,27 +154,28 @@ public class DiscussionService {
         if (featured != null) {
             qw.eq(Discussion::getFeatured, featured);
         }
-        Page<Discussion> pageReq = new Page<>(p, s);
+        // 排序表达式含子查询，不能用 OrderItem（MP 会剥掉列名中的空格/等号），走 last 拼 ORDER BY。
+        StringBuilder orderSql = new StringBuilder();
         if (pinnedFirst) {
-            pageReq.addOrder(OrderItem.desc("pinned"));
+            orderSql.append("pinned DESC, ");
         }
         String sortKey = sort == null ? "" : sort.trim().toLowerCase();
         switch (sortKey) {
-            case "last_reply" -> pageReq.addOrder(OrderItem.desc(
+            case "last_reply" -> orderSql.append(
                     "COALESCE((SELECT MAX(r.created_at) FROM discussion_reply r "
-                            + "WHERE r.discussion_id = discussion.id AND r.deleted = false), discussion.created_at)"));
-            case "most_replies" -> pageReq.addOrder(OrderItem.desc(
+                            + "WHERE r.discussion_id = discussion.id AND r.deleted = false), discussion.created_at) DESC, ");
+            case "most_replies" -> orderSql.append(
                     "(SELECT COUNT(*) FROM discussion_reply r "
-                            + "WHERE r.discussion_id = discussion.id AND r.deleted = false)"));
-            case "most_views" -> pageReq.addOrder(OrderItem.desc("views"));
-            case "most_likes" -> pageReq.addOrder(OrderItem.desc(
+                            + "WHERE r.discussion_id = discussion.id AND r.deleted = false) DESC, ");
+            case "most_views" -> orderSql.append("views DESC, ");
+            case "most_likes" -> orderSql.append(
                     "(SELECT COUNT(*) FROM reaction rc "
-                            + "WHERE rc.target_type = 'discussion' AND rc.target_id = discussion.id)"));
+                            + "WHERE rc.target_type = 'discussion' AND rc.target_id = discussion.id) DESC, ");
             default -> { /* latest：按发帖时间倒序 */ }
         }
-        pageReq.addOrder(OrderItem.desc("created_at"));
-        pageReq.addOrder(OrderItem.desc("id"));
-        Page<Discussion> result = discussionMapper.selectPage(pageReq, qw);
+        orderSql.append("created_at DESC, id DESC");
+        qw.last("ORDER BY " + orderSql);
+        Page<Discussion> result = discussionMapper.selectPage(new Page<>(p, s), qw);
 
         List<Discussion> records = result.getRecords();
         Map<Long, String> names = support.loadAuthorNames(records.stream().map(Discussion::getAuthorId).toList());
