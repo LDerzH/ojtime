@@ -28,7 +28,7 @@ def restart():
     opener = build_opener(ProxyHandler({}))
     for _ in range(40):
         try:
-            with opener.open('http://127.0.0.1:8080/', timeout=2) as response:
+            with opener.open('http://172.17.0.1:8080/', timeout=2) as response:
                 if response.status == 200:
                     return
         except OSError:

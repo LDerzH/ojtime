@@ -70,7 +70,7 @@ def wait_until_ready():
     opener = build_opener(ProxyHandler({}))
     for _ in range(60):
         try:
-            with opener.open("http://127.0.0.1:8080/api/problems", timeout=2) as response:
+            with opener.open("http://172.17.0.1:8080/api/problems", timeout=2) as response:
                 if response.status == 200 and json.load(response).get("code") == 0:
                     return
         except (OSError, ValueError):
