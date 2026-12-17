@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# OJTime 健康探测：每分钟检查前端(8088)与后端(172.17.0.1:8080)；
+# 失败时自动重启 ojtime-web 并重试；无法恢复、短暂中断、反复重启、恢复时通过 ojtime-alert 发邮件/微信告警。
+set -u
+
+FRONT_URL="${OJTIME_FRONT_URL:-http://127.0.0.1:8088/}"
+API_URL="${OJTIME_API_URL:-http://172.17.0.1:8080/api/problems}"
+LOG="${OJTIME_HEALTH_LOG:-/vol1/@appdata/ojtime/logs/healthcheck.log}"
+STATE_DIR="${OJTIME_HEALTH_STATE_DIR:-/run/ojtime-health}"
+STATE="$STATE_DIR/status"                  # ok | down
+DOWN_SINCE="$STATE_DIR/down_since"        # 持续异常起始 epoch
+DOWN_ALERTED="$STATE_DIR/down_alerted_at" # 上次 down 告警 epoch
+RESTARTS="$STATE_DIR/restarts"            # 每次自动重启成功的 epoch（每行一个）
+FLAP_ALERTED="$STATE_DIR/flap_alerted_at" # 上次反复重启告警 epoch
+ALERT_BIN="${OJTIME_ALERT_BIN:-/usr/local/sbin/ojtime-alert}"
+COOLDOWN="${ALERT_COOLDOWN_SEC:-1800}"
+RESTART_THRESHOLD="${ALERT_RESTART_THRESHOLD:-3}"
+RESTART_WINDOW="${ALERT_RESTART_WINDOW_SEC:-600}"
+RESTART=1
+[ "${OJTIME_HEALTH_NORESTART:-0}" = "1" ] && RESTART=0
+
+stamp() { date '+%F %T'; }
+
+mkdir -p "$STATE_DIR" 2>/dev/null && chmod 700 "$STATE_DIR" 2>/dev/null || true
+
+# 迁移旧版状态文件（内容为 ok/fail）
+if [ ! -f "$STATE" ]; then
+  if [ -f /run/ojtime-health.state ] && [ "$(cat /run/ojtime-health.state 2>/dev/null)" = "fail" ]; then
+    echo down >"$STATE"
+    date +%s >"$DOWN_SINCE"
+  else
+    echo ok >"$STATE"
+  fi
+fi
+
+probe() {
+  local fc ac
+  fc=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$FRONT_URL" 2>/dev/null || true)
+  ac=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$API_URL" 2>/dev/null || true)
+  echo "$fc $ac"
+}
+
+is_ok() { [ "$1" = "200" ] && [ "$2" = "200" ]; }
+
+# 调用告警脚本，结果追加进健康日志
+notify() {
+  local event="$1"; shift
+  local out rc
+  out=$(timeout 45 "$ALERT_BIN" --event "$event" "$@" 2>&1); rc=$?
+  out=$(printf '%s' "$out" | tr '\n' ' ')
+  echo "$(stamp) ALERT event=$event rc=$rc $out" >>"$LOG"
+}
+
+record_restart() {
+  local now="$1" t cnt=0
+  : >"$STATE_DIR/restarts.new"
+  if [ -f "$RESTARTS" ]; then
+    while read -r t; do
+      [ -z "$t" ] && continue
+      case "$t" in *[!0-9]*) continue ;; esac
+      if [ $((now - t)) -le "$RESTART_WINDOW" ]; then
+        echo "$t" >>"$STATE_DIR/restarts.new"
+        cnt=$((cnt + 1))
+      fi
+    done <"$RESTARTS"
+  fi
+  echo "$now" >>"$STATE_DIR/restarts.new"
+  mv "$STATE_DIR/restarts.new" "$RESTARTS"
+  echo $((cnt + 1))
+}
+
+read -r fc ac <<<"$(probe)"
+now=$(date +%s)
+status=$(cat "$STATE" 2>/dev/null || echo ok)
+
+if is_ok "$fc" "$ac"; then
+  if [ "$status" != "ok" ]; then
+    since=$(cat "$DOWN_SINCE" 2>/dev/null || echo 0)
+    downtime=0
+    case "$since" in ''|*[!0-9]*) since=$now ;; esac
+    downtime=$(((now - since) / 60))
+    [ "$downtime" -lt 0 ] && downtime=0
+    echo "$(stamp) RECOVERED front=$fc api=$ac" >>"$LOG"
+    if [ "$status" = "down" ]; then
+      notify recovered --front "$fc" --api "$ac" --downtime "$downtime" --since "$since"
+    fi
+    echo ok >"$STATE"
+    rm -f "$DOWN_SINCE" "$DOWN_ALERTED"
+  fi
+  exit 0
+fi
+
+echo "$(stamp) FAIL front=$fc api=$ac" >>"$LOG"
+
+if [ "$RESTART" = "1" ]; then
+  systemctl restart ojtime-web.service 2>>"$LOG" || echo "$(stamp) RESTART_COMMAND_FAILED" >>"$LOG"
+  recovered=0
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 2
+    read -r fc ac <<<"$(probe)"
+    if is_ok "$fc" "$ac"; then
+      recovered=1
+      break
+    fi
+  done
+  if [ "$recovered" = "1" ]; then
+    echo "$(stamp) RESTARTED_OK front=$fc api=$ac" >>"$LOG"
+    cnt=$(record_restart "$now")
+    last_flap=$(cat "$FLAP_ALERTED" 2>/dev/null || echo 0)
+    case "$last_flap" in ''|*[!0-9]*) last_flap=0 ;; esac
+    if [ "$status" = "down" ]; then
+      # 之前处于持续异常，本次重启后恢复
+      since=$(cat "$DOWN_SINCE" 2>/dev/null || echo "$now")
+      case "$since" in ''|*[!0-9]*) since=$now ;; esac
+      downtime=$(((now - since) / 60))
+      [ "$downtime" -lt 0 ] && downtime=0
+      echo "$(stamp) RECOVERED front=$fc api=$ac" >>"$LOG"
+      notify recovered --front "$fc" --api "$ac" --downtime "$downtime" --since "$since"
+      echo ok >"$STATE"
+      rm -f "$DOWN_SINCE" "$DOWN_ALERTED"
+    fi
+    if [ "$cnt" -ge "$RESTART_THRESHOLD" ]; then
+      if [ $((now - last_flap)) -ge "$COOLDOWN" ]; then
+        echo "$now" >"$FLAP_ALERTED"
+        notify flapping --front "$fc" --api "$ac" --count "$cnt" --window "$RESTART_WINDOW"
+      fi
+    elif [ "$status" = "ok" ]; then
+      notify restarted --front "$fc" --api "$ac" --count "$cnt" --window "$RESTART_WINDOW"
+    fi
+    exit 0
+  fi
+  echo "$(stamp) STILL_DOWN front=$fc api=$ac" >>"$LOG"
+fi
+
+# 未恢复（或禁止自动重启）：进入/维持 down 状态，按冷却时间告警
+if [ "$status" = "ok" ]; then
+  echo "$now" >"$DOWN_SINCE"
+fi
+echo down >"$STATE"
+since=$(cat "$DOWN_SINCE" 2>/dev/null || echo "$now")
+case "$since" in ''|*[!0-9]*) since=$now ;; esac
+last=$(cat "$DOWN_ALERTED" 2>/dev/null || echo 0)
+case "$last" in ''|*[!0-9]*) last=0 ;; esac
+if [ "$last" = "0" ] || [ $((now - last)) -ge "$COOLDOWN" ]; then
+  echo "$now" >"$DOWN_ALERTED"
+  notify down --front "$fc" --api "$ac" --since "$since"
+fi
+exit 1

@@ -1,0 +1,10 @@
+[Unit]
+Description=Probe OJTime web health every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

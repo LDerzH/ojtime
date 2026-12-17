@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+"""OJTime 健康告警发送器。
+
+复用站点后台已配置的 SMTP（system_setting 表中的 mail.* 项）发送邮件，
+并支持可选的微信推送通道（企业微信群机器人 / Server酱 / PushPlus）。
+
+设计要点：
+- 不把任何 SMTP 密码 / webhook 密钥写入日志或输出；错误信息中的授权码会被打码。
+- 即使数据库暂时不可用，也会使用上次成功读取并缓存的邮件配置（/run/ojtime-alert-mail.json）。
+- 纯标准库实现，无第三方依赖。
+"""
+import argparse
+import html
+import json
+import os
+import re
+import shutil
+import smtplib
+import socket
+import ssl
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+from email.message import EmailMessage
+from email.utils import formataddr, formatdate
+
+ENV_FILE = "/etc/ojtime/ojtime-web.env"
+CACHE_FILE = "/run/ojtime-alert-mail.json"
+HTTP_TIMEOUT = 8
+SMTP_TIMEOUT = 10
+HOSTNAME = socket.gethostname()
+
+EVENT_TEXT = {
+    "down": ("【OJTime 告警】网站无法访问，自动重启失败", "异常：自动重启后仍未恢复"),
+    "restarted": ("【OJTime 提醒】网站曾短暂不可用，已自动重启恢复", "异常：探测失败，但自动重启后已恢复"),
+    "flapping": ("【OJTime 告警】网站短时间内反复重启", "异常：服务反复崩溃并被自动重启拉起"),
+    "recovered": ("【OJTime 恢复】网站已恢复正常", "恢复：健康探测重新通过"),
+    "test": ("【OJTime 测试】健康告警通道测试", "测试：告警通道连通性验证"),
+}
+
+
+def log(msg):
+    sys.stderr.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+
+
+def parse_env_file(path):
+    env = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                v = v.strip()
+                if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                    v = v[1:-1]
+                env[k.strip()] = v
+    except OSError as e:
+        log("读取 %s 失败: %s" % (path, e))
+    return env
+
+
+def parse_bool(v, default):
+    if v is None or str(v).strip() == "":
+        return default
+    t = str(v).strip().lower()
+    if t in ("true", "1", "on", "yes"):
+        return True
+    if t in ("false", "0", "off", "no"):
+        return False
+    return default
+
+
+def load_mail_settings():
+    """从数据库 system_setting 读取 mail.* 设置；失败时回退到上次缓存。"""
+    env = parse_env_file(ENV_FILE)
+    raw = None
+    try:
+        url = env.get("SPRING_DATASOURCE_URL", "jdbc:postgresql://127.0.0.1:15432/ojtime")
+        m = re.match(r"jdbc:postgresql://([^:/?]+)(?::(\d+))?/([^?;]+)", url)
+        host, port, db = (m.group(1), m.group(2) or "5432", m.group(3)) if m else ("127.0.0.1", "15432", "ojtime")
+        user = env.get("SPRING_DATASOURCE_USERNAME", "ojtime")
+        psql = shutil.which("psql") or "/usr/bin/psql"
+        pg_env = dict(os.environ)
+        pg_env["PGPASSWORD"] = env.get("OJTIME_DB_PASSWORD", "")
+        cp = subprocess.run(
+            [psql, "-X", "-q", "-At", "-F", "\t", "-h", host, "-p", port, "-U", user, "-d", db,
+             "-c", "select key, value from system_setting where key like 'mail.%'"],
+            capture_output=True, text=True, timeout=10, env=pg_env, check=True,
+        )
+        settings = {}
+        for line in cp.stdout.splitlines():
+            if "\t" not in line:
+                if line.strip():
+                    settings[line.strip()] = ""
+                continue
+            k, v = line.split("\t", 1)
+            settings[k] = v
+        if settings.get("mail.host"):
+            raw = settings
+            try:
+                tmp = CACHE_FILE + ".tmp"
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump(raw, f, ensure_ascii=False)
+                os.replace(tmp, CACHE_FILE)
+            except OSError as e:
+                log("写邮件配置缓存失败: %s" % e)
+    except Exception as e:  # noqa: BLE001 - 数据库不可用时必须仍能告警
+        log("从数据库读取邮件设置失败: %s" % e)
+    if raw is None:
+        try:
+            with open(CACHE_FILE, encoding="utf-8") as f:
+                raw = json.load(f)
+            log("已使用缓存的邮件设置")
+        except Exception:  # noqa: BLE001
+            return None
+    return raw
+
+
+def mail_config(raw):
+    if not raw:
+        return None
+    try:
+        port = int(str(raw.get("mail.port", "465")).strip() or "465")
+        if not (0 < port <= 65535):
+            port = 465
+    except ValueError:
+        port = 465
+    username = str(raw.get("mail.username", "") or "").strip()
+    from_addr = str(raw.get("mail.from", "") or "").strip() or username
+    return {
+        "enabled": parse_bool(raw.get("mail.enabled"), False),
+        "host": str(raw.get("mail.host", "") or "").strip(),
+        "port": port,
+        "username": username,
+        "password": str(raw.get("mail.password", "") or "").strip(),
+        "from": from_addr,
+        "fromName": str(raw.get("mail.fromName", "") or "").strip() or "OJTime 在线评测",
+        "ssl": parse_bool(raw.get("mail.ssl"), True),
+    }
+
+
+def redact(text, secret):
+    if secret and text:
+        return text.replace(secret, "****")
+    return text or ""
+
+
+def send_email(cfg, title, text_body, html_body):
+    if not cfg or not cfg["enabled"]:
+        return False, "邮件未启用（站点后台 mail.enabled=false）"
+    if not cfg["host"] or not cfg["from"]:
+        return False, "发件邮箱未配置"
+    recipients_raw = os.environ.get("ALERT_EMAIL_TO", "").strip()
+    if recipients_raw == "__none__":
+        return False, "已禁用"
+    recipients = [r.strip() for r in recipients_raw.split(",") if r.strip()] or [cfg["from"]]
+    msg = EmailMessage()
+    msg["Subject"] = title
+    msg["From"] = formataddr((cfg["fromName"], cfg["from"]))
+    msg["To"] = ", ".join(recipients)
+    msg["Date"] = formatdate(localtime=True)
+    msg.set_content(text_body)
+    msg.add_alternative(html_body, subtype="html")
+    server = None
+    try:
+        if cfg["ssl"]:
+            ctx = ssl.create_default_context()
+            server = smtplib.SMTP_SSL(cfg["host"], cfg["port"], timeout=SMTP_TIMEOUT, context=ctx)
+        else:
+            server = smtplib.SMTP(cfg["host"], cfg["port"], timeout=SMTP_TIMEOUT)
+            if cfg["port"] == 587:
+                ctx = ssl.create_default_context()
+                server.starttls(context=ctx)
+                server.ehlo()
+        if cfg["username"]:
+            server.login(cfg["username"], cfg["password"])
+        server.send_message(msg, from_addr=cfg["from"], to_addrs=recipients)
+        try:
+            server.quit()
+        except Exception:  # noqa: BLE001
+            pass
+        return True, ",".join(recipients)
+    except Exception as e:  # noqa: BLE001
+        try:
+            if server is not None:
+                server.close()
+        except Exception:  # noqa: BLE001
+            pass
+        return False, redact("%s: %s" % (type(e).__name__, e), cfg["password"])[:300]
+
+
+def http_json(url, payload=None, form=False, headers=None):
+    data = None
+    hdrs = {"User-Agent": "ojtime-alert/1.0"}
+    if headers:
+        hdrs.update(headers)
+    if payload is not None:
+        if form:
+            data = urllib.parse.urlencode(payload).encode("utf-8")
+            hdrs["Content-Type"] = "application/x-www-form-urlencoded"
+        else:
+            data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            hdrs["Content-Type"] = "application/json; charset=utf-8"
+    req = urllib.request.Request(url, data=data, headers=hdrs, method="POST" if payload is not None else "GET")
+    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+        body = resp.read().decode("utf-8", "replace")
+        return resp.status, body
+
+
+def send_wecom(webhook, title, text_body):
+    content = "### %s\n%s" % (title, "\n".join("> " + ln if ln else "" for ln in text_body.splitlines()))
+    if len(content.encode("utf-8")) > 3900:
+        content = content.encode("utf-8")[:3900].decode("utf-8", "ignore") + "\n…"
+    status, body = http_json(webhook, {"msgtype": "markdown", "markdown": {"content": content}})
+    j = json.loads(body)
+    if j.get("errcode") == 0:
+        return True, "ok"
+    return False, "errcode=%s errmsg=%s" % (j.get("errcode"), j.get("errmsg"))
+
+
+def send_serverchan(key, title, text_body):
+    url = "https://sctapi.ftqq.com/%s.send" % urllib.parse.quote(key)
+    status, body = http_json(url, {"title": title[:32], "desp": text_body}, form=True)
+    j = json.loads(body)
+    if j.get("code") == 0:
+        return True, "ok"
+    return False, "code=%s message=%s" % (j.get("code"), j.get("message"))
+
+
+def send_pushplus(token, title, text_body):
+    url = "https://www.pushplus.plus/send"
+    status, body = http_json(url, {"token": token, "title": title, "content": text_body, "template": "markdown"})
+    j = json.loads(body)
+    if j.get("code") == 200:
+        return True, "ok"
+    return False, "code=%s msg=%s" % (j.get("code"), j.get("msg"))
+
+
+def build_message(args):
+    now = time.strftime("%Y-%m-%d %H:%M:%S")
+    title, outcome = EVENT_TEXT.get(args.event, EVENT_TEXT["test"])
+    lines = []
+    if args.event == "test":
+        lines.append("这是一封 OJTime 健康监控告警通道测试消息，收到说明告警链路正常。")
+        lines.append("")
+    lines.append("时间：%s (UTC+8)" % now)
+    lines.append("主机：%s" % HOSTNAME)
+    lines.append("结果：%s" % outcome)
+    if args.front:
+        lines.append("前端入口(8088)：HTTP %s" % args.front)
+    if args.api:
+        lines.append("后端接口(API)：HTTP %s" % args.api)
+    if args.since and args.since > 0:
+        lines.append("异常开始：%s" % time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(args.since)))
+    if args.downtime is not None:
+        lines.append("中断时长：约 %d 分钟" % args.downtime)
+    if args.count:
+        lines.append("近期自动重启次数：%d 次（%d 分钟内）" % (args.count, args.window))
+    if args.detail:
+        lines.append("详情：%s" % args.detail)
+    lines.append("")
+    lines.append("访问入口：https://fn.lderzh.com:8443")
+    lines.append("健康日志：/vol1/@appdata/ojtime/logs/healthcheck.log")
+    lines.append("—— 本消息由 ojtime-healthcheck 自动发送，请勿直接回复。")
+    text_body = "\n".join(lines)
+    html_body = "<div style=\"font-family:-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;font-size:14px;line-height:1.7;color:#222\">" + \
+        "<h3 style=\"margin:0 0 12px;color:%s\">%s</h3><p style=\"margin:0 0 12px\">%s</p><pre style=\"margin:0;white-space:pre-wrap;font:13px/1.7 Consolas,'Microsoft YaHei',monospace;background:#f6f8fa;border:1px solid #e5e7eb;border-radius:6px;padding:12px\">%s</pre></div>" % (
+            "#c0392b" if args.event in ("down", "flapping") else ("#2e7d32" if args.event == "recovered" else "#1f5fa8"),
+            html.escape(title), html.escape(outcome), html.escape(text_body))
+    return title, text_body, html_body
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Send OJTime health alerts via email and WeChat channels")
+    ap.add_argument("--event", required=True, choices=sorted(EVENT_TEXT))
+    ap.add_argument("--front", default="")
+    ap.add_argument("--api", default="")
+    ap.add_argument("--count", type=int, default=0)
+    ap.add_argument("--window", type=int, default=0)
+    ap.add_argument("--downtime", type=int, default=None)
+    ap.add_argument("--since", type=int, default=0)
+    ap.add_argument("--detail", default="")
+    args = ap.parse_args()
+
+    title, text_body, html_body = build_message(args)
+    results = []
+
+    if os.environ.get("ALERT_EMAIL_ENABLED", "1").strip() not in ("0", "false", "off", "no"):
+        cfg = mail_config(load_mail_settings())
+        ok, info = send_email(cfg, title, text_body, html_body)
+        results.append(("email", ok, info))
+    else:
+        results.append(("email", None, "disabled"))
+
+    wecom = os.environ.get("ALERT_WECOM_WEBHOOK", "").strip()
+    if wecom:
+        try:
+            ok, info = send_wecom(wecom, title, text_body)
+        except Exception as e:  # noqa: BLE001
+            ok, info = False, "%s: %s" % (type(e).__name__, e)
+        results.append(("wecom", ok, redact(info, wecom.split("key=")[-1])[:200]))
+    else:
+        results.append(("wecom", None, "not configured"))
+
+    sckey = os.environ.get("ALERT_SERVERCHAN_KEY", "").strip()
+    if sckey:
+        try:
+            ok, info = send_serverchan(sckey, title, text_body)
+        except Exception as e:  # noqa: BLE001
+            ok, info = False, "%s: %s" % (type(e).__name__, e)
+        results.append(("serverchan", ok, redact(info, sckey)[:200]))
+    else:
+        results.append(("serverchan", None, "not configured"))
+
+    pptoken = os.environ.get("ALERT_PUSHPLUS_TOKEN", "").strip()
+    if pptoken:
+        try:
+            ok, info = send_pushplus(pptoken, title, text_body)
+        except Exception as e:  # noqa: BLE001
+            ok, info = False, "%s: %s" % (type(e).__name__, e)
+        results.append(("pushplus", ok, redact(info, pptoken)[:200]))
+    else:
+        results.append(("pushplus", None, "not configured"))
+
+    summary = []
+    any_ok = False
+    any_fail = False
+    any_configured = False
+    for name, ok, info in results:
+        summary.append("%s=%s" % (name, "ok" if ok else ("skipped" if ok is None else "FAIL")))
+        if ok is True:
+            any_ok = True
+            any_configured = True
+        elif ok is False:
+            any_fail = True
+            any_configured = True
+            log("%s 发送失败: %s" % (name, info))
+        else:
+            log("%s 未启用: %s" % (name, info))
+    print(" ".join(summary))
+    if not any_configured:
+        log("没有可用的告警通道（邮件未配置且未设置微信通道）")
+        return 2
+    return 0 if (any_ok and not any_fail) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

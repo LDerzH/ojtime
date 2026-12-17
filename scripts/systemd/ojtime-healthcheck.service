@@ -1,0 +1,10 @@
+[Unit]
+Description=Probe OJTime web health with automatic restart and email/WeChat alerts
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/ojtime/alert.env
+ExecStart=/usr/local/sbin/ojtime-healthcheck
+TimeoutStartSec=120
