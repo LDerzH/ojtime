@@ -35,8 +35,28 @@ public class AdminBackupController {
 
     private final BackupService backupService;
 
-    public AdminBackupController(BackupService backupService) {
+    private final SiteBackupService siteBackupService;
+
+    public AdminBackupController(BackupService backupService, SiteBackupService siteBackupService) {
         this.backupService = backupService;
+        this.siteBackupService = siteBackupService;
+    }
+
+    @GetMapping("/site")
+    public ApiResult<SiteBackupService.Status> siteStatus(@RequestParam(required = false) String rehearsal) {
+        return ApiResult.ok(siteBackupService.status(rehearsal));
+    }
+
+    @PostMapping("/site")
+    public ApiResult<Void> createSiteBackup() {
+        siteBackupService.create();
+        return ApiResult.ok(null);
+    }
+
+    @PostMapping("/site/{name}/rehearse")
+    public ApiResult<Void> rehearseSiteBackup(@PathVariable String name) {
+        siteBackupService.rehearse(name);
+        return ApiResult.ok(null);
     }
 
     // ------------------------------------------------------------------

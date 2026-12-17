@@ -1,0 +1,8 @@
+[Unit]
+Description=Rehearse OJTime recovery from %i
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ojtime-site-backup rehearse-managed %i
+TimeoutStartSec=infinity

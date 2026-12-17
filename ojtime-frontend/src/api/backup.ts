@@ -107,3 +107,28 @@ export function restoreFilesBackup(name: string, confirm: string) {
     { confirm },
   )
 }
+
+export interface SiteRecoveryPoint {
+  name: string
+  capturedAt: string
+  verifiedAt: string | null
+}
+
+export interface SiteBackupStatus {
+  available: boolean
+  backup: 'ready' | 'running' | 'failed' | 'unavailable'
+  rehearsal: SiteBackupStatus['backup'] | null
+  points: SiteRecoveryPoint[]
+}
+
+export function getSiteBackupStatus(rehearsal?: string) {
+  return request.get<unknown, SiteBackupStatus>('/admin/backup/site', { params: { rehearsal } })
+}
+
+export function createSiteBackup() {
+  return request.post<unknown, null>('/admin/backup/site')
+}
+
+export function rehearseSiteBackup(name: string) {
+  return request.post<unknown, null>(`/admin/backup/site/${encodeURIComponent(name)}/rehearse`)
+}

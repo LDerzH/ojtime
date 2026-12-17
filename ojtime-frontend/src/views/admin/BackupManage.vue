@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Delete, Download, FolderOpened, Refresh, Upload, WarnTriangleFilled } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -14,7 +14,12 @@ import {
   restoreBackup,
   restoreFilesBackup,
   getFilesSummary,
+  getSiteBackupStatus,
+  createSiteBackup,
+  rehearseSiteBackup,
+  type SiteBackupStatus,
 } from '@/api/backup'
+import { TOKEN_KEY } from '@/api/request'
 import { adminGetSettings, adminUpdateSettings } from '@/api/setting'
 import type { BackupFileVO } from '@/types/api'
 import { useUserStore } from '@/stores/user'
@@ -37,7 +42,82 @@ const isOwner = computed(() => userStore.userInfo?.isOwner === true)
 /** 站点名（恢复二次确认须输入它） */
 const siteName = computed(() => settingsStore.siteName || 'OJTime')
 
-const activeTab = ref('db')
+const activeTab = ref('site')
+const siteBackup = ref<SiteBackupStatus>()
+const siteTask = ref(false)
+const rehearsalName = ref(sessionStorage.getItem('ojtime-backup-rehearsal') || '')
+let pollTimer: number | undefined
+
+function backupTimestamp(value: string | null) {
+  if (!value) return '尚未验证'
+  const iso = value.replace(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/, '$1-$2-$3T$4:$5:$6Z')
+  return formatDateTime(iso)
+}
+
+async function refreshSiteBackup() {
+  siteBackup.value = await getSiteBackupStatus(rehearsalName.value || undefined)
+}
+
+async function pollSiteBackup() {
+  if (activeTab.value !== 'site' || document.hidden) return
+  const token = localStorage.getItem(TOKEN_KEY)
+  if (!token) return
+  const query = new URLSearchParams()
+  if (rehearsalName.value) query.set('rehearsal', rehearsalName.value)
+  try {
+    // Finalizing a recovery point briefly restarts the backend.
+    const response = await fetch(`/api/admin/backup/site?${query}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!response.ok) return
+    const result = await response.json()
+    if (result.code === 0) siteBackup.value = result.data
+  } catch {
+    // The next poll reconnects after the backup process resumes the service.
+  }
+}
+
+async function startSiteBackup() {
+  try {
+    await ElMessageBox.confirm(
+      '将备份数据库、所有站点文件及部署配置。最终封存时网站会短暂停写，完成后自动恢复服务。',
+      '创建全站备份',
+      { type: 'info', confirmButtonText: '开始备份', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  siteTask.value = true
+  try {
+    await createSiteBackup()
+    if (siteBackup.value) siteBackup.value.backup = 'running'
+    ElMessage.success('全站备份已启动，可以离开此页')
+  } catch {
+    // 请求错误由统一拦截器提示。
+  } finally {
+    siteTask.value = false
+  }
+}
+
+async function startRehearsal(name: string) {
+  siteTask.value = true
+  try {
+    await rehearseSiteBackup(name)
+    rehearsalName.value = name
+    sessionStorage.setItem('ojtime-backup-rehearsal', name)
+    if (siteBackup.value) siteBackup.value.rehearsal = 'running'
+    ElMessage.success('已开始隔离恢复演练')
+  } catch {
+    // 请求错误由统一拦截器提示。
+  } finally {
+    siteTask.value = false
+  }
+}
+
+const siteBusy = computed(() =>
+  siteTask.value || siteBackup.value?.backup === 'running' || siteBackup.value?.rehearsal === 'running',
+)
 
 // ---------------------------------------------------------------------------
 // 备份目录设置
@@ -328,7 +408,10 @@ onMounted(() => {
   loadDb()
   loadFiles()
   loadBackupDir()
+  void refreshSiteBackup().catch(() => undefined)
+  pollTimer = window.setInterval(pollSiteBackup, 6000)
 })
+onUnmounted(() => window.clearInterval(pollTimer))
 </script>
 
 <template>
@@ -336,10 +419,11 @@ onMounted(() => {
     <div class="page-head">
       <div class="oj-eyebrow">admin.backup</div>
       <h1 class="page-title">备份 / 恢复</h1>
-      <p class="page-sub">数据库与文件数据的备份、下载与恢复。恢复会覆盖现有数据、不可逆，请谨慎操作。</p>
+      <p class="page-sub">创建全站恢复点，验证数据库、文件和应用能否一起恢复。</p>
     </div>
 
     <el-alert
+      v-if="activeTab !== 'site'"
       type="info"
       :closable="false"
       show-icon
@@ -373,6 +457,55 @@ onMounted(() => {
     </el-alert>
 
     <el-tabs v-model="activeTab" class="backup-tabs">
+      <el-tab-pane label="全站备份" name="site">
+        <el-card shadow="never">
+          <div class="toolbar">
+            <el-button
+              v-if="isOwner"
+              type="primary"
+              :disabled="!siteBackup?.available || siteBusy"
+              @click="startSiteBackup"
+            >创建全站备份</el-button>
+            <el-button :icon="Refresh" @click="refreshSiteBackup().catch(() => undefined)">刷新</el-button>
+            <span v-if="siteBackup?.backup === 'running'">正在备份，完成后自动刷新</span>
+          </div>
+          <el-alert
+            v-if="siteBackup && !siteBackup.available"
+            title="服务器尚未启用全站备份任务"
+            type="warning"
+            :closable="false"
+            class="notice"
+          />
+          <el-alert
+            v-else-if="siteBackup?.backup === 'failed'"
+            title="上一次全站备份失败，可重新创建"
+            type="error"
+            :closable="false"
+            class="notice"
+          />
+          <p class="page-sub">恢复点包含数据库、题目数据、提交源码、上传与附件、网站发布产物和部署配置。隔离演练不会覆盖线上数据。</p>
+          <el-table :data="siteBackup?.points || []" empty-text="暂无全站恢复点">
+            <el-table-column prop="name" label="恢复点" min-width="280" />
+            <el-table-column label="备份时间" min-width="175">
+              <template #default="{ row }">{{ backupTimestamp(row.capturedAt) }}</template>
+            </el-table-column>
+            <el-table-column label="最近恢复验证" min-width="180">
+              <template #default="{ row }">
+                <span v-if="row.name === rehearsalName && siteBackup?.rehearsal === 'running'">验证中</span>
+                <span v-else-if="row.name === rehearsalName && siteBackup?.rehearsal === 'failed'">本次验证失败</span>
+                <span v-else>{{ backupTimestamp(row.verifiedAt) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column v-if="isOwner" label="操作" width="142">
+              <template #default="{ row }">
+                <el-button link type="primary" :disabled="siteBusy" @click="startRehearsal(row.name)">
+                  恢复演练
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
+      </el-tab-pane>
       <!-- Tab 1：数据库备份 -->
       <el-tab-pane label="数据库备份" name="db">
         <el-card shadow="never">

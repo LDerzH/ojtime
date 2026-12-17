@@ -18,6 +18,7 @@ from urllib.request import ProxyHandler, build_opener
 
 SITE = Path("/vol1/@appdata/ojtime")
 REPOSITORY = Path("/var/lib/ojtime-recovery")
+INDEX_DIR = Path("/var/lib/ojtime-backup-index")
 UNIT = "ojtime-web.service"
 PG_BIN = Path("/usr/lib/postgresql/16/bin")
 HOST_CONFIG = (
@@ -187,6 +188,45 @@ def capture():
         pending.rename(point)
         run("/usr/bin/sync", "-f", str(REPOSITORY))
         print(point)
+
+
+def refresh_index():
+    INDEX_DIR.mkdir(mode=0o755, exist_ok=True)
+    # The process has a private umask. Only the sanitized index is public to
+    # the web process, while its parent remains writable exclusively by root.
+    INDEX_DIR.chmod(0o755)
+    points = []
+    for point in sorted(REPOSITORY.iterdir(), reverse=True):
+        if not POINT_NAME.fullmatch(point.name) or not point.is_dir() or point.is_symlink():
+            continue
+        manifest = json.loads((point / "manifest.json").read_text())
+        report = REPOSITORY / f".verified-{point.name}"
+        points.append({
+            "name": point.name,
+            "capturedAt": manifest["capturedAt"],
+            "verifiedAt": report.read_text().strip() if report.is_file() else None,
+        })
+    with tempfile.NamedTemporaryFile(mode="w", dir=INDEX_DIR, delete=False) as file:
+        temporary = Path(file.name)
+        try:
+            json.dump(points, file)
+            file.flush()
+            os.fsync(file.fileno())
+            temporary.chmod(0o644)
+            temporary.replace(INDEX_DIR / "points.json")
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def rehearse_managed(point):
+    with tempfile.TemporaryDirectory(prefix=".ojtime-rehearsal-", dir="/var/lib") as temporary:
+        parent = Path(temporary)
+        parent.chmod(0o711)
+        rehearse(point, parent / "restore")
+    (REPOSITORY / f".verified-{point.name}").write_text(
+        time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    )
+    refresh_index()
 
 
 def resolve_point(name):
@@ -396,6 +436,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("create")
+    commands.add_parser("refresh-index")
+    commands.add_parser("rehearse-managed").add_argument("name")
     commands.add_parser("verify").add_argument("name")
     for command in ("stage", "rehearse"):
         prepare = commands.add_parser(command)
@@ -413,6 +455,11 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX)
         if args.command == "create":
             create()
+            refresh_index()
+        elif args.command == "refresh-index":
+            refresh_index()
+        elif args.command == "rehearse-managed":
+            rehearse_managed(resolve_point(args.name))
         elif args.command == "verify":
             print(verify(resolve_point(args.name))["capturedAt"])
         elif args.command == "stage":

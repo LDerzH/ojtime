@@ -1,0 +1,8 @@
+[Unit]
+Description=Create an OJTime full-site recovery point
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ojtime-site-backup create
+TimeoutStartSec=infinity

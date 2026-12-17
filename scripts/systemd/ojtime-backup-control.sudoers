@@ -1,0 +1,2 @@
+ojtime ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block ojtime-site-backup.service
+ojtime ALL=(root) NOPASSWD: /usr/bin/systemctl ^start --no-block ojtime-site-rehearsal@site-[0-9]{8}T[0-9]{6}Z-[A-Za-z0-9_]+\.service$
