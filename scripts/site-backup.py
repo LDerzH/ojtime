@@ -1,0 +1,425 @@
+#!/usr/bin/env python3
+"""Capture an OJTime recovery point and verify or stage it for recovery on FNOS."""
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import tempfile
+import time
+from urllib.parse import urlsplit
+from urllib.request import ProxyHandler, build_opener
+
+SITE = Path("/vol1/@appdata/ojtime")
+REPOSITORY = Path("/var/lib/ojtime-recovery")
+UNIT = "ojtime-web.service"
+PG_BIN = Path("/usr/lib/postgresql/16/bin")
+HOST_CONFIG = (
+    Path("/etc/systemd/system/ojtime-web.service"),
+    Path("/etc/systemd/system/ojtime-web.service.d"),
+    Path("/etc/systemd/system/isolate-cgroup.service"),
+    Path("/etc/sudoers.d/ojtime-service"),
+    Path("/usr/local/etc/isolate"),
+    Path("/usr/local/bin/isolate"),
+)
+# The database is captured with pg_dump. Logs and previous backup generations
+# are independent of the state required to recover the application.
+EXCLUDES = ("/pgdata", "/backups", "/logs", "/dump", "/wwwroot.bak-*", "/run")
+POINT_NAME = re.compile(r"site-[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9_]+")
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+
+def systemctl(*args):
+    return run("/usr/bin/systemctl", *args)
+
+
+def wait_until_ready():
+    opener = build_opener(ProxyHandler({}))
+    for _ in range(60):
+        try:
+            with opener.open("http://127.0.0.1:8080/api/problems", timeout=2) as response:
+                if response.status == 200 and json.load(response).get("code") == 0:
+                    return
+        except (OSError, ValueError):
+            pass
+        time.sleep(1)
+    raise RuntimeError("OJTime did not pass its readiness check after restarting")
+
+
+def service_environment():
+    pid = subprocess.check_output(
+        ["/usr/bin/systemctl", "show", UNIT, "-p", "MainPID", "--value"],
+        text=True,
+    ).strip()
+    if not pid.isdecimal() or int(pid) < 2:
+        raise RuntimeError("OJTime must be running before backup")
+    entries = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+    return dict(os.fsdecode(entry).split("=", 1) for entry in entries if b"=" in entry)
+
+
+def sync_site(destination, *, final):
+    # Preserve nanosecond mtime, so the stopped pass transfers only changes
+    # made since the warm pass rather than reading both complete trees.
+    options = ["-aHAXx", "--numeric-ids", "--delete", "--modify-window=-1"]
+    options.extend(f"--exclude={pattern}" for pattern in EXCLUDES)
+    result = subprocess.run(["/usr/bin/rsync", *options, f"{SITE}/", f"{destination}/"])
+    # Files may disappear from the warm copy while the site is still running.
+    if result.returncode and (final or result.returncode != 24):
+        result.check_returncode()
+
+
+def dump_database(destination, environment):
+    jdbc = environment["SPRING_DATASOURCE_URL"]
+    if not jdbc.startswith("jdbc:postgresql://"):
+        raise RuntimeError("Expected a PostgreSQL JDBC data source")
+    target = urlsplit(jdbc.removeprefix("jdbc:"))
+    if target.hostname not in ("127.0.0.1", "localhost") or not target.path.strip("/"):
+        raise RuntimeError("Expected the local OJTime database")
+    env = dict(os.environ, PGPASSWORD=environment["OJTIME_DB_PASSWORD"])
+    run(
+        PG_BIN / "pg_dump", "--no-password", "--format=custom",
+        "--host", target.hostname, "--port", str(target.port or 5432),
+        "--username", environment["SPRING_DATASOURCE_USERNAME"],
+        "--dbname", target.path.lstrip("/"), "--file", destination,
+        env=env,
+    )
+    run(PG_BIN / "pg_restore", "--list", destination, stdout=subprocess.DEVNULL)
+
+
+def save_host_config(point, environment):
+    host = point / "host"
+    host.mkdir(mode=0o700)
+    for source in HOST_CONFIG:
+        target = host / source.relative_to("/")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if source.is_dir():
+            shutil.copytree(source, target, symlinks=True)
+        else:
+            shutil.copy2(source, target, follow_symlinks=False)
+    # Persist only application configuration, never inherited shell environment.
+    config = {
+        key: value for key, value in environment.items()
+        if key.startswith(("OJTIME_", "SPRING_", "SERVER_")) or key == "PATH"
+    }
+    (host / "service-environment.json").write_text(json.dumps(config, ensure_ascii=True))
+    with (host / "containers.json").open("w") as output:
+        run("/usr/bin/docker", "inspect", "ojtime-pg", "ojtime-nginx", stdout=output)
+
+
+def raise_walk_error(error):
+    raise error
+
+
+def inventory(point):
+    entries = {}
+    for folder, dirs, files in os.walk(point, followlinks=False, onerror=raise_walk_error):
+        for item in sorted(dirs + files):
+            path = Path(folder) / item
+            name = path.relative_to(point).as_posix()
+            if name == "manifest.json":
+                continue
+            info = path.lstat()
+            entry = {"mode": stat.S_IMODE(info.st_mode), "uid": info.st_uid, "gid": info.st_gid}
+            if stat.S_ISLNK(info.st_mode):
+                entry.update(type="symlink", target=os.readlink(path))
+            elif stat.S_ISDIR(info.st_mode):
+                entry.update(type="directory")
+            elif stat.S_ISREG(info.st_mode):
+                with path.open("rb") as file:
+                    entry.update(type="file", sha256=hashlib.file_digest(file, "sha256").hexdigest())
+            else:
+                raise RuntimeError(f"Unsupported filesystem entry: {name}")
+            entries[name] = entry
+    return entries
+
+
+def verify(point):
+    manifest = json.loads((point / "manifest.json").read_text())
+    if manifest.get("version") != 1:
+        raise RuntimeError("Unsupported OJTime recovery point version")
+    actual = inventory(point)
+    if actual != manifest.get("entries"):
+        raise RuntimeError("Recovery point integrity check failed")
+    run(PG_BIN / "pg_restore", "--list", point / "database.dump", stdout=subprocess.DEVNULL)
+    return manifest
+
+
+def create():
+    # Serialize against the production deployment script.
+    with (SITE / "backups/.codex-frontend-publish.lock").open("a") as release_lock:
+        fcntl.flock(release_lock, fcntl.LOCK_EX)
+        capture()
+
+
+def capture():
+    environment = service_environment()
+    wait_until_ready()
+    with tempfile.TemporaryDirectory(prefix=".pending-", dir=REPOSITORY) as temporary:
+        pending = Path(temporary)
+        site = pending / "site"
+        site.mkdir()
+        sync_site(site, final=False)
+        save_host_config(pending, environment)
+        try:
+            systemctl("stop", UNIT)
+            captured_at = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+            sync_site(site, final=True)
+            dump_database(pending / "database.dump", environment)
+        finally:
+            systemctl("start", UNIT)
+            wait_until_ready()
+        manifest = {"version": 1, "capturedAt": captured_at, "entries": inventory(pending)}
+        with (pending / "manifest.json").open("w") as file:
+            json.dump(manifest, file, ensure_ascii=True, sort_keys=True)
+            file.flush()
+            os.fsync(file.fileno())
+        run("/usr/bin/sync", "-f", str(pending))
+        point = REPOSITORY / f"site-{captured_at}-{pending.name.removeprefix('.pending-')}"
+        pending.rename(point)
+        run("/usr/bin/sync", "-f", str(REPOSITORY))
+        print(point)
+
+
+def resolve_point(name):
+    if not POINT_NAME.fullmatch(name):
+        raise ValueError("Invalid recovery point name")
+    point = REPOSITORY / name
+    if not point.is_dir() or point.is_symlink():
+        raise FileNotFoundError(point)
+    return point
+
+
+def stage(point, destination):
+    verify(point)
+    destination = destination.resolve()
+    if destination.is_relative_to(SITE) or destination.is_relative_to(REPOSITORY):
+        raise ValueError("Use an independent staging location")
+    destination.mkdir(mode=0o700, parents=False, exist_ok=False)
+    try:
+        run("/usr/bin/rsync", "-aHAX", "--numeric-ids", f"{point}/", f"{destination}/")
+        verify(destination)
+    except BaseException:
+        shutil.rmtree(destination)
+        raise
+    print(destination)
+
+
+def check_rehearsal_frontend(point, postgres, pid, temporary):
+    captured = json.loads((point / "host/containers.json").read_text())
+    nginx = next(container for container in captured if container["Name"] == "/ojtime-nginx")
+    site = point / "site"
+    config = (site / "nginx/default.conf").read_text()
+    config, substitutions = re.subn(
+        r"(?m)^(\s*proxy_pass\s+)http://host\.docker\.internal:8080(?=;)",
+        r"\g<1>http://127.0.0.1:18080",
+        config,
+    )
+    if substitutions == 0:
+        raise RuntimeError("The captured Nginx configuration has no recognized application upstream")
+    config_file = Path(temporary) / "nginx.conf"
+    config_file.write_text(config)
+    proxy = subprocess.check_output([
+        "/usr/bin/docker", "run", "--detach", "--pull", "never",
+        "--network", f"container:{postgres}",
+        "--mount", f"type=bind,source={config_file},target=/etc/nginx/conf.d/default.conf,readonly",
+        "--mount", f"type=bind,source={site / 'wwwroot'},target=/usr/share/nginx/html,readonly",
+        nginx["Image"],
+    ], text=True).strip()
+    try:
+        curl = [
+            "/usr/bin/nsenter", "--target", pid, "--net", "/usr/bin/curl",
+            "--noproxy", "*", "--fail", "--silent", "--max-time", "2",
+        ]
+        base = "http://127.0.0.1:8088"
+        for _ in range(30):
+            response = subprocess.run([*curl, base + "/api/problems"], capture_output=True)
+            if response.returncode == 0 and json.loads(response.stdout).get("code") == 0:
+                break
+            time.sleep(1)
+        else:
+            raise RuntimeError("The restored Nginx could not reach the restored app")
+        html = subprocess.check_output([*curl, base + "/contest-awards"])
+        if html != (site / "wwwroot/index.html").read_bytes():
+            raise RuntimeError("The restored route did not serve the captured frontend")
+        asset = re.search(rb'(?:src|href)="(/assets/[^"]+)"', html)
+        if asset is None:
+            raise RuntimeError("The restored frontend has no asset entry")
+        served_asset = subprocess.check_output([*curl, base + asset[1].decode("ascii")])
+        if not served_asset or served_asset == html:
+            raise RuntimeError("The restored frontend asset did not load")
+    finally:
+        run("/usr/bin/docker", "rm", "--force", "--volumes", proxy, stdout=subprocess.DEVNULL)
+
+
+def verify_rehearsal_application(point, container_id):
+    pid = subprocess.check_output(
+        ["/usr/bin/docker", "inspect", "--format", "{{.State.Pid}}", container_id],
+        text=True,
+    ).strip()
+    if not pid.isdecimal() or int(pid) < 2:
+        raise RuntimeError("Isolated PostgreSQL container has no network namespace")
+
+    site = point / "site"
+    jar = site / "jar/ojtime-web-0.1.0.jar"
+    index = site / "wwwroot/index.html"
+    if not jar.is_file() or not index.is_file() or index.stat().st_size == 0:
+        raise RuntimeError("The recovery point is missing deployed application files")
+
+    environment = json.loads((point / "host/service-environment.json").read_text())
+    environment.update(
+        SERVER_ADDRESS="127.0.0.1",
+        SERVER_PORT="18080",
+        OJTIME_STORAGE_ROOT=str(site),
+        OJTIME_BACKUP_DIR=str(point / "work"),
+        SPRING_DATASOURCE_URL="jdbc:postgresql://127.0.0.1:5432/recovery",
+        SPRING_DATASOURCE_USERNAME="postgres",
+        SPRING_DATASOURCE_PASSWORD="",
+        OJTIME_DB_PASSWORD="",
+    )
+    with tempfile.TemporaryDirectory(prefix=".rehearsal-", dir=REPOSITORY) as temporary:
+        env_file = Path(temporary) / "environment"
+        with env_file.open("w") as output:
+            for key, value in environment.items():
+                if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", key):
+                    raise ValueError(f"Invalid service environment setting name: {key!r}")
+                escaped = value.replace(chr(92), chr(92) * 2).replace('"', chr(92) + '"')
+                output.write(f'{key}="{escaped}"\n')
+        work = point / "work"
+        work.mkdir(mode=0o700)
+        shutil.chown(work, user="ojtime", group="ojtime")
+        # Grant traversal only for the application process. The dump and
+        # captured deployment secrets stay inaccessible to that account.
+        run("/usr/bin/setfacl", "-m", "u:ojtime:--x", point)
+        name = "ojtime-rehearsal-" + container_id[:12]
+        try:
+            run(
+                "/usr/bin/systemd-run", "--quiet", f"--unit={name}", "--collect",
+                "--uid=ojtime", "--gid=ojtime", f"--working-directory={site}",
+                f"--property=NetworkNamespacePath=/proc/{pid}/ns/net",
+                f"--property=EnvironmentFile={env_file}",
+                "--property=NoNewPrivileges=yes", "--property=PrivateTmp=yes",
+                "--property=ProtectSystem=strict",
+                f"--property=ReadWritePaths={site} {work}",
+                f"--property=InaccessiblePaths=-{SITE} -/var/local/lib/isolate -/run/docker.sock",
+                "/usr/lib/jvm/java-21-openjdk-amd64/bin/java", "-Xmx512m", "-jar", jar,
+            )
+            for _ in range(75):
+                result = subprocess.run([
+                    "/usr/bin/nsenter", "--target", pid, "--net", "/usr/bin/curl",
+                    "--noproxy", "*", "--fail", "--silent", "--max-time", "2",
+                    "http://127.0.0.1:18080/api/problems",
+                ], capture_output=True)
+                if result.returncode == 0 and json.loads(result.stdout).get("code") == 0:
+                    check_rehearsal_frontend(point, container_id, pid, temporary)
+                    return
+                time.sleep(1)
+            raise RuntimeError(f"The restored app did not pass readiness checks (unit {name})")
+        finally:
+            subprocess.run(["/usr/bin/systemctl", "stop", name], check=False)
+            run("/usr/bin/setfacl", "-x", "u:ojtime", point)
+            shutil.rmtree(work)
+
+def restore_into_test_database(point):
+    containers = json.loads((point / "host/containers.json").read_text())
+    pg = next(container for container in containers if container["Name"] == "/ojtime-pg")
+    container_id = subprocess.check_output([
+        "/usr/bin/docker", "run", "--detach", "--network", "none", "--pull", "never",
+        "--env", "POSTGRES_HOST_AUTH_METHOD=trust", "--env", "POSTGRES_DB=recovery",
+        pg["Image"],
+    ], text=True).strip()
+    try:
+        command = ["/usr/bin/docker", "exec", container_id]
+        for _ in range(60):
+            # The image starts a temporary server during initialization. A TCP
+            # check distinguishes it from the final server inside the container.
+            probe = subprocess.run(
+                [*command, "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "recovery"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            if probe.returncode == 0:
+                break
+            time.sleep(1)
+        else:
+            raise RuntimeError("The isolated PostgreSQL server did not become ready")
+        environment = json.loads((point / "host/service-environment.json").read_text())
+        role = environment["SPRING_DATASOURCE_USERNAME"]
+        if role != "postgres":
+            # Foreign-data wrappers can retain references to their mapped roles
+            # even when pg_restore is told to omit ownership and grants.
+            subprocess.run(
+                ["/usr/bin/docker", "exec", "-i", container_id, "psql",
+                 "--no-psqlrc", "--username=postgres", "--dbname=recovery",
+                 "--set=ON_ERROR_STOP=1", f"--set=app_role={role}"],
+                input="SELECT format('CREATE ROLE %I NOLOGIN', :'app_role') \\gexec\n",
+                text=True, check=True, stdout=subprocess.DEVNULL,
+            )
+        with (point / "database.dump").open("rb") as dump:
+            result = subprocess.run(
+                ["/usr/bin/docker", "exec", "-i", container_id,
+                 "pg_restore", "--single-transaction", "--exit-on-error",
+                 "--no-owner", "--no-privileges", "--username=postgres", "--dbname=recovery"],
+                stdin=dump, stderr=subprocess.PIPE,
+            )
+            if result.returncode:
+                # A failing SQL statement can contain stored credentials.
+                raise RuntimeError(
+                    "The isolated PostgreSQL restore failed. Diagnostic SQL was withheld."
+                )
+        run(
+            *command, "psql", "--no-psqlrc", "--username=postgres", "--dbname=recovery",
+            "--set=ON_ERROR_STOP=1", "--command",
+            "SELECT 1 / count(*) FROM pg_namespace WHERE nspname = 'public'",
+            stdout=subprocess.DEVNULL,
+        )
+        verify_rehearsal_application(point, container_id)
+    finally:
+        run("/usr/bin/docker", "rm", "--force", "--volumes", container_id,
+            stdout=subprocess.DEVNULL)
+
+
+def rehearse(point, destination):
+    stage(point, destination)
+    restore_into_test_database(destination)
+    print("Isolated database, application and site file verification passed.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("create")
+    commands.add_parser("verify").add_argument("name")
+    for command in ("stage", "rehearse"):
+        prepare = commands.add_parser(command)
+        prepare.add_argument("name")
+        prepare.add_argument("destination", type=Path)
+    args = parser.parse_args()
+    if os.geteuid() != 0:
+        parser.error("run as root on the backup host")
+    os.umask(0o077)
+    REPOSITORY.mkdir(mode=0o700, exist_ok=True)
+    info = REPOSITORY.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077:
+        raise PermissionError(f"{REPOSITORY} must be a private root-owned directory")
+    with (REPOSITORY / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.command == "create":
+            create()
+        elif args.command == "verify":
+            print(verify(resolve_point(args.name))["capturedAt"])
+        elif args.command == "stage":
+            stage(resolve_point(args.name), args.destination)
+        else:
+            rehearse(resolve_point(args.name), args.destination)
+
+
+if __name__ == "__main__":
+    main()
