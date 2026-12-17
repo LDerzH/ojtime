@@ -38,6 +38,7 @@ const { state, reset: resetQuery } = useListQuery({
     kw: '',
     pid: undefined as number | undefined, // 未设置 = undefined（空框不显示 0）
     cid: undefined as number | undefined, // 未设置 = undefined
+    feat: false, // 只看精华（URL: feat=1）
   },
   debounceKeys: ['kw'],
 })
@@ -61,6 +62,7 @@ async function load() {
       problemId: state.pid > 0 ? state.pid : undefined,
       contestId: state.cid > 0 ? state.cid : undefined,
       keyword: state.kw.trim() || undefined,
+      featured: state.feat ? true : undefined,
     })
     items.value = data.items
     total.value = data.total
@@ -87,6 +89,11 @@ async function toggleLike(row: DiscussionListItemVO) {
 function onSearch() {
   state.page = 1
   load()
+}
+
+function toggleFeatured() {
+  state.feat = !state.feat
+  state.page = 1
 }
 
 function clearProblemFilter() {
@@ -162,6 +169,16 @@ onMounted(async () => {
             @click="state.cat = c.value as TabKey"
           >
             {{ c.label }}
+          </button>
+          <span class="cat-sep" aria-hidden="true"></span>
+          <button
+            class="cat-chip feat-chip"
+            :class="{ 'is-active': state.feat }"
+            type="button"
+            :aria-pressed="state.feat"
+            @click="toggleFeatured"
+          >
+            只看精华
           </button>
         </div>
         <div class="search-box">
@@ -270,7 +287,7 @@ onMounted(async () => {
         </div>
 
         <div v-if="!loading && items.length === 0" class="empty">
-          <p class="empty-title">还没有讨论</p>
+          <p class="empty-title">{{ state.feat ? '还没有精华帖' : '还没有讨论' }}</p>
           <el-button v-if="canPost" type="primary" text @click="openCreate">
             来发第一帖 →
           </el-button>
@@ -332,6 +349,14 @@ onMounted(async () => {
 .filter-bar .tabs {
   flex: 1;
   min-width: 300px;
+}
+
+.cat-sep {
+  width: 1px;
+  height: 18px;
+  background-color: var(--oj-border);
+  margin: 0 2px;
+  align-self: center;
 }
 
 /* 分类过滤：扁平一排（小圆角描边标签，贴合纸张风） */

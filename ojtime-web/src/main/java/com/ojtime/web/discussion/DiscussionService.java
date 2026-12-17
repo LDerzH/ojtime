@@ -98,9 +98,9 @@ public class DiscussionService {
     // 公开读
     // ------------------------------------------------------------------
 
-    /** 公开分页列表：未软删；可按 category / problemId / contestId / keyword 过滤；默认 pinned DESC、created_at DESC，pinnedFirst=false 时严格按发帖时间倒序（首页讨论区用）。 */
+    /** 公开分页列表：未软删；可按 category / problemId / contestId / keyword / featured 过滤；默认 pinned DESC、created_at DESC，pinnedFirst=false 时严格按发帖时间倒序（首页讨论区用）。 */
     public DiscussionPageVO list(long page, long size, String category, Long problemId,
-                                 Long contestId, String keyword, boolean pinnedFirst) {
+                                 Long contestId, String keyword, Boolean featured, boolean pinnedFirst) {
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), 100);
 
@@ -142,6 +142,9 @@ public class DiscussionService {
         }
         if (keyword != null && !keyword.isBlank()) {
             qw.apply("lower(title) LIKE lower({0})", "%" + keyword.trim() + "%");
+        }
+        if (featured != null) {
+            qw.eq(Discussion::getFeatured, featured);
         }
         if (pinnedFirst) {
             qw.orderByDesc(Discussion::getPinned);

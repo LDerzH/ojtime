@@ -1667,6 +1667,8 @@ export interface DiscussionListParams {
   problemId?: number
   contestId?: number
   keyword?: string
+  /** 只看精华帖（true 仅返回 featured=true；不传则不过滤） */
+  featured?: boolean
   /** 置顶帖是否排在最前，默认 true；首页讨论区传 false 严格按发帖时间排序 */
   pinnedFirst?: boolean
 }
