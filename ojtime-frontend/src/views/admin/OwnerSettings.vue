@@ -14,6 +14,8 @@ import { listUsers } from '@/api/adminUser'
 import type { AdminUserVO } from '@/types/api'
 import { adminGetSettings, adminUpdateSettings } from '@/api/setting'
 import ChangelogPanel from '@/components/admin/ChangelogPanel.vue'
+import MailSettingsCard from '@/components/admin/MailSettingsCard.vue'
+import AlertSettingsCard from '@/components/admin/AlertSettingsCard.vue'
 
 /**
  * 站长设置（仅站点所有者可见，不入权限表、不进后台菜单）。
@@ -30,6 +32,8 @@ const sections: { id: string; label: string }[] = [
   { id: 'sec-luck', label: '签到运势' },
   { id: 'sec-impersonate', label: '账号代登' },
   { id: 'sec-pmforward', label: '私信转发' },
+  { id: 'sec-mail', label: '邮件设置' },
+  { id: 'sec-alert', label: '健康告警' },
   { id: 'sec-changelog', label: '更新日志' },
 ]
 
@@ -299,8 +303,24 @@ async function savePmForward() {
   }
 }
 
+/* ---------------- 邮件设置 / 健康告警（mail.* + alert.*） ---------------- */
+const siteSettings = ref<Record<string, string>>({})
+const osSettingsLoading = ref(false)
+
+async function loadSiteSettings() {
+  osSettingsLoading.value = true
+  try {
+    siteSettings.value = await adminGetSettings()
+  } catch {
+    /* 拦截器已提示 */
+  } finally {
+    osSettingsLoading.value = false
+  }
+}
+
 onMounted(() => {
   loadPmForward()
+  loadSiteSettings()
 })
 </script>
 
@@ -446,6 +466,28 @@ onMounted(() => {
                 <el-button type="primary" :loading="pfSaving" @click="savePmForward">保存</el-button>
               </el-form-item>
             </el-form>
+          </section>
+
+          <!-- ============ 分区：邮件设置 ============ -->
+          <section id="sec-mail" class="os-section">
+            <div class="section-head">
+              <h3 class="section-title">邮件设置</h3>
+              <p class="section-sub">
+                站点发送通知邮件使用的 SMTP 配置；健康告警的邮件通道也复用这里的设置。
+              </p>
+            </div>
+            <MailSettingsCard :settings="siteSettings" :loading="osSettingsLoading" />
+          </section>
+
+          <!-- ============ 分区：健康告警 ============ -->
+          <section id="sec-alert" class="os-section">
+            <div class="section-head">
+              <h3 class="section-title">健康告警</h3>
+              <p class="section-sub">
+                网站每分钟自动探测，异常时通过邮件或微信通知站长；保存后下一次探测即生效。
+              </p>
+            </div>
+            <AlertSettingsCard :settings="siteSettings" :loading="osSettingsLoading" />
           </section>
 
           <!-- ============ 分区：更新日志 ============ -->
