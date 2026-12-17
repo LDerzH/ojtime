@@ -7,6 +7,7 @@ import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.mail.MailNotConfiguredException;
 import com.ojtime.web.mail.MailService;
 import com.ojtime.web.setting.mapper.SystemSettingMapper;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mail.MailException;
 import org.springframework.stereotype.Service;
 
@@ -58,15 +59,19 @@ public class AlertSettings {
     private static final int MAX_DETAIL = 200;
 
     private final SystemSettingMapper settingMapper;
-    private final MailService mailService;
+    /**
+     * 延迟获取 MailService：MailService 反向依赖 SystemSettingService（本类被其注入），
+     * 构造期直接注入会形成循环依赖；测试告警时才真正取用。
+     */
+    private final ObjectProvider<MailService> mailServices;
     private final ObjectMapper json;
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(HTTP_TIMEOUT_SEC))
             .build();
 
-    public AlertSettings(SystemSettingMapper settingMapper, MailService mailService, ObjectMapper json) {
+    public AlertSettings(SystemSettingMapper settingMapper, ObjectProvider<MailService> mailServices, ObjectMapper json) {
         this.settingMapper = settingMapper;
-        this.mailService = mailService;
+        this.mailServices = mailServices;
         this.json = json;
     }
 
@@ -143,7 +148,7 @@ public class AlertSettings {
         if (!raw.isBlank()) {
             return parseRecipients(raw);
         }
-        String from = mailService.isConfigured() ? SettingDefaults.trimToEmpty(resolve("mail.from")) : "";
+        String from = SettingDefaults.trimToEmpty(resolve("mail.from"));
         if (from.isEmpty()) {
             from = SettingDefaults.trimToEmpty(resolve("mail.username"));
         }
@@ -215,6 +220,7 @@ public class AlertSettings {
         if (tos.isEmpty()) {
             return channel("邮件", false, "未填写收件人，且站点发件邮箱为空");
         }
+        MailService mailService = mailServices.getObject();
         if (!mailService.isConfigured()) {
             return channel("邮件", false, mailService.missingReason());
         }
