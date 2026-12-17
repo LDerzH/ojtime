@@ -566,6 +566,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '测评配置', ownerOnly: true },
       },
       {
+        path: 'admin/ladder',
+        name: 'admin-ladder',
+        component: () => import('@/views/admin/LadderManage.vue'),
+        meta: { title: '天梯管理', perm: 'ladder.manage' },
+      },
+      {
         path: 'admin/oj-rating',
         name: 'admin-oj-rating',
         component: () => import('@/views/admin/OjRatingManage.vue'),

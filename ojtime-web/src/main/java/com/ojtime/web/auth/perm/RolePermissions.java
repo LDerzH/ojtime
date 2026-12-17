@@ -241,6 +241,7 @@ public final class RolePermissions {
         // 157 云剪贴板后台管理（管理员专属）
         s.add(PermKeys.PASTE_MANAGE);
         s.add(PermKeys.SYSTEM_SETTING);
+        s.add(PermKeys.LADDER_MANAGE);
         s.add(PermKeys.SYSTEM_AUDIT);
         // 阶段198：更新日志管理（此前遗漏未入管理员专属包，导致 owner/admin 缺该点）
         s.add(PermKeys.SYSTEM_CHANGELOG);

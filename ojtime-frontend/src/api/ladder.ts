@@ -29,3 +29,52 @@ export function getLadderMe() {
 export function recomputeLadder() {
   return request.post<unknown, RecomputeResultVO>('/admin/ladder/recompute')
 }
+
+export interface LadderAdminPage<T> {
+  items: T[]
+  total: number
+  size: number
+}
+
+export interface LadderAdminPlayer {
+  id: number
+  username: string
+  rating: number | null
+  matches: number
+  updatedAt: string | null
+}
+
+export interface LadderAdminParticipant {
+  id: number
+  username: string
+  oldRating: number | null
+  newRating: number | null
+  delta: number | null
+}
+
+export interface LadderAdminBattle {
+  id: number
+  problemId: number
+  pid: string
+  title: string
+  startedAt: string
+  settledAt: string | null
+  winner: 'A' | 'B' | 'draw' | null
+  reason: string | null
+  a: LadderAdminParticipant
+  b: LadderAdminParticipant
+}
+
+export type LadderPlacement = 'all' | 'ranked' | 'placement' | 'unplayed'
+
+export function getLadderAdminPlayers(params: { page: number; search: string; placement: LadderPlacement }) {
+  return request.get<unknown, {
+    page: LadderAdminPage<LadderAdminPlayer>
+    placementMatches: number
+    initialRating: number
+  }>('/admin/ladder/players', { params })
+}
+
+export function getLadderAdminMatches(params: { page: number; userId?: number }) {
+  return request.get<unknown, LadderAdminPage<LadderAdminBattle>>('/admin/ladder/matches', { params })
+}

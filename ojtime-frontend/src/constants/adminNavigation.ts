@@ -41,6 +41,7 @@ export const adminNavigation: { label: string; links: AdminLink[] }[] = [
       { label: '私信记录', to: '/admin/pm' },
       { label: 'AI 对话记录', to: '/admin/ai-conversations' },
       { label: 'OJ 积分', to: '/admin/oj-rating' },
+      { label: '天梯管理', to: '/admin/ladder', permission: 'ladder.manage' },
     ],
   },
   {

@@ -8,6 +8,7 @@ import com.ojtime.web.setting.SystemSetting;
 import com.ojtime.web.setting.SystemSettingService;
 import com.ojtime.web.setting.mapper.SystemSettingMapper;
 import com.ojtime.web.duel.DuelMatchService;
+import com.ojtime.web.ladder.AdminDuelLadderService;
 import com.ojtime.web.record.dto.RecordDetailVO;
 import com.ojtime.web.record.dto.SubmitRequest;
 import com.ojtime.web.record.service.RecordService;
@@ -158,6 +159,30 @@ class DuelMatchCheck {
         check(db.queryForObject("SELECT rating FROM duel_user_rating WHERE user_id = 1", Integer.class) == 1016,
                 "first AC still earns Elo +16");
         check(db.queryForObject("SELECT count(*) FROM duel_rating_change", Integer.class) == 2, "settlement is idempotent");
+
+        var adminLadder = new AdminDuelLadderService(db);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(new CurrentUser(3L, "Gamma", 0, 0, Set.of()), null, List.of()));
+        try {
+            adminLadder.matches(null, 1);
+            throw new AssertionError("student viewed global duel history");
+        } catch (AccessDeniedException expected) {
+            check(duel.history(3, Long.MAX_VALUE).isEmpty(), "student can only see own history");
+        }
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                        new CurrentUser(3L, "Gamma", 0, 0, Set.of(PermKeys.LADDER_MANAGE)), null, List.of()));
+        var placements = adminLadder.players("", "placement", 1).page();
+        check(placements.total() == 2 && placements.items().getFirst().rating() == 1016, "admin sees unrated Elo");
+        check(adminLadder.players("gamma", "unplayed", 1).page().items().getFirst().matches() == 0,
+                "admin can find an unplayed user by username");
+        check(adminLadder.players("", "ranked", 1).page().items().isEmpty(), "ranked filter excludes placements");
+        var adminHistory = adminLadder.matches(null, 1);
+        check(adminHistory.total() == 1 && adminHistory.items().getFirst().a().delta() == 16,
+                "ladder admin can see Elo change in someone else's match");
+        check(adminLadder.matches(2L, 1).total() == 1 && adminLadder.matches(3L, 1).total() == 0,
+                "match filtering includes either side");
+        SecurityContextHolder.clearContext();
 
         tx.execute(status -> duel.join(1));
         long second = tx.execute(status -> duel.join(2)).match().id();

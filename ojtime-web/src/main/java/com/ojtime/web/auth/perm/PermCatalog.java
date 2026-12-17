@@ -182,6 +182,7 @@ public final class PermCatalog {
                 new PermItem(PermKeys.USER_ROLE_ASSIGN, "分配学生角色"),
                 new PermItem(PermKeys.USER_GROUP, "年级分组"),
                 new PermItem(PermKeys.SYSTEM_SETTING, "系统设置"),
+                new PermItem(PermKeys.LADDER_MANAGE, "查看全站对战及天梯积分"),
                 new PermItem(PermKeys.SYSTEM_AUDIT, "审计日志"),
                 new PermItem(PermKeys.SYSTEM_CHANGELOG, "更新日志管理"),
                 new PermItem(PermKeys.SYSTEM_BACKUP, "数据库备份 / 恢复"),

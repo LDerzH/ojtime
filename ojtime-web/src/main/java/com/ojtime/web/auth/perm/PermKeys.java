@@ -256,6 +256,7 @@ public final class PermKeys {
     public static final String USER_GROUP = "user.group";
     /** 系统设置（管理员专属）。 */
     public static final String SYSTEM_SETTING = "system.setting";
+    public static final String LADDER_MANAGE = "ladder.manage";
     /** 审计日志（管理员专属）。 */
     public static final String SYSTEM_AUDIT = "system.audit";
     /** 数据库备份 / 下载 / 删除 / 恢复（管理员专属；阶段100「便于网站管理」）。 */
