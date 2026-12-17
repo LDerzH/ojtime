@@ -27,7 +27,9 @@ from email.message import EmailMessage
 from email.utils import formataddr, formatdate
 
 ENV_FILE = "/etc/ojtime/ojtime-web.env"
-CACHE_FILE = "/run/ojtime-alert-mail.json"
+CACHE_FILE = "/run/ojtime-alert-settings.json"
+SETTINGS_QUERY = ("select key, value from system_setting "
+                  "where key like 'mail.%' or key like 'alert.%'")
 HTTP_TIMEOUT = 8
 SMTP_TIMEOUT = 10
 HOSTNAME = socket.gethostname()
@@ -74,8 +76,16 @@ def parse_bool(v, default):
     return default
 
 
-def load_mail_settings():
-    """从数据库 system_setting 读取 mail.* 设置；失败时回退到上次缓存。"""
+def parse_int(v, default, lo, hi):
+    try:
+        n = int(str(v).strip())
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, n))
+
+
+def load_settings():
+    """从数据库 system_setting 读取 mail.* + alert.* 设置；失败时回退到上次缓存。"""
     env = parse_env_file(ENV_FILE)
     raw = None
     try:
@@ -88,7 +98,7 @@ def load_mail_settings():
         pg_env["PGPASSWORD"] = env.get("OJTIME_DB_PASSWORD", "")
         cp = subprocess.run(
             [psql, "-X", "-q", "-At", "-F", "\t", "-h", host, "-p", port, "-U", user, "-d", db,
-             "-c", "select key, value from system_setting where key like 'mail.%'"],
+             "-c", SETTINGS_QUERY],
             capture_output=True, text=True, timeout=10, env=pg_env, check=True,
         )
         settings = {}
@@ -99,7 +109,7 @@ def load_mail_settings():
                 continue
             k, v = line.split("\t", 1)
             settings[k] = v
-        if settings.get("mail.host"):
+        if settings:
             raw = settings
             try:
                 tmp = CACHE_FILE + ".tmp"
@@ -108,17 +118,41 @@ def load_mail_settings():
                     json.dump(raw, f, ensure_ascii=False)
                 os.replace(tmp, CACHE_FILE)
             except OSError as e:
-                log("写邮件配置缓存失败: %s" % e)
+                log("写告警配置缓存失败: %s" % e)
     except Exception as e:  # noqa: BLE001 - 数据库不可用时必须仍能告警
-        log("从数据库读取邮件设置失败: %s" % e)
+        log("从数据库读取告警设置失败: %s" % e)
     if raw is None:
         try:
             with open(CACHE_FILE, encoding="utf-8") as f:
                 raw = json.load(f)
-            log("已使用缓存的邮件设置")
+            log("已使用缓存的告警设置")
         except Exception:  # noqa: BLE001
             return None
     return raw
+
+
+def build_alert_config(raw):
+    """把数据库 alert.*（缺省时回退环境变量 / 默认值）整理为运行时配置。"""
+    def val(db_key, env_key="", default=""):
+        if raw is not None and db_key in raw and raw[db_key] is not None:
+            return str(raw[db_key]).strip()
+        if env_key:
+            v = os.environ.get(env_key, "").strip()
+            if v:
+                return v
+        return default
+
+    return {
+        "enabled": parse_bool(val("alert.enabled", "ALERT_ENABLED", "true"), True),
+        "emailEnabled": parse_bool(val("alert.email.enabled", "ALERT_EMAIL_ENABLED", "true"), True),
+        "emailTo": val("alert.email.to", "ALERT_EMAIL_TO", ""),
+        "wecom": val("alert.wecom.webhook", "ALERT_WECOM_WEBHOOK", ""),
+        "serverchan": val("alert.serverchan.key", "ALERT_SERVERCHAN_KEY", ""),
+        "pushplus": val("alert.pushplus.token", "ALERT_PUSHPLUS_TOKEN", ""),
+        "cooldownSec": parse_int(val("alert.cooldownSec", "ALERT_COOLDOWN_SEC", "1800"), 1800, 60, 86400),
+        "restartThreshold": parse_int(val("alert.restartThreshold", "ALERT_RESTART_THRESHOLD", "3"), 3, 1, 20),
+        "restartWindowSec": parse_int(val("alert.restartWindowSec", "ALERT_RESTART_WINDOW_SEC", "600"), 600, 60, 86400),
+    }
 
 
 def mail_config(raw):
@@ -150,15 +184,14 @@ def redact(text, secret):
     return text or ""
 
 
-def send_email(cfg, title, text_body, html_body):
+def send_email(cfg, recipients_raw, title, text_body, html_body):
     if not cfg or not cfg["enabled"]:
         return False, "邮件未启用（站点后台 mail.enabled=false）"
     if not cfg["host"] or not cfg["from"]:
         return False, "发件邮箱未配置"
-    recipients_raw = os.environ.get("ALERT_EMAIL_TO", "").strip()
     if recipients_raw == "__none__":
         return False, "已禁用"
-    recipients = [r.strip() for r in recipients_raw.split(",") if r.strip()] or [cfg["from"]]
+    recipients = [r.strip() for r in recipients_raw.replace("，", ",").split(",") if r.strip()] or [cfg["from"]]
     msg = EmailMessage()
     msg["Subject"] = title
     msg["From"] = formataddr((cfg["fromName"], cfg["from"]))
@@ -277,7 +310,9 @@ def build_message(args):
 
 def main():
     ap = argparse.ArgumentParser(description="Send OJTime health alerts via email and WeChat channels")
-    ap.add_argument("--event", required=True, choices=sorted(EVENT_TEXT))
+    ap.add_argument("--event", choices=sorted(EVENT_TEXT))
+    ap.add_argument("--print-health-config", action="store_true",
+                    help="print alert timing config as shell assignments for ojtime-healthcheck")
     ap.add_argument("--front", default="")
     ap.add_argument("--api", default="")
     ap.add_argument("--count", type=int, default=0)
@@ -287,43 +322,61 @@ def main():
     ap.add_argument("--detail", default="")
     args = ap.parse_args()
 
+    raw = load_settings()
+    alert_cfg = build_alert_config(raw)
+
+    if args.print_health_config:
+        print("ALERT_COOLDOWN_SEC=%d" % alert_cfg["cooldownSec"])
+        print("ALERT_RESTART_THRESHOLD=%d" % alert_cfg["restartThreshold"])
+        print("ALERT_RESTART_WINDOW_SEC=%d" % alert_cfg["restartWindowSec"])
+        return 0
+    if not args.event:
+        ap.error("--event is required unless --print-health-config is used")
+
+    if not alert_cfg["enabled"]:
+        print("alerts=disabled")
+        log("告警总开关已关闭，跳过发送")
+        return 0
+
     title, text_body, html_body = build_message(args)
     results = []
 
-    if os.environ.get("ALERT_EMAIL_ENABLED", "1").strip() not in ("0", "false", "off", "no"):
-        cfg = mail_config(load_mail_settings())
-        ok, info = send_email(cfg, title, text_body, html_body)
+    if alert_cfg["emailEnabled"]:
+        ok, info = send_email(mail_config(raw), alert_cfg["emailTo"], title, text_body, html_body)
         results.append(("email", ok, info))
     else:
         results.append(("email", None, "disabled"))
 
-    wecom = os.environ.get("ALERT_WECOM_WEBHOOK", "").strip()
+    wecom = alert_cfg["wecom"]
     if wecom:
         try:
             ok, info = send_wecom(wecom, title, text_body)
+            info = redact(info, wecom.split("key=")[-1] if "key=" in wecom else wecom)
         except Exception as e:  # noqa: BLE001
             ok, info = False, "%s: %s" % (type(e).__name__, e)
-        results.append(("wecom", ok, redact(info, wecom.split("key=")[-1])[:200]))
+        results.append(("wecom", ok, info[:200]))
     else:
         results.append(("wecom", None, "not configured"))
 
-    sckey = os.environ.get("ALERT_SERVERCHAN_KEY", "").strip()
+    sckey = alert_cfg["serverchan"]
     if sckey:
         try:
             ok, info = send_serverchan(sckey, title, text_body)
+            info = redact(info, sckey)
         except Exception as e:  # noqa: BLE001
             ok, info = False, "%s: %s" % (type(e).__name__, e)
-        results.append(("serverchan", ok, redact(info, sckey)[:200]))
+        results.append(("serverchan", ok, info[:200]))
     else:
         results.append(("serverchan", None, "not configured"))
 
-    pptoken = os.environ.get("ALERT_PUSHPLUS_TOKEN", "").strip()
+    pptoken = alert_cfg["pushplus"]
     if pptoken:
         try:
             ok, info = send_pushplus(pptoken, title, text_body)
+            info = redact(info, pptoken)
         except Exception as e:  # noqa: BLE001
             ok, info = False, "%s: %s" % (type(e).__name__, e)
-        results.append(("pushplus", ok, redact(info, pptoken)[:200]))
+        results.append(("pushplus", ok, info[:200]))
     else:
         results.append(("pushplus", None, "not configured"))
 

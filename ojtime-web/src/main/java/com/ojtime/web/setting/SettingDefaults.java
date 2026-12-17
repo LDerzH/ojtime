@@ -141,6 +141,20 @@ final class SettingDefaults {
         m.put("mail.from", "");
         m.put("mail.fromName", "OJTime 在线评测");
         m.put("mail.ssl", "true");
+        // 健康监控告警（宿主机 ojtime-healthcheck / ojtime-alert 读取 system_setting 的 mail.* + alert.*）
+        // 邮件告警复用上面的 SMTP 配置；收件人留空 = 发给发件邮箱 mail.from
+        m.put("alert.enabled", "true");
+        m.put("alert.email.enabled", "true");
+        m.put("alert.email.to", "");
+        // 微信推送通道（密钥类，管理端回显掩码；留空 = 未启用）
+        m.put("alert.wecom.webhook", "");
+        m.put("alert.serverchan.key", "");
+        m.put("alert.pushplus.token", "");
+        // 同一故障持续时的重复提醒间隔（秒）
+        m.put("alert.cooldownSec", "1800");
+        // 反复重启告警：restartWindowSec 秒内自动重启达到 restartThreshold 次即升级告警
+        m.put("alert.restartThreshold", "3");
+        m.put("alert.restartWindowSec", "600");
         // 是否开放注册（默认开启；关闭时公开注册被拒，登录页隐藏注册 tab）
         m.put("auth.allowRegister", "true");
         m.put(SystemSettingService.DUEL_ENABLED, "true");

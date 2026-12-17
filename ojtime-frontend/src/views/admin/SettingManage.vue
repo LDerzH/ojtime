@@ -7,6 +7,7 @@ import { useUserStore } from '@/stores/user'
 import SiteSettingsSection from '@/components/admin/SiteSettingsSection.vue'
 import FileSettingsSection from '@/components/admin/FileSettingsSection.vue'
 import MailSettingsCard from '@/components/admin/MailSettingsCard.vue'
+import AlertSettingsCard from '@/components/admin/AlertSettingsCard.vue'
 import LadderSettingsSection from '@/components/admin/LadderSettingsSection.vue'
 import AntiAiSettingsSection from '@/components/admin/AntiAiSettingsSection.vue'
 import ToolManage from '@/views/admin/ToolManage.vue'
@@ -320,6 +321,7 @@ const baseSections: { id: string; label: string }[] = [
   { id: 'sec-ladder', label: '天梯' },
   { id: 'sec-antiai', label: '防AI作弊' },
   { id: 'sec-mail', label: '邮件设置' },
+  { id: 'sec-alert', label: '健康告警' },
 ]
 
 /** 仅站点所有者可见的「评测机配置」分区已迁至「测评配置」页（/admin/judge-config）。 */
@@ -452,6 +454,8 @@ onBeforeUnmount(() => {
         </el-card>
 
         <MailSettingsCard :settings="mailSettings" :loading="loading" />
+
+        <AlertSettingsCard :settings="mailSettings" :loading="loading" />
       </div>
 
       <!-- 右侧 sticky 锚点导航（窄屏隐藏） -->

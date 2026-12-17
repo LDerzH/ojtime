@@ -2,6 +2,7 @@ package com.ojtime.web.setting;
 
 import com.ojtime.web.common.ApiResult;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,9 +21,11 @@ import java.util.Map;
 public class AdminSettingController {
 
     private final SystemSettingService settingService;
+    private final AlertSettings alertSettings;
 
-    public AdminSettingController(SystemSettingService settingService) {
+    public AdminSettingController(SystemSettingService settingService, AlertSettings alertSettings) {
         this.settingService = settingService;
+        this.alertSettings = alertSettings;
     }
 
     /** GET /api/admin/settings 读取当前设置（仅管理员）。 */
@@ -35,5 +38,11 @@ public class AdminSettingController {
     @PutMapping
     public ApiResult<Map<String, String>> update(@RequestBody Map<String, String> body) {
         return ApiResult.ok(settingService.set(body));
+    }
+
+    /** POST /api/admin/settings/alert-test 用当前已保存的配置发送测试告警（仅管理员）。 */
+    @PostMapping("/alert-test")
+    public ApiResult<Map<String, Object>> testAlert() {
+        return ApiResult.ok(alertSettings.test());
     }
 }

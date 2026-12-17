@@ -110,7 +110,11 @@ public class SystemSettingService {
             "system.restartCommand",
             "backup.dir",
             // 防AI作弊配置（仅管理端可见，不对外公开）
-            "antiai.enabled", "antiai.defaultVar", "antiai.behaviorPenalty", "antiai.punishEnabled");
+            "antiai.enabled", "antiai.defaultVar", "antiai.behaviorPenalty", "antiai.punishEnabled",
+            // 健康监控告警配置（仅管理端可见；由宿主机 ojtime-healthcheck / ojtime-alert 读取）
+            "alert.enabled", "alert.email.enabled", "alert.email.to",
+            "alert.wecom.webhook", "alert.serverchan.key", "alert.pushplus.token",
+            "alert.cooldownSec", "alert.restartThreshold", "alert.restartWindowSec");
 
     /** 171/174 评测机整型参数的可接受范围（写入时截取；读取时再兜底一次）。 */
     private static final Map<String, long[]> JUDGE_MACHINE_RANGES = Map.ofEntries(
@@ -148,14 +152,17 @@ public class SystemSettingService {
     private final SystemSettingMapper settingMapper;
     private final AiProviderSettings aiProviderSettings;
     private final MailSettings mailSettings;
+    private final AlertSettings alertSettings;
     private final JdbcTemplate jdbc;
 
     public SystemSettingService(SystemSettingMapper settingMapper,
                                 AiProviderSettings aiProviderSettings,
-                                MailSettings mailSettings, JdbcTemplate jdbc) {
+                                MailSettings mailSettings,
+                                AlertSettings alertSettings, JdbcTemplate jdbc) {
         this.settingMapper = settingMapper;
         this.aiProviderSettings = aiProviderSettings;
         this.mailSettings = mailSettings;
+        this.alertSettings = alertSettings;
         this.jdbc = jdbc;
     }
 
@@ -190,7 +197,7 @@ public class SystemSettingService {
         for (String key : SettingDefaults.DEFAULTS.keySet()) {
             if (AiProviderSettings.PROVIDERS_KEY.equals(key)) {
                 result.put(key, aiProviderSettings.maskedProvidersJson(resolve(key)));
-            } else if (mailSettings.isMaskedKey(key) || "pmforward.token".equals(key) || "pmforward.replySecret".equals(key)) {
+            } else if (isMaskedSettingKey(key)) {
                 result.put(key, SettingDefaults.mask(resolve(key)));
             } else {
                 result.put(key, resolve(key));
@@ -262,11 +269,30 @@ public class SystemSettingService {
             if (AiProviderSettings.PROVIDERS_KEY.equals(key)) {
                 value = aiProviderSettings.normalizeForSave(value);
             }
-            // 敏感项（mail.password / pmforward.token）：留空或仅掩码 = 保留原值，防误清空
-            if (mailSettings.isMaskedKey(key) || "pmforward.token".equals(key) || "pmforward.replySecret".equals(key)) {
-                if (value.isBlank() || value.contains(SettingDefaults.MASK)) {
+            // 敏感项（mail.password / pmforward.* / alert.* 密钥）：留空或仅掩码 = 保留原值，防误清空；
+            // 传入清除标记（后台「清除」按钮）= 清空
+            if (isMaskedSettingKey(key)) {
+                if (AlertSettings.CLEAR_SENTINEL.equals(value.trim())) {
+                    value = "";
+                } else if (value.isBlank() || value.contains(SettingDefaults.MASK)) {
                     value = resolve(key);
                 }
+            }
+            // 告警整型参数（冷却 / 阈值 / 窗口）：非法拒绝；越界截取到范围内
+            if (AlertSettings.RANGES.containsKey(key) && !value.isBlank()) {
+                long parsed;
+                try {
+                    parsed = Long.parseLong(value.trim());
+                } catch (NumberFormatException ex) {
+                    throw new IllegalArgumentException("配置项 " + key + " 必须是整数");
+                }
+                long[] r = AlertSettings.RANGES.get(key);
+                value = String.valueOf(Math.max(r[0], Math.min(r[1], parsed)));
+            }
+            // 告警收件人逗号分隔邮箱：逐个校验格式（空 = 发给发件邮箱）
+            if ("alert.email.to".equals(key)) {
+                List<String> recipients = AlertSettings.parseRecipients(value);
+                value = String.join(",", recipients);
             }
             // 171/174 评测机整型参数：非法（非整数）拒绝；越界截取到范围内
             if (JUDGE_MACHINE_RANGES.containsKey(key) && !value.isBlank()) {
@@ -708,6 +734,14 @@ public class SystemSettingService {
     // ------------------------------------------------------------------
     // 内部
     // ------------------------------------------------------------------
+
+    /** 需掩码回显、留空保留原值的敏感配置键。 */
+    private boolean isMaskedSettingKey(String key) {
+        return mailSettings.isMaskedKey(key)
+                || alertSettings.isMaskedKey(key)
+                || "pmforward.token".equals(key)
+                || "pmforward.replySecret".equals(key);
+    }
 
     /** 数据库有值用库值，否则用默认值兜底。 */
     private String resolve(String key) {

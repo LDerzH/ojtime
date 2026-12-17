@@ -25,6 +25,25 @@ export function adminUpdateSettings(data: Record<string, string>) {
   return request.put<unknown, SettingsMap>('/admin/settings', data)
 }
 
+/** 健康告警测试单通道结果 */
+export interface AlertTestChannel {
+  name: string
+  ok: boolean
+  detail: string
+}
+
+/** 健康告警测试返回体 */
+export interface AlertTestResult {
+  ok: boolean
+  message?: string
+  channels: AlertTestChannel[]
+}
+
+/** 管理员 POST /api/admin/settings/alert-test：用已保存的配置发送测试告警 */
+export function testAlertChannels() {
+  return request.post<unknown, AlertTestResult>('/admin/settings/alert-test', {})
+}
+
 /** 管理员 POST /api/admin/system/restart：一键重启评测服务（仅站点所有者） */
 export function restartJudgeService() {
   return request.post<unknown, { ok: boolean; message: string; delaySeconds?: number }>(

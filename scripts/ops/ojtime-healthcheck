@@ -13,9 +13,20 @@ DOWN_ALERTED="$STATE_DIR/down_alerted_at" # 上次 down 告警 epoch
 RESTARTS="$STATE_DIR/restarts"            # 每次自动重启成功的 epoch（每行一个）
 FLAP_ALERTED="$STATE_DIR/flap_alerted_at" # 上次反复重启告警 epoch
 ALERT_BIN="${OJTIME_ALERT_BIN:-/usr/local/sbin/ojtime-alert}"
+# 冷却 / 反复重启阈值 / 时间窗以站长设置（数据库 system_setting 的 alert.*）为准；
+# 通过告警脚本读取（脚本自带缓存兜底，数据库不可用时用上次值），失败则回退环境变量与默认值。
+if [ -x "$ALERT_BIN" ]; then
+  alert_cfg=$(timeout 12 "$ALERT_BIN" --print-health-config 2>/dev/null || true)
+  case "$alert_cfg" in
+    ALERT_COOLDOWN_SEC=*|ALERT_RESTART_THRESHOLD=*) eval "$alert_cfg" 2>/dev/null || true ;;
+  esac
+fi
 COOLDOWN="${ALERT_COOLDOWN_SEC:-1800}"
 RESTART_THRESHOLD="${ALERT_RESTART_THRESHOLD:-3}"
 RESTART_WINDOW="${ALERT_RESTART_WINDOW_SEC:-600}"
+case "$COOLDOWN" in ''|*[!0-9]*) COOLDOWN=1800 ;; esac
+case "$RESTART_THRESHOLD" in ''|*[!0-9]*) RESTART_THRESHOLD=3 ;; esac
+case "$RESTART_WINDOW" in ''|*[!0-9]*) RESTART_WINDOW=600 ;; esac
 RESTART=1
 [ "${OJTIME_HEALTH_NORESTART:-0}" = "1" ] && RESTART=0
 
