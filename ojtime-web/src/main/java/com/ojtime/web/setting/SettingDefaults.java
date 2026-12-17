@@ -128,8 +128,8 @@ final class SettingDefaults {
         // 171 一键重启：重启命令（可配置；默认适配本机 systemd 服务 ojtime-web）。
         // 换机器时只改此值即可（填新环境的等价命令），无需改代码。
         m.put("system.restartCommand", "sudo -n systemctl restart ojtime-web");
-        // 数据库备份目录（绝对路径）。默认随本机部署：/vol1/@apphome/trim.openclaw/data/ojtime/backups
-        m.put("backup.dir", "/vol1/@apphome/trim.openclaw/data/ojtime/backups");
+        // 数据库备份目录（绝对路径）。默认随本机部署：/vol1/@appdata/ojtime/backups
+        m.put("backup.dir", "/vol1/@appdata/ojtime/backups");
         // 站点对外基地址（重置密码链接用；暂时用公网 IP）
         m.put("site.baseUrl", "http://120.53.91.100");
         // SMTP 邮件配置（默认关闭、留空；站长填了即生效）

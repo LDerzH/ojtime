@@ -73,7 +73,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path, help='Release bundle or rollback directory')
     args = parser.parse_args()
-    root = Path('/vol1/@apphome/trim.openclaw/data/ojtime')
+    root = Path('/vol1/@appdata/ojtime')
     with (root/'backups/.codex-frontend-publish.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         switch(root, args.bundle.resolve())
