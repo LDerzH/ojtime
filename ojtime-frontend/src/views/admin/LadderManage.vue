@@ -98,7 +98,7 @@ function scoreChange(p: LadderAdminParticipant) {
           </el-table-column>
           <el-table-column label="操作" min-width="105">
             <template #default="{ row }">
-              <el-button link type="primary" @click="showMatches(row)">对战记录</el-button>
+              <el-button link type="primary" @click="showMatches({ id: row.id, username: row.username })">对战记录</el-button>
             </template>
           </el-table-column>
         </el-table>
