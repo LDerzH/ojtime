@@ -2,6 +2,7 @@
 """Capture an OJTime recovery point and verify or stage it for recovery on FNOS."""
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import fcntl
 import hashlib
 import json
@@ -13,12 +14,15 @@ import stat
 import subprocess
 import tempfile
 import time
+from zoneinfo import ZoneInfo
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, build_opener
 
 SITE = Path("/vol1/@appdata/ojtime")
 REPOSITORY = Path("/var/lib/ojtime-recovery")
 INDEX_DIR = Path("/var/lib/ojtime-backup-index")
+SCHEDULE = Path("/var/lib/ojtime-backup-schedule/schedule.json")
+SCHEDULE_ZONE = ZoneInfo("Asia/Shanghai")
 UNIT = "ojtime-web.service"
 PG_BIN = Path("/usr/lib/postgresql/16/bin")
 HOST_CONFIG = (
@@ -178,6 +182,7 @@ def capture():
         finally:
             systemctl("start", UNIT)
             wait_until_ready()
+        share_unchanged_files(pending)
         manifest = {"version": 1, "capturedAt": captured_at, "entries": inventory(pending)}
         with (pending / "manifest.json").open("w") as file:
             json.dump(manifest, file, ensure_ascii=True, sort_keys=True)
@@ -190,15 +195,103 @@ def capture():
         print(point)
 
 
-def refresh_index():
-    INDEX_DIR.mkdir(mode=0o755, exist_ok=True)
-    # The process has a private umask. Only the sanitized index is public to
-    # the web process, while its parent remains writable exclusively by root.
-    INDEX_DIR.chmod(0o755)
-    points = []
-    for point in sorted(REPOSITORY.iterdir(), reverse=True):
-        if not POINT_NAME.fullmatch(point.name) or not point.is_dir() or point.is_symlink():
+def recovery_points():
+    return sorted(
+        (point for point in REPOSITORY.iterdir()
+         if POINT_NAME.fullmatch(point.name) and not point.is_symlink() and point.is_dir()
+         and (point / "manifest.json").is_file()),
+        reverse=True,
+    )
+
+
+def share_unchanged_files(pending):
+    points = recovery_points()
+    if not points:
+        return
+    site = pending / "site"
+    with tempfile.TemporaryDirectory(prefix=".linked-", dir=REPOSITORY) as temporary:
+        shared = Path(temporary) / "site"
+        run(
+            "/usr/bin/rsync", "-aHAX", "--numeric-ids", "--checksum",
+            f"--link-dest={points[0] / 'site'}", f"{site}/", f"{shared}/",
+        )
+        # Build the linked tree in an empty directory. No file or metadata in
+        # an existing published generation is ever edited in place.
+        shutil.rmtree(site)
+        shared.rename(site)
+
+
+def read_schedule():
+    try:
+        fd = os.open(SCHEDULE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, "rb") as settings:
+        info = os.fstat(settings.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
+            raise ValueError("Invalid automatic backup settings file")
+        config = json.loads(settings.read(4097))
+    if config.get("enabled") is not True:
+        return None
+    schedule_time = config.get("time")
+    retention = config.get("retentionDays")
+    if (not isinstance(schedule_time, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", schedule_time)
+            or type(retention) is not int or not 1 <= retention <= 365):
+        raise ValueError("Invalid automatic backup schedule or retention period")
+    updated = datetime.fromisoformat(config["updatedAt"])
+    if updated.tzinfo is None:
+        raise ValueError("Invalid automatic backup settings timestamp")
+    return schedule_time, retention, updated
+
+
+def backup_due(config, now, last_attempt):
+    if config is None:
+        return False
+    schedule_time, _, updated = config
+    hour, minute = map(int, schedule_time.split(":"))
+    due = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    return updated <= due <= now and last_attempt != now.date().isoformat()
+
+
+def prune_expired(retention_days, now):
+    cutoff = now - timedelta(days=retention_days)
+    # Never remove the latest complete generation. Older legacy DB/file
+    # backups are stored separately and are never selected by this routine.
+    for point in recovery_points()[1:]:
+        captured = datetime.strptime(point.name[5:21], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+        if captured >= cutoff:
             continue
+        retired = REPOSITORY / f".expired-{point.name}"
+        point.rename(retired)
+        (REPOSITORY / f".verified-{point.name}").unlink(missing_ok=True)
+        shutil.rmtree(retired)
+
+
+def run_scheduled():
+    now = datetime.now(SCHEDULE_ZONE)
+    config = read_schedule()
+    attempt = REPOSITORY / ".scheduled-attempt"
+    last_attempt = attempt.read_text().strip() if attempt.is_file() else None
+    if not backup_due(config, now, last_attempt):
+        return
+    outcome = "failed"
+    try:
+        create()
+        current = read_schedule()
+        if current is not None:
+            prune_expired(current[1], datetime.now(timezone.utc))
+        outcome = "success"
+    finally:
+        # One attempt per date, even if capture fails. Manual backups still
+        # remain available, and the scheduler retries on the following date.
+        attempt.write_text(now.date().isoformat())
+        refresh_index()
+        publish_index_file("last-scheduled.json", {"startedAt": now.isoformat(), "result": outcome})
+
+
+def refresh_index():
+    points = []
+    for point in recovery_points():
         manifest = json.loads((point / "manifest.json").read_text())
         report = REPOSITORY / f".verified-{point.name}"
         points.append({
@@ -206,14 +299,22 @@ def refresh_index():
             "capturedAt": manifest["capturedAt"],
             "verifiedAt": report.read_text().strip() if report.is_file() else None,
         })
+    publish_index_file("points.json", points)
+
+
+def publish_index_file(name, value):
+    INDEX_DIR.mkdir(mode=0o755, exist_ok=True)
+    # The process has a private umask. Only sanitized metadata is readable
+    # by the web process, while the parent stays writable exclusively by root.
+    INDEX_DIR.chmod(0o755)
     with tempfile.NamedTemporaryFile(mode="w", dir=INDEX_DIR, delete=False) as file:
         temporary = Path(file.name)
         try:
-            json.dump(points, file)
+            json.dump(value, file)
             file.flush()
             os.fsync(file.fileno())
             temporary.chmod(0o644)
-            temporary.replace(INDEX_DIR / "points.json")
+            temporary.replace(INDEX_DIR / name)
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -436,6 +537,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("create")
+    commands.add_parser("scheduled")
     commands.add_parser("refresh-index")
     commands.add_parser("rehearse-managed").add_argument("name")
     commands.add_parser("verify").add_argument("name")
@@ -452,6 +554,13 @@ def main():
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077:
         raise PermissionError(f"{REPOSITORY} must be a private root-owned directory")
     with (REPOSITORY / ".lock").open("a") as lock:
+        if args.command == "scheduled":
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return
+            run_scheduled()
+            return
         fcntl.flock(lock, fcntl.LOCK_EX)
         if args.command == "create":
             create()

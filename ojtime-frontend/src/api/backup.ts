@@ -114,11 +114,20 @@ export interface SiteRecoveryPoint {
   verifiedAt: string | null
 }
 
+export interface SiteBackupSchedule {
+  enabled: boolean
+  time: string
+  retentionDays: number
+}
+
 export interface SiteBackupStatus {
   available: boolean
   backup: 'ready' | 'running' | 'failed' | 'unavailable'
   rehearsal: SiteBackupStatus['backup'] | null
   points: SiteRecoveryPoint[]
+  schedule: SiteBackupSchedule
+  lastScheduled: { startedAt: string; result: 'success' | 'failed' } | null
+  automaticRunning: boolean
 }
 
 export function getSiteBackupStatus(rehearsal?: string) {
@@ -131,4 +140,8 @@ export function createSiteBackup() {
 
 export function rehearseSiteBackup(name: string) {
   return request.post<unknown, null>(`/admin/backup/site/${encodeURIComponent(name)}/rehearse`)
+}
+
+export function saveSiteBackupSchedule(schedule: SiteBackupSchedule) {
+  return request.put<unknown, SiteBackupSchedule>('/admin/backup/site/schedule', schedule)
 }

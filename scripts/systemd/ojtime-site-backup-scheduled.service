@@ -1,0 +1,8 @@
+[Unit]
+Description=Run any due OJTime automatic full-site backup
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ojtime-site-backup scheduled
+TimeoutStartSec=infinity

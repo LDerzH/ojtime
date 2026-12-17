@@ -18,6 +18,8 @@ import {
   createSiteBackup,
   rehearseSiteBackup,
   type SiteBackupStatus,
+  type SiteBackupSchedule,
+  saveSiteBackupSchedule,
 } from '@/api/backup'
 import { TOKEN_KEY } from '@/api/request'
 import { adminGetSettings, adminUpdateSettings } from '@/api/setting'
@@ -47,6 +49,26 @@ const siteBackup = ref<SiteBackupStatus>()
 const siteTask = ref(false)
 const rehearsalName = ref(sessionStorage.getItem('ojtime-backup-rehearsal') || '')
 let pollTimer: number | undefined
+const scheduleDraft = ref<SiteBackupSchedule>()
+const scheduleSaving = ref(false)
+
+function applySiteStatus(status: SiteBackupStatus) {
+  siteBackup.value = status
+  if (!scheduleDraft.value) scheduleDraft.value = { ...status.schedule }
+}
+
+async function saveSchedule() {
+  if (!scheduleDraft.value) return
+  scheduleSaving.value = true
+  try {
+    scheduleDraft.value = await saveSiteBackupSchedule(scheduleDraft.value)
+    ElMessage.success('已保存自动备份设置')
+  } catch {
+    // 请求错误由统一拦截器提示。
+  } finally {
+    scheduleSaving.value = false
+  }
+}
 
 function backupTimestamp(value: string | null) {
   if (!value) return '尚未验证'
@@ -55,7 +77,7 @@ function backupTimestamp(value: string | null) {
 }
 
 async function refreshSiteBackup() {
-  siteBackup.value = await getSiteBackupStatus(rehearsalName.value || undefined)
+  applySiteStatus(await getSiteBackupStatus(rehearsalName.value || undefined))
 }
 
 async function pollSiteBackup() {
@@ -72,7 +94,7 @@ async function pollSiteBackup() {
     })
     if (!response.ok) return
     const result = await response.json()
-    if (result.code === 0) siteBackup.value = result.data
+    if (result.code === 0) applySiteStatus(result.data)
   } catch {
     // The next poll reconnects after the backup process resumes the service.
   }
@@ -116,7 +138,8 @@ async function startRehearsal(name: string) {
 }
 
 const siteBusy = computed(() =>
-  siteTask.value || siteBackup.value?.backup === 'running' || siteBackup.value?.rehearsal === 'running',
+  siteTask.value || siteBackup.value?.automaticRunning
+    || siteBackup.value?.backup === 'running' || siteBackup.value?.rehearsal === 'running',
 )
 
 // ---------------------------------------------------------------------------
@@ -467,7 +490,7 @@ onUnmounted(() => window.clearInterval(pollTimer))
               @click="startSiteBackup"
             >创建全站备份</el-button>
             <el-button :icon="Refresh" @click="refreshSiteBackup().catch(() => undefined)">刷新</el-button>
-            <span v-if="siteBackup?.backup === 'running'">正在备份，完成后自动刷新</span>
+            <span v-if="siteBackup?.backup === 'running' || siteBackup?.automaticRunning">正在备份，完成后自动刷新</span>
           </div>
           <el-alert
             v-if="siteBackup && !siteBackup.available"
@@ -484,6 +507,28 @@ onUnmounted(() => window.clearInterval(pollTimer))
             class="notice"
           />
           <p class="page-sub">恢复点包含数据库、题目数据、提交源码、上传与附件、网站发布产物和部署配置。隔离演练不会覆盖线上数据。</p>
+          <section v-if="isOwner && scheduleDraft && siteBackup?.available" class="site-schedule">
+            <h2>自动备份</h2>
+            <el-form inline label-position="top" @submit.prevent="saveSchedule">
+              <el-form-item label="每日自动备份">
+                <el-switch v-model="scheduleDraft.enabled" aria-label="每日自动备份" />
+              </el-form-item>
+              <el-form-item label="执行时间（北京时间）">
+                <el-input v-model="scheduleDraft.time" type="time" aria-label="执行时间" />
+              </el-form-item>
+              <el-form-item label="保留天数">
+                <el-input-number v-model="scheduleDraft.retentionDays" :min="1" :max="365" :precision="0" aria-label="保留天数" />
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" plain native-type="submit" :loading="scheduleSaving">保存设置</el-button>
+              </el-form-item>
+            </el-form>
+            <p class="page-sub">新备份成功后，会自动删除超过保留天数的全站备份，并保留最新恢复点。封存时后端会短暂重启。</p>
+            <p v-if="siteBackup.lastScheduled" class="page-sub">
+              最近自动备份 {{ formatDateTime(siteBackup.lastScheduled.startedAt) }} ·
+              {{ siteBackup.lastScheduled.result === 'success' ? '成功' : '失败' }}
+            </p>
+          </section>
           <el-table :data="siteBackup?.points || []" empty-text="暂无全站恢复点">
             <el-table-column prop="name" label="恢复点" min-width="280" />
             <el-table-column label="备份时间" min-width="175">
@@ -781,6 +826,18 @@ onUnmounted(() => window.clearInterval(pollTimer))
 </template>
 
 <style scoped>
+.site-schedule {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--el-border-radius-base);
+}
+
+.site-schedule h2 {
+  margin: 0 0 .75rem;
+  font-size: 1rem;
+}
+
 .backup-manage {
   min-height: 100%;
 }
