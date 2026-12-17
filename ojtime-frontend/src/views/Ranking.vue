@@ -161,7 +161,6 @@ onMounted(() => {
     <div class="page-head">
       <div class="oj-eyebrow">ranking</div>
       <h1 class="page-title">排行榜</h1>
-      <p class="page-sub">用每一道 AC，把自己写进榜单里。点某一行可进入 TA 的主页，「查看」可看成就徽章。</p>
     </div>
 
     <el-card shadow="never" class="table-card">
@@ -309,12 +308,6 @@ onMounted(() => {
   font-size: 30px;
   font-weight: 700;
   color: var(--oj-text);
-}
-
-.page-sub {
-  margin: 8px 0 0;
-  font-size: 14px;
-  color: var(--oj-text-secondary);
 }
 
 .table-card {
