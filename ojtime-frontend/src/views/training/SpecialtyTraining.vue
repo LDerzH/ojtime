@@ -249,12 +249,17 @@ onUnmounted(() => { ++generation; clearInterval(timer) })
 
 <template>
   <section class="specialty" v-loading="loading">
-    <RouterLink v-if="id" :to="basePath">返回专项列表</RouterLink>
-    <header class="heading">
-      <h1>{{ training?.title || (manage ? '专项训练管理' : '专项训练') }}</h1>
-      <el-button v-if="manage && !id && !editing" type="primary" @click="edit">新建专项</el-button>
-      <el-button v-if="manage && id && !editing && !locked && !failed && !loading" @click="edit">编辑关卡</el-button>
-    </header>
+    <RouterLink v-if="id" :to="basePath" class="back-link">返回专项列表</RouterLink>
+    <div class="page-head">
+      <div class="oj-eyebrow">training.specialty</div>
+      <div class="head-row">
+        <h1 class="page-title">{{ training?.title || (manage ? '专项训练管理' : '专项训练') }}</h1>
+        <div class="head-actions">
+          <el-button v-if="manage && !id && !editing" type="primary" @click="edit">新建专项</el-button>
+          <el-button v-if="manage && id && !editing && !locked && !failed && !loading" @click="edit">编辑关卡</el-button>
+        </div>
+      </div>
+    </div>
     <el-empty v-if="failed" description="专项不存在、没有访问权限，或加载失败">
       <el-button @click="reload">重试</el-button>
     </el-empty>
@@ -383,6 +388,12 @@ onUnmounted(() => { ++generation; clearInterval(timer) })
 
 <style scoped>
 .specialty { min-height: 160px; }
+.page-head { margin-bottom: 20px; }
+.head-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.head-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.page-title { margin: 10px 0 0; font-size: 30px; font-weight: 700; color: var(--oj-text); }
+.back-link { display: inline-block; margin-bottom: 12px; color: var(--el-text-color-secondary); font-size: 14px; text-decoration: none; }
+.back-link:hover { color: var(--el-color-primary); }
 .heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .heading :deep(.el-input) { max-width: 240px; }
 .stage { margin: 12px 0; }
