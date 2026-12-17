@@ -13,13 +13,16 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 
 @Component
 public class ContestAwardNotifier {
-    public record Pending(long id, long applicant, int year, String competition) {}
-    public record Reviewed(long id, long applicant, int year, String competition, String decision) {}
+    public record Pending(long id, long applicant, String applicantName, int year, String competition,
+                          String prize, BigDecimal score) {}
+    public record Reviewed(long id, long applicant, int year, String competition, String prize,
+                           BigDecimal score, String decision, String reason) {}
 
     private static final Logger log = LoggerFactory.getLogger(ContestAwardNotifier.class);
 
@@ -42,8 +45,11 @@ public class ContestAwardNotifier {
         try {
             Long sender = systemSender();
             var reviewers = reviewers(sender, event.applicant());
-            String content = event.year() + " 年 " + event.competition() + " 奖项申请 #"
-                    + event.id() + " 等待审核。\n\n[打开奖项审核](/admin/contest-awards)";
+            String content = "**竞赛奖项认证 · 待审核**\n\n"
+                    + "- 申请人：" + plain(event.applicantName()) + "（用户 #" + event.applicant() + "）\n"
+                    + details(event.id(), event.year(), event.competition(), event.prize(), event.score())
+                    + "\n\n请核对申请人与获奖记录是否一致，再通过或驳回。"
+                    + "\n\n[打开奖项审核](/admin/contest-awards)";
             for (long reviewer : reviewers) send(sender, reviewer, event.id(), content);
         } catch (RuntimeException e) {
             log.warn("奖项审核通知准备失败 award={}", event.id(), e);
@@ -54,17 +60,35 @@ public class ContestAwardNotifier {
     public void notifyApplicant(Reviewed event) {
         try {
             String result = switch (event.decision()) {
-                case "approved" -> "已通过审核。你可以在申请列表中开启个人主页展示。";
-                case "rejected" -> "未通过审核。请在申请列表查看原因。";
-                case "revoked" -> "已撤销认证。请在申请列表查看原因。";
+                case "approved" -> "审核通过";
+                case "rejected" -> "审核未通过";
+                case "revoked" -> "认证已撤销";
                 default -> throw new IllegalArgumentException("无效的奖项审核结果");
             };
-            send(systemSender(), event.applicant(), event.id(), "你的 " + event.year() + " 年 "
-                    + event.competition() + " 奖项申请 #" + event.id() + " " + result
-                    + "\n\n[查看我的奖项申请](/contest-awards)");
+            String nextStep = switch (event.decision()) {
+                case "approved" -> "你可以在「我的申请」中开启主页展示，并单独选择是否显示分数。";
+                case "rejected" -> "请根据审核意见核对获奖记录，确认后可在奖项页重新勾选提交。";
+                default -> "该奖项已从个人主页隐藏。如需重新认证，请先核对撤销原因和获奖记录。";
+            };
+            String reason = event.reason() == null ? "" : "\n\n审核原因：" + plain(event.reason());
+            send(systemSender(), event.applicant(), event.id(), "**竞赛奖项认证 · " + result + "**\n\n"
+                    + details(event.id(), event.year(), event.competition(), event.prize(), event.score())
+                    + reason + "\n\n" + nextStep + "\n\n[查看我的奖项申请](/contest-awards)");
         } catch (RuntimeException e) {
             log.warn("奖项审核结果通知准备失败 award={}", event.id(), e);
         }
+    }
+
+    private static String details(long id, int year, String competition, String prize, BigDecimal score) {
+        return "- 申请编号：#" + id + "\n- 赛事：" + competition + " " + year
+                + "\n- 奖次：" + plain(prize)
+                + (score == null ? "" : "\n- 成绩：" + score.stripTrailingZeros().toPlainString() + " 分");
+    }
+
+    private static String plain(String text) {
+        return org.springframework.web.util.HtmlUtils.htmlEscape(text)
+                .replace("[", "&#91;").replace("]", "&#93;").replace("*", "&#42;")
+                .replace("_", "&#95;").replace("`", "&#96;").replace("~", "&#126;");
     }
 
     private List<Long> reviewers(long sender, long excludedUser) {

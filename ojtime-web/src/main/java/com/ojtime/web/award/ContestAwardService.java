@@ -121,7 +121,7 @@ public class ContestAwardService {
                     INSERT INTO contest_award (user_id, applicant_name, competition, award_year, score, prize, proof_url)
                     VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
                     """, Long.class, user, name, award.competition(), award.year(), award.score(), prize, source);
-            events.publishEvent(new ContestAwardNotifier.Pending(id, user, award.year(), award.competition()));
+            events.publishEvent(new ContestAwardNotifier.Pending(id, user, name, award.year(), award.competition(), prize, award.score()));
             submitted++;
         }
         return submitted;
@@ -191,9 +191,9 @@ public class ContestAwardService {
                   AND (? <> 'approved' OR EXISTS (
                       SELECT 1 FROM users u WHERE u.id = a.user_id
                           AND u.realname_status = ? AND u.realname = a.applicant_name))
-                RETURNING a.user_id, a.award_year, a.competition
+                RETURNING a.user_id, a.award_year, a.competition, a.prize, a.score
                 """, (rs, row) -> new ContestAwardNotifier.Reviewed(id, rs.getLong(1),
-                        rs.getInt(2), rs.getString(3), decision),
+                        rs.getInt(2), rs.getString(3), rs.getString(4), rs.getBigDecimal(5), decision, note),
                 decision, note, reviewer, id, previous, reviewer, decision, RealnameStatus.APPROVED);
         if (updated.isEmpty()) throw new IllegalArgumentException("无法审核此申请，申请状态或实名信息可能已变更，也不能审核自己的申请");
         AuditContext.targetId(updated.getFirst().applicant());
