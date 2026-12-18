@@ -1,8 +1,10 @@
 package com.ojtime.web.contest.ai.dto;
 
+import com.ojtime.web.contest.dto.RankingVO;
 import lombok.Data;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /**
  * AI 分析列表项（用于列表展示，含学生基本信息 + 整体评分）。
@@ -17,6 +19,14 @@ public class ContestAiAnalysisListItemVO {
     private String realname;
 
     private String clazzName;
+
+    private List<RankingVO.ClassOption> classes;
+
+    private List<Long> attemptedProblemIds;
+
+    private List<Long> completedProblemIds;
+
+    private Integer problemCount;
 
     /** 榜单排名 */
     private Integer rank;

@@ -20,6 +20,12 @@ public class ProblemAnalysisDetailVO {
     /** 该题满分 */
     private Integer fullScore;
 
+    /** 生成时的有效赛内提交次数，旧报告没有此字段。 */
+    private Integer submissionCount;
+
+    /** 生成时是否通过或满分。 */
+    private Boolean completed;
+
     /** 代码风格评价 */
     private String codeStyle;
 

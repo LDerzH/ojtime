@@ -30,6 +30,7 @@ const items = ref<RecordDetailVO[]>([])
 const total = ref(0)
 const contestId = ref<number | null>(null)
 const title = ref('')
+const userId = ref<number>()
 const rejudging = ref(false)
 
 /** 记录详情弹窗引用 */
@@ -43,7 +44,7 @@ async function fetchPage(reset = false) {
   if (reset) page = 1
   loading.value = true
   try {
-    const data = await listRecords({ contestId: contestId.value, page, size })
+    const data = await listRecords({ contestId: contestId.value, userId: userId.value, page, size })
     items.value = data.items
     total.value = data.total
   } catch {
@@ -54,7 +55,10 @@ async function fetchPage(reset = false) {
   }
 }
 
-function open(id: number, name: string) {
+function open(id: number, name: string, studentId?: number) {
+  userId.value = studentId
+  items.value = []
+  total.value = 0
   contestId.value = id
   title.value = name
   visible.value = true
@@ -104,6 +108,7 @@ defineExpose({ open })
     v-model="visible"
     :title="`提交记录 · ${title}`"
     width="960px"
+    append-to-body
     destroy-on-close
   >
     <el-table v-loading="loading" :data="items" stripe size="small" max-height="60vh" @row-click="showDetail">
@@ -126,7 +131,7 @@ defineExpose({ open })
         </template>
       </el-table-column>
       <el-table-column label="状态" width="110">
-        <template #default="{ row }"><StatusTag :status="row.status" /></template>
+        <template #default="{ row }"><StatusTag :status="row.status" /> <span v-if="row.canceled">已作废</span></template>
       </el-table-column>
       <el-table-column prop="score" label="得分" width="80" align="right" class-name="oj-num" />
       <el-table-column prop="language" label="语言" width="90" />

@@ -15,6 +15,8 @@ public class RankingVO {
 
     private Long contestId;
 
+    private boolean canViewAnalysis;
+
     /** contest | homework（作业前端据此隐藏赛制/罚时/封榜） */
     private String kind;
 

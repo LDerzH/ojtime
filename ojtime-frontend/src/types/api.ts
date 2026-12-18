@@ -753,6 +753,7 @@ export interface RankingRowVO {
 /** 榜单（RankingVO） */
 export interface RankingVO {
   contestId: number
+  canViewAnalysis: boolean
   /** contest | homework（作业榜单不展示赛制/罚时/封榜） */
   kind?: string | null
   rule: string
@@ -787,6 +788,8 @@ export interface ProblemAnalysisDetailVO {
   score: number
   /** 该题满分 */
   fullScore: number
+  submissionCount?: number | null
+  completed?: boolean | null
   /** 代码风格评价 */
   codeStyle: string
   /** 使用的算法/思路 */
@@ -804,7 +807,11 @@ export interface ContestAiAnalysisListItemVO {
   realname: string
   clazzName?: string | null
   /** 榜单排名 */
-  rank: number
+  rank: number | null
+  classes: { id: number; name: string }[]
+  attemptedProblemIds: number[]
+  completedProblemIds: number[]
+  problemCount: number
   /** 总得分（分数制）/ 解题数（ACM 制） */
   totalScore: number
   /** 得分率（0-100） */

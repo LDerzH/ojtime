@@ -133,7 +133,7 @@ public class RankingService {
             throw new org.springframework.security.access.AccessDeniedException(
                     "无权查看该比赛的榜单");
         }
-        return computeRanking(contest, true);
+        return computeRanking(contest, true, false);
     }
 
     /**
@@ -144,10 +144,15 @@ public class RankingService {
         if (contest == null || Boolean.TRUE.equals(contest.getDeleted())) {
             throw new ResourceNotFoundException("比赛不存在: id=" + contestId);
         }
-        return computeRanking(contest, false);
+        return computeRanking(contest, false, false);
     }
 
-    private RankingVO computeRanking(Contest contest, boolean allowFreeze) {
+    /** 学情分析包含不计榜的参赛者，调用方负责鉴权。 */
+    public RankingVO rankingForAnalysis(Contest contest) {
+        return computeRanking(contest, false, true);
+    }
+
+    private RankingVO computeRanking(Contest contest, boolean allowFreeze, boolean includeUnranked) {
         Long contestId = contest.getId();
         // 作业（homework）没有「赛制」概念：一律按分计分（OI 口径，统计各测试点实得分数），
         // 不受 contest.rule 字段影响；比赛（contest）仍按 rule 区分 ACM / OI / IOI / LEDO。
@@ -234,7 +239,11 @@ public class RankingService {
         for (Long uid : contestService.contestClassMemberUserIds(contest)) {
             userIds.add(uid);
         }
-        userIds.removeAll(unrankedUserIds);
+        if (includeUnranked) {
+            userIds.addAll(unrankedUserIds);
+        } else {
+            userIds.removeAll(unrankedUserIds);
+        }
         userIds.removeAll(excludedUserIds);
 
         Map<Long, User> userMap = loadUserMap(userIds);
@@ -403,6 +412,7 @@ public class RankingService {
 
         RankingVO vo = new RankingVO();
         vo.setContestId(contestId);
+        vo.setCanViewAnalysis(staff || owner);
         vo.setKind(contest.getKind());
         vo.setRule(rule);
         vo.setFrozen(false);
@@ -458,7 +468,7 @@ public class RankingService {
         int rank = 0;
         for (RowEntry e : entries) {
             RankingRowVO row = new RankingRowVO();
-            row.setRank(++rank);
+            row.setRank(unrankedUserIds.contains(e.userId) ? null : ++rank);
             row.setUserId(e.userId);
             row.setTeacher(teacherIds.contains(e.userId));
             row.setUsername(e.username);

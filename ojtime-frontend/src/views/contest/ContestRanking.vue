@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import UserName from '@/components/UserName.vue'
+import ContestSubmissionsDialog from '@/components/contest/ContestSubmissionsDialog.vue'
+import { ElMessage } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
@@ -375,36 +377,101 @@ const aiGenerationTask = ref<ContestAiAnalysisTaskVO | null>(null)
 const aiList = ref<ContestAiAnalysisListItemVO[]>([])
 
 /** AI 弹窗班级筛选 */
-const aiClazzFilter = ref<string>('')
+const aiClazzFilter = ref<number | ''>('')
 /** AI 弹窗学生筛选（userId） */
 const aiStudentFilter = ref<number | null>(null)
 /** 是否强制重新生成 */
 const aiForceRegenerate = ref(false)
 
-/** AI 弹窗班级选项（复用榜单的 clazzOptions） */
-const aiClazzOptions = computed(() => [...new Set(clazzOptions.value.map(clazz => clazz.name))])
+const aiSubmissions = ref<InstanceType<typeof ContestSubmissionsDialog> | null>(null)
+const showClassSummary = ref(false)
+const summaryHighlights = ref<number[]>([])
 
-/** 筛选项随班级联动，避免选到其他班级的学生。 */
-const aiStudentOptions = computed(() =>
-  aiList.value
-    .filter((r) => !aiClazzFilter.value || (r.clazzName || '') === aiClazzFilter.value)
-    .map((r) => ({
-      value: r.userId,
-      label: r.realname || r.username || `#${r.userId}`,
-    })),
-)
-
-/** 当前筛选后的 AI 列表 */
-const aiFilteredList = computed<ContestAiAnalysisListItemVO[]>(() => {
-  let list = aiList.value
-  if (aiClazzFilter.value) {
-    list = list.filter((r) => (r.clazzName || '') === aiClazzFilter.value)
+const aiClazzOptions = computed(() => {
+  const classes = new Map<number, string>()
+  for (const row of aiList.value) {
+    for (const clazz of row.classes) classes.set(clazz.id, clazz.name)
   }
-  if (aiStudentFilter.value != null) {
-    list = list.filter((r) => r.userId === aiStudentFilter.value)
-  }
-  return list
+  return [...classes].map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
 })
+
+const aiClassRows = computed(() => aiList.value.filter(
+  (row) => aiClazzFilter.value === '' || row.classes.some((clazz) => clazz.id === aiClazzFilter.value),
+))
+
+const aiStudentOptions = computed(() => aiClassRows.value.map((row) => ({
+  value: row.userId,
+  label: rankDisplayName(row),
+})))
+
+const aiFilteredList = computed(() => aiClassRows.value.filter(
+  (row) => aiStudentFilter.value == null || row.userId === aiStudentFilter.value,
+))
+
+watch(aiClazzFilter, () => {
+  aiStudentFilter.value = null
+  summaryHighlights.value = []
+})
+
+const classSummary = computed(() => {
+  const rows = aiClassRows.value
+  if (!rows.length) return ''
+  const scope = aiClazzOptions.value.find((option) => option.id === aiClazzFilter.value)?.name ?? '全部参赛学生'
+  const problems = ranking.value?.problems ?? []
+  const participated = rows.filter((row) => row.attemptedProblemIds.length > 0)
+  const fullyCompleted = rows.filter((row) => row.problemCount > 0 && row.completedProblemIds.length === row.problemCount)
+  const completionLabel = isAcm() ? '通过' : '满分'
+  const lines = [
+    `${scope} · ${isHomework.value ? '作业' : '比赛'}讲评`,
+    `本场共 ${rows.length} 名学生，${participated.length} 人有有效赛内判题记录，${rows.length - participated.length} 人暂无，${fullyCompleted.length} 人全部题目${completionLabel}。`,
+  ]
+  const problemStats = problems.map((problem) => ({
+    label: `[${problem.pid}] ${problem.title}`,
+    attempted: rows.filter((row) => row.attemptedProblemIds.includes(problem.problemId)).length,
+    completed: rows.filter((row) => row.completedProblemIds.includes(problem.problemId)).length,
+  }))
+  if (problemStats.length) {
+    lines.push('', '逐题完成情况', ...problemStats.map((problem) =>
+      `${problem.label}：${problem.attempted} 人提交，${problem.completed} 人${completionLabel}。`))
+  }
+  const review = [...problemStats].sort((a, b) =>
+    (b.attempted - b.completed) - (a.attempted - a.completed),
+  )[0]
+  if (review && review.attempted > review.completed) {
+    lines.push('', `建议优先讲评 ${review.label}，有 ${review.attempted - review.completed} 人尝试后尚未${completionLabel}。`)
+  }
+  const exemplar = fullyCompleted[0] ?? participated.find((row) => row.completedProblemIds.length > 0)
+  const followUp = participated.find((row) => !row.completedProblemIds.length) ??
+    rows.find((row) => !row.attemptedProblemIds.length)
+  if (exemplar) {
+    lines.push(`可表扬 ${rankDisplayName(exemplar)}，本场${completionLabel} ${exemplar.completedProblemIds.length}/${exemplar.problemCount} 题，可请该生分享一道题的解题思路。`)
+  }
+  if (followUp) {
+    lines.push(followUp.attemptedProblemIds.length
+      ? `建议单独跟进 ${rankDisplayName(followUp)}，本场尝试 ${followUp.attemptedProblemIds.length} 题，尚无${completionLabel}题目，可结合提交定位卡点。`
+      : `建议单独向 ${rankDisplayName(followUp)} 了解情况，本场暂无有效赛内判题记录。`)
+  }
+  const highlights = rows.filter((row) => summaryHighlights.value.includes(row.userId))
+  if (highlights.length) {
+    lines.push('', '指定学生点评', ...highlights.map((row) =>
+      `${rankDisplayName(row)}：尝试 ${row.attemptedProblemIds.length} 题，${completionLabel} ${row.completedProblemIds.length}/${row.problemCount} 题。${row.overallComment ? ` 评语摘要：${row.overallComment}` : ''}`))
+  }
+  return lines.join('\n')
+})
+
+async function copyClassSummary() {
+  try {
+    await navigator.clipboard.writeText(classSummary.value)
+    ElMessage.success('讲评已复制')
+  } catch {
+    ElMessage.warning('无法访问剪贴板，请选中讲评文字手动复制')
+  }
+}
+
+function showAiSubmissions(item: ContestAiAnalysisListItemVO) {
+  aiSubmissions.value?.open(Number(route.params.id), rankDisplayName(item), item.userId)
+}
 
 /** 展开行的 userId 集合 */
 const aiExpandedRows = ref<Set<number>>(new Set())
@@ -418,6 +485,8 @@ async function openAiDialog() {
   aiClazzFilter.value = ''
   aiStudentFilter.value = null
   aiForceRegenerate.value = false
+  showClassSummary.value = false
+  summaryHighlights.value = []
   aiExpandedRows.value.clear()
   aiDetailCache.value.clear()
   await loadAiList()
@@ -439,15 +508,7 @@ async function generateAiAnalysis() {
   if (!ranking.value) return
   aiGenerating.value = true
   try {
-    // 计算要生成的学生范围：学生筛选 > 班级筛选 > 全部
-    let targetRows = ranking.value.rows.filter((row) => !row.teacher)
-    if (aiClazzFilter.value) {
-      targetRows = targetRows.filter((r) => (r.clazzName || '') === aiClazzFilter.value)
-    }
-    if (aiStudentFilter.value != null) {
-      targetRows = targetRows.filter((r) => r.userId === aiStudentFilter.value)
-    }
-    const userIds = targetRows.map((r) => r.userId)
+    const userIds = aiFilteredList.value.map((row) => row.userId)
     if (userIds.length === 0) {
       ElMessage.warning('当前筛选条件下没有学生')
       return
@@ -463,7 +524,10 @@ async function generateAiAnalysis() {
       task = await getContestAiAnalysisTask(contestId, task.taskId)
       aiGenerationTask.value = task
     }
+    aiDetailCache.value.clear()
+    aiExpandedRows.value.clear()
     await loadAiList()
+    showClassSummary.value = true
     if (task.failed > 0) {
       ElMessage.warning(`分析完成：成功 ${task.succeeded} 人，失败 ${task.failed} 人。可筛选失败学生后重试。`)
     } else {
@@ -524,7 +588,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
             <span class="generated-at">生成于 {{ formatDateTime(ranking.generatedAt) }}</span>
           </div>
           <div class="ranking-actions">
-            <el-button v-if="aiAnalysisEnabled" type="primary" plain @click="openAiDialog">🤖 {{ isHomework ? 'AI学情分析' : 'AI比赛分析' }}</el-button>
+            <el-button v-if="aiAnalysisEnabled && ranking.canViewAnalysis" type="primary" plain @click="openAiDialog">🤖 {{ isHomework ? 'AI学情分析' : 'AI比赛分析' }}</el-button>
             <el-button :icon="Download" @click="exportExcel">导出</el-button>
             <el-button :icon="Refresh" @click="load">刷新</el-button>
           </div>
@@ -755,7 +819,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
               class="ai-filter-select"
             >
               <el-option label="全部班级" value="" />
-              <el-option v-for="c in aiClazzOptions" :key="c" :label="c" :value="c" />
+              <el-option v-for="c in aiClazzOptions" :key="c.id" :label="c.name" :value="c.id" />
             </el-select>
 
             <el-select
@@ -774,11 +838,15 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
               />
             </el-select>
 
-            <el-checkbox v-model="aiForceRegenerate">🔄 强制重新生成</el-checkbox>
+            <el-checkbox v-model="aiForceRegenerate">强制重新生成</el-checkbox>
+            <el-button :disabled="!aiClassRows.length" @click="showClassSummary = !showClassSummary">
+              {{ showClassSummary ? '收起讲评' : '全班讲评' }}
+            </el-button>
 
             <el-button
               type="primary"
               :loading="aiGenerating"
+              :disabled="aiListLoading || !aiFilteredList.length"
               @click="generateAiAnalysis"
             >
               {{ aiGenerating ? '生成中...' : (isHomework ? '生成学情分析' : '生成比赛分析') }}
@@ -791,6 +859,18 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
             </span>
           </div>
         </div>
+
+        <section v-if="showClassSummary && classSummary" class="ai-class-summary">
+          <div class="ai-filter-row">
+            <el-select v-model="summaryHighlights" multiple filterable clearable
+              placeholder="选择要单独点评的学生" class="ai-filter-student">
+              <el-option v-for="student in aiStudentOptions" :key="student.value"
+                :label="student.label" :value="student.value" />
+            </el-select>
+            <el-button @click="copyClassSummary">复制讲评</el-button>
+          </div>
+          <div class="ai-summary-text">{{ classSummary }}</div>
+        </section>
 
         <!-- 学生列表 -->
         <div class="ai-list">
@@ -807,7 +887,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
           >
             <div class="ai-row-main">
               <div class="ai-rank">
-                <span class="ai-rank-num">{{ item.rank }}</span>
+                <span class="ai-rank-num">{{ item.rank ?? '—' }}</span>
               </div>
               <div class="ai-user-info">
                 <div class="ai-user-name">
@@ -815,7 +895,9 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
                   <span v-if="item.clazzName" class="ai-user-clazz">{{ item.clazzName }}</span>
                 </div>
                 <div class="ai-user-score">
-                  得分率：{{ item.scoreRate?.toFixed(1) }}%
+                  尝试 {{ item.attemptedProblemIds.length }} 题 ·
+                  {{ isAcm() ? '通过' : '满分' }} {{ item.completedProblemIds.length }}/{{ item.problemCount }} 题
+                  <span v-if="!isAcm()"> · 得分率 {{ item.scoreRate.toFixed(1) }}%</span>
                 </div>
               </div>
               <div class="ai-status">
@@ -827,12 +909,13 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
                   {{ aiStatusText(item) }}
                 </el-tag>
               </div>
-              <div v-if="item.analyzed && item.overallScore != null" class="ai-score-badge">
+              <div v-if="item.analyzed && item.model && item.overallScore != null" class="ai-score-badge">
                 <span class="ai-score-num" :style="{ color: aiScoreColor(item.overallScore) }">
                   {{ item.overallScore }}
                 </span>
                 <span class="ai-score-label">分</span>
               </div>
+              <el-button size="small" @click.stop="showAiSubmissions(item)">全部提交</el-button>
               <div class="ai-expand-icon">
                 <el-icon :class="{ 'is-rotated': aiExpandedRows.has(item.userId) }">
                   <el-icon-arrow-down />
@@ -865,6 +948,10 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
                       <div class="ai-problem-head">
                         <span class="ai-problem-letter">{{ String.fromCharCode(65 + idx) }}</span>
                         <span class="ai-problem-name">{{ p.title }}</span>
+                        <el-tag v-if="p.submissionCount != null" size="small"
+                          :type="p.completed ? 'success' : 'info'">
+                          {{ p.submissionCount === 0 ? '无有效提交' : `${p.submissionCount} 次提交 · ${p.completed ? '已完成' : '未完成'}` }}
+                        </el-tag>
                         <span
                           class="ai-problem-score"
                           :style="{ color: aiScoreColor(Math.round((p.score / p.fullScore) * 100)) }"
@@ -872,7 +959,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
                           {{ p.score }}/{{ p.fullScore }}
                         </span>
                       </div>
-                      <div class="ai-problem-body">
+                      <div v-if="p.submissionCount !== 0" class="ai-problem-body">
                         <div class="ai-problem-row">
                           <span class="ai-problem-label">代码风格：</span>
                           <span>{{ p.codeStyle }}</span>
@@ -919,10 +1006,23 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
         </div>
       </div>
     </el-dialog>
+    <ContestSubmissionsDialog ref="aiSubmissions" />
   </div>
 </template>
 
 <style scoped>
+.ai-class-summary {
+  margin: 0 0 16px;
+  padding: 14px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+}
+.ai-summary-text {
+  margin-top: 10px;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+
 .ranking-header {
   display: flex;
   align-items: center;
