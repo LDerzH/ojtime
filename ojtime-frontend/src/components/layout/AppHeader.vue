@@ -6,6 +6,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import {
   ArrowDown,
+  Calendar,
   ChatDotRound,
   Checked,
   CopyDocument,
@@ -33,6 +34,7 @@ import { getCoinMe } from '@/api/coin'
 import { getMyLeaderStatus, getMyLedClazzGroups } from '@/api/clazz'
 import type { LedClazzGroup } from '@/api/clazz'
 import ClazzLedGroupsDialog from '@/components/ClazzLedGroupsDialog.vue'
+import LeaveCenterDialog from '@/components/LeaveCenterDialog.vue'
 import { formatUnread, usePmUnread } from '@/composables/usePmUnread'
 
 /**
@@ -185,6 +187,8 @@ function isNavActive(path: string) {
 
 // 汉堡菜单开合
 const menuOpen = ref(false)
+// 「我的请假」弹窗（学生端：按时间请假 + 查看/撤回自己的请假申请）
+const leaveDialogOpen = ref(false)
 /** 抽屉内跳转：先关抽屉再路由（登录/注册等按钮也复用） */
 function drawerGo(path: string, query?: Record<string, string>) {
   menuOpen.value = false
@@ -197,6 +201,10 @@ function openRenameFromMenu() {
 function openPwdFromMenu() {
   menuOpen.value = false
   openPwdDialog()
+}
+function openLeaveFromMenu() {
+  menuOpen.value = false
+  leaveDialogOpen.value = true
 }
 function logoutFromMenu() {
   menuOpen.value = false
@@ -515,6 +523,9 @@ async function onRenamed() {
                   </el-tag>
                 </RLink>
               </el-dropdown-item>
+              <el-dropdown-item v-if="!userStore.isTeacherIdentity" :icon="Calendar" @click="leaveDialogOpen = true">
+                我的请假
+              </el-dropdown-item>
               <el-dropdown-item :icon="Edit" divided @click="openRenameDialog">
                 修改用户名
               </el-dropdown-item>
@@ -621,6 +632,9 @@ async function onRenamed() {
             未完成
           </el-tag>
         </RLink>
+        <button v-if="!userStore.isTeacherIdentity" class="drawer-link" type="button" @click="openLeaveFromMenu">
+          我的请假
+        </button>
         <RLink
           v-if="featuresStore.shopEnabled"
           to="/coin"
@@ -695,6 +709,9 @@ async function onRenamed() {
 
   <!-- 修改用户名 dialog（自助，145） -->
   <UserRenameDialog ref="renameDialogRef" @success="onRenamed" />
+
+  <!-- 我的请假（学生端，头像下拉 / 移动端抽屉入口） -->
+  <LeaveCenterDialog v-if="leaveDialogOpen" @close="leaveDialogOpen = false" />
 </template>
 
 <style scoped>

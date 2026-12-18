@@ -29,6 +29,9 @@ public class ClazzAttendanceService {
                           String ip, String status, boolean reportedName, boolean seatConflict, boolean networkMismatch, boolean sharedIp) {}
     public record Leave(long id, long userId, String username, String realname, Long sessionId,
                         OffsetDateTime beginsAt, OffsetDateTime endsAt, String reason, String status) {}
+    public record MyLeave(long id, long clazzId, String clazzName, Long sessionId, OffsetDateTime sessionStartedAt,
+                          OffsetDateTime beginsAt, OffsetDateTime endsAt, String reason, String status,
+                          OffsetDateTime createdAt) {}
     public record Overview(boolean manager, Long activeId, List<Session> sessions, List<Leave> leaves) {}
     public record Detail(Session session, boolean open, OffsetDateTime serverNow, List<Student> students) {}
     public record ActiveAttendance(long clazzId, String clazzName, long sessionId, OffsetDateTime startedAt,
@@ -221,7 +224,7 @@ public class ClazzAttendanceService {
     private record StudentSign(String seat, OffsetDateTime signedAt, String realname, String reportedName) {}
 
     @Transactional
-    public void leave(long clazzId, Long sessionId, OffsetDateTime beginsAt, OffsetDateTime endsAt, String rawReason) {
+    public long leave(long clazzId, Long sessionId, OffsetDateTime beginsAt, OffsetDateTime endsAt, String rawReason) {
         Access access = access(clazzId);
         if (access.manager()) throw denied();
         if (sessionId == null) {
@@ -248,10 +251,38 @@ public class ClazzAttendanceService {
                 """, Boolean.class, clazzId, access.userId(), sessionId, beginsAt, endsAt))) {
             throw new IllegalArgumentException("已有相同的请假申请");
         }
-        jdbc.update("""
+        return jdbc.queryForObject("""
                 INSERT INTO clazz_attendance_leave (clazz_id, user_id, session_id, begins_at, ends_at, reason)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """, clazzId, access.userId(), sessionId, beginsAt, endsAt, reason);
+                VALUES (?, ?, ?, ?, ?, ?) RETURNING id
+                """, Long.class, clazzId, access.userId(), sessionId, beginsAt, endsAt, reason);
+    }
+
+    /** 学生端「我的请假」：跨班级列出本人的全部请假申请（待审批优先，其次按提交时间倒序）。 */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<MyLeave> myLeaves() {
+        CurrentUser user = AuthUtils.requireUser();
+        return jdbc.query("""
+                SELECT l.*, c.name AS clazz_name, a.started_at AS session_started_at
+                FROM clazz_attendance_leave l
+                JOIN clazz c ON c.id = l.clazz_id
+                LEFT JOIN clazz_attendance a ON a.id = l.session_id
+                WHERE l.user_id = ?
+                ORDER BY (l.status = 'PENDING') DESC, l.id DESC
+                """, (rs, row) -> new MyLeave(rs.getLong("id"), rs.getLong("clazz_id"), rs.getString("clazz_name"),
+                rs.getObject("session_id", Long.class), time(rs, "session_started_at"),
+                time(rs, "begins_at"), time(rs, "ends_at"), rs.getString("reason"), rs.getString("status"),
+                time(rs, "created_at")), user.id());
+    }
+
+    /** 学生撤回自己尚未审批的请假申请（删除记录，之后可重新申请或正常签到）。 */
+    @Transactional
+    public void cancelLeave(long leaveId) {
+        CurrentUser user = AuthUtils.requireUser();
+        if (jdbc.update("""
+                DELETE FROM clazz_attendance_leave WHERE id = ? AND user_id = ? AND status = 'PENDING'
+                """, leaveId, user.id()) == 0) {
+            throw new IllegalArgumentException("请假申请不存在或已审批，无法撤回");
+        }
     }
 
     public void review(long clazzId, long leaveId, boolean approved) {

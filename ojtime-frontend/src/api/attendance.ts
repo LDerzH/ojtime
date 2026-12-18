@@ -76,6 +76,44 @@ export function activeAttendance() {
   return request.get<unknown, ActiveAttendance[]>('/attendance/active')
 }
 
+/** 学生本人的一条请假申请（「我的请假」用，含班级名与点名场次时间）。 */
+export interface MyLeave {
+  id: number
+  clazzId: number
+  clazzName: string
+  sessionId: number | null
+  sessionStartedAt: string | null
+  beginsAt: string | null
+  endsAt: string | null
+  reason: string
+  status: 'PENDING' | 'APPROVED' | 'REJECTED'
+  createdAt: string
+}
+
+export interface LeaveApplyPayload {
+  clazzId: number
+  /** 针对某一场点名请假（签到弹窗路径）；按时间请假传 null */
+  sessionId?: number | null
+  beginsAt?: string | null
+  endsAt?: string | null
+  reason: string
+}
+
+/** 我的全部请假申请（跨班级，待审批优先）。 */
+export function myLeaves() {
+  return request.get<unknown, MyLeave[]>('/attendance/leaves')
+}
+
+/** 提交请假申请（按时间范围，或指定点名场次）。 */
+export function applyLeave(payload: LeaveApplyPayload) {
+  return request.post<unknown, number>('/attendance/leaves', payload)
+}
+
+/** 撤回自己尚未审批的请假申请。 */
+export function cancelLeave(id: number) {
+  return request.delete<unknown, void>(`/attendance/leaves/${id}`)
+}
+
 export function attendanceApi(clazzId: number) {
   const root = `/clazz/${clazzId}/attendance`
   const session = (id: number) => `${root}/sessions/${id}`
