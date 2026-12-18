@@ -1,0 +1,353 @@
+package com.ojtime.web.clazz;
+
+import com.ojtime.web.auth.AuthUtils;
+import com.ojtime.web.auth.CurrentUser;
+import com.ojtime.web.auth.perm.PermKeys;
+import com.ojtime.web.auth.perm.PermissionService;
+import com.ojtime.web.common.ResourceNotFoundException;
+import com.ojtime.web.role.UserRoleService;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.text.Normalizer;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Locale;
+
+@Service
+public class ClazzAttendanceService {
+    public record Session(long id, OffsetDateTime startedAt, OffsetDateTime deadline, String network) {}
+    public record Student(long userId, String username, String realname, String seat, OffsetDateTime signedAt,
+                          String ip, String status, boolean reportedName, boolean seatConflict, boolean networkMismatch, boolean sharedIp) {}
+    public record Leave(long id, long userId, String username, String realname, Long sessionId,
+                        OffsetDateTime beginsAt, OffsetDateTime endsAt, String reason, String status) {}
+    public record Overview(boolean manager, Long activeId, List<Session> sessions, List<Leave> leaves) {}
+    public record Detail(Session session, boolean open, OffsetDateTime serverNow, List<Student> students) {}
+    public record Change(long actorId, String action, String previousValue, String newValue, String reason,
+                         OffsetDateTime createdAt) {}
+    private record Access(long userId, boolean manager, boolean member) {}
+
+    private final JdbcTemplate jdbc;
+    private final UserRoleService roles;
+    private final String trustedProxy;
+
+    public ClazzAttendanceService(JdbcTemplate jdbc, UserRoleService roles,
+            @Value("${OJTIME_ATTENDANCE_TRUSTED_PROXY:}") String trustedProxy) {
+        this.jdbc = jdbc;
+        this.roles = roles;
+        this.trustedProxy = trustedProxy;
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Overview overview(long clazzId, Long before) {
+        Access access = access(clazzId);
+        if (!access.manager() && !access.member()) throw denied();
+        Long viewer = access.manager() ? null : access.userId();
+        List<Long> active = jdbc.queryForList("""
+                SELECT a.id FROM clazz_attendance a WHERE a.clazz_id = ? AND a.deadline > clock_timestamp()
+                AND (CAST(? AS bigint) IS NULL OR EXISTS (SELECT 1 FROM clazz_attendance_student s
+                    WHERE s.session_id = a.id AND s.user_id = ?))
+                ORDER BY a.id DESC LIMIT 1
+                """, Long.class, clazzId, viewer, viewer);
+        List<Session> sessions = jdbc.query("""
+                SELECT a.* FROM clazz_attendance a WHERE a.clazz_id = ?
+                AND (CAST(? AS bigint) IS NULL OR a.id < ?)
+                AND (CAST(? AS bigint) IS NULL OR EXISTS (SELECT 1 FROM clazz_attendance_student s
+                    WHERE s.session_id = a.id AND s.user_id = ?))
+                ORDER BY a.id DESC LIMIT 30
+                """, (rs, row) -> session(rs, access.manager()), clazzId, before, before, viewer, viewer);
+        List<Leave> leaves = jdbc.query("""
+                SELECT l.*, u.username, u.realname FROM clazz_attendance_leave l JOIN users u ON u.id = l.user_id
+                WHERE l.clazz_id = ? AND (CAST(? AS bigint) IS NULL OR l.user_id = ?)
+                ORDER BY (l.status = 'PENDING') DESC, l.id DESC
+                """, (rs, row) -> new Leave(rs.getLong("id"), rs.getLong("user_id"), rs.getString("username"),
+                rs.getString("realname"), rs.getObject("session_id", Long.class), time(rs, "begins_at"),
+                time(rs, "ends_at"), rs.getString("reason"), rs.getString("status")), clazzId, viewer, viewer);
+        return new Overview(access.manager(), active.isEmpty() ? null : active.getFirst(), sessions, leaves);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Detail detail(long clazzId, long sessionId) {
+        Access access = access(clazzId);
+        Session session = findSession(clazzId, sessionId, false, access.manager());
+        OffsetDateTime now = now();
+        boolean open = now.isBefore(session.deadline());
+        Long viewer = access.manager() ? null : access.userId();
+        List<Student> students = jdbc.query("""
+                WITH signals AS (
+                    SELECT s.*, host(s.ip) AS address,
+                        s.seat IS NOT NULL AND count(*) OVER (PARTITION BY s.seat) > 1 AS seat_conflict,
+                        s.ip IS NOT NULL AND a.network IS NOT NULL AND NOT (s.ip <<= a.network) AS network_mismatch,
+                        s.ip IS NOT NULL AND count(*) OVER (PARTITION BY s.ip) > 1 AS shared_ip,
+                        EXISTS (SELECT 1 FROM clazz_attendance_leave l
+                            WHERE l.clazz_id = a.clazz_id AND l.user_id = s.user_id AND l.status = 'APPROVED'
+                            AND (l.session_id = a.id OR (a.started_at >= l.begins_at AND a.started_at < l.ends_at))) AS approved,
+                        EXISTS (SELECT 1 FROM clazz_attendance_leave l
+                            WHERE l.clazz_id = a.clazz_id AND l.user_id = s.user_id AND l.status = 'PENDING'
+                            AND (l.session_id = a.id OR (a.started_at >= l.begins_at AND a.started_at < l.ends_at))) AS pending
+                    FROM clazz_attendance_student s JOIN clazz_attendance a ON a.id = s.session_id
+                    WHERE s.session_id = ?
+                )
+                SELECT * FROM signals WHERE CAST(? AS bigint) IS NULL OR user_id = ? ORDER BY username, user_id
+                """, (rs, row) -> student(rs, open, access.manager()), sessionId, viewer, viewer);
+        if (!access.manager() && students.isEmpty()) throw denied();
+        return new Detail(session, open, now, students);
+    }
+
+    @Transactional
+    public long start(long clazzId, int minutes, String network) {
+        requireManager(clazzId);
+        jdbc.queryForObject("SELECT id FROM clazz WHERE id = ? AND NOT deleted FOR UPDATE", Long.class, clazzId);
+        if (Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM clazz_attendance WHERE clazz_id = ? AND deadline > clock_timestamp())
+                """, Boolean.class, clazzId))) {
+            throw new IllegalArgumentException("本班已有进行中的签到");
+        }
+        OffsetDateTime start = now();
+        String cidr = network == null || network.isBlank() ? null : network.strip();
+        if (cidr != null && !cidr.matches("[0-9a-fA-F:.]+/[0-9]{1,3}")) {
+            throw new IllegalArgumentException("请输入 CIDR 网段，例如 192.168.1.0/24");
+        }
+        long id;
+        try {
+            id = jdbc.queryForObject("""
+                    INSERT INTO clazz_attendance (clazz_id, started_at, deadline, network)
+                    VALUES (?, ?, ?, CAST(? AS cidr)) RETURNING id
+                    """, Long.class, clazzId, start, start.plusMinutes(duration(minutes)), cidr);
+        } catch (DataIntegrityViolationException e) {
+            throw new IllegalArgumentException("机房网段无效，请检查地址及掩码");
+        }
+        var staff = roles.staffUserIds();
+        var roster = jdbc.query("""
+                SELECT u.id, u.username, u.realname FROM clazz_member cm JOIN users u ON u.id = cm.user_id
+                WHERE cm.clazz_id = ?
+                """, (rs, row) -> new Object[]{id, rs.getLong("id"), rs.getString("username"),
+                rs.getString("realname")}, clazzId).stream().filter(row -> !staff.contains(row[1])).toList();
+        if (roster.isEmpty()) throw new IllegalArgumentException("本班暂无可签到的学生");
+        jdbc.batchUpdate("""
+                INSERT INTO clazz_attendance_student (session_id, user_id, username, realname) VALUES (?, ?, ?, ?)
+                """, roster);
+        return id;
+    }
+
+    @Transactional
+    public void deadline(long clazzId, long id, boolean close, int minutes) {
+        requireManager(clazzId);
+        jdbc.queryForObject("SELECT id FROM clazz WHERE id = ? AND NOT deleted FOR UPDATE", Long.class, clazzId);
+        Session session = findSession(clazzId, id, true, true);
+        OffsetDateTime now = now();
+        if (!now.isBefore(session.deadline())) throw new IllegalArgumentException("签到已结束");
+        jdbc.update("UPDATE clazz_attendance SET deadline = ? WHERE id = ?",
+                close ? now : session.deadline().plusMinutes(duration(minutes)), id);
+    }
+
+    @Transactional
+    public void sign(long clazzId, long id, String rawSeat, String rawName, HttpServletRequest request) {
+        OffsetDateTime received = now();
+        Access access = access(clazzId);
+        Session session = findSession(clazzId, id, true, false);
+        if (!received.isBefore(session.deadline())) throw new IllegalArgumentException("签到已结束");
+        String seat = Normalizer.normalize(required(rawSeat, 32, "座位号"), Normalizer.Form.NFKC)
+                .strip().toUpperCase(Locale.ROOT);
+        seat = required(seat, 32, "座位号");
+        long userId = access.userId();
+        List<StudentSign> rows = jdbc.query("""
+                SELECT seat, signed_at, realname, reported_name FROM clazz_attendance_student WHERE session_id = ? AND user_id = ?
+                """, (rs, row) -> new StudentSign(rs.getString("seat"), time(rs, "signed_at"),
+                rs.getString("realname"), rs.getString("reported_name")), id, userId);
+        if (rows.isEmpty()) throw denied();
+        StudentSign previous = rows.getFirst();
+        if (previous.signedAt() != null && received.isBefore(previous.signedAt())) return;
+        if (seat.equals(previous.seat())) return;
+        String reportedName = previous.reportedName();
+        if (previous.seat() == null && (previous.realname() == null || previous.realname().isBlank())) {
+            reportedName = required(rawName, 60, "姓名");
+        }
+        if (previous.seat() == null) {
+            jdbc.update("""
+                    UPDATE clazz_attendance_student SET seat = ?, signed_at = ?, ip = CAST(? AS inet), reported_name = ?
+                    WHERE session_id = ? AND user_id = ?
+                    """, seat, received, clientIp(request), reportedName, id, userId);
+        } else {
+            jdbc.update("UPDATE clazz_attendance_student SET seat = ? WHERE session_id = ? AND user_id = ?", seat, id, userId);
+        }
+        change(id, userId, userId, "SEAT", previous.seat(), seat, null);
+    }
+
+    private record StudentSign(String seat, OffsetDateTime signedAt, String realname, String reportedName) {}
+
+    @Transactional
+    public void leave(long clazzId, Long sessionId, OffsetDateTime beginsAt, OffsetDateTime endsAt, String rawReason) {
+        Access access = access(clazzId);
+        if (access.manager()) throw denied();
+        if (sessionId == null) {
+            if (!access.member() || roles.staffUserIds().contains(access.userId())) throw denied();
+            if (beginsAt == null || endsAt == null || !beginsAt.isBefore(endsAt)) {
+                throw new IllegalArgumentException("请选择有效的请假时间范围");
+            }
+        } else {
+            findSession(clazzId, sessionId, false, false);
+            if (!Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM clazz_attendance_student WHERE session_id = ? AND user_id = ?)
+                    """, Boolean.class, sessionId, access.userId()))) throw denied();
+            beginsAt = null;
+            endsAt = null;
+        }
+        String reason = required(rawReason, 500, "请假原因");
+        jdbc.queryForObject("SELECT id FROM clazz WHERE id = ? AND NOT deleted FOR UPDATE", Long.class, clazzId);
+        if (Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM clazz_attendance_leave
+                WHERE clazz_id = ? AND user_id = ? AND status <> 'REJECTED'
+                AND session_id IS NOT DISTINCT FROM CAST(? AS bigint)
+                AND begins_at IS NOT DISTINCT FROM CAST(? AS timestamptz)
+                AND ends_at IS NOT DISTINCT FROM CAST(? AS timestamptz))
+                """, Boolean.class, clazzId, access.userId(), sessionId, beginsAt, endsAt))) {
+            throw new IllegalArgumentException("已有相同的请假申请");
+        }
+        jdbc.update("""
+                INSERT INTO clazz_attendance_leave (clazz_id, user_id, session_id, begins_at, ends_at, reason)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """, clazzId, access.userId(), sessionId, beginsAt, endsAt, reason);
+    }
+
+    public void review(long clazzId, long leaveId, boolean approved) {
+        Access access = requireManager(clazzId);
+        if (jdbc.update("""
+                UPDATE clazz_attendance_leave SET status = ?, reviewed_by = ?, reviewed_at = clock_timestamp()
+                WHERE clazz_id = ? AND id = ? AND status = 'PENDING'
+                """, approved ? "APPROVED" : "REJECTED", access.userId(), clazzId, leaveId) == 0) {
+            throw new IllegalArgumentException("请假申请不存在或已处理");
+        }
+    }
+
+    @Transactional
+    public void correct(long clazzId, long id, long studentId, String status, String rawReason) {
+        Access access = requireManager(clazzId);
+        findSession(clazzId, id, true, true);
+        String reason = required(rawReason, 500, "更正原因");
+        if (!"PRESENT".equals(status) && !"ABSENT".equals(status) && !"AUTO".equals(status)) {
+            throw new IllegalArgumentException("考勤结果无效");
+        }
+        List<String> previous = jdbc.query("""
+                SELECT correction FROM clazz_attendance_student WHERE session_id = ? AND user_id = ?
+                """, (rs, row) -> rs.getString(1), id, studentId);
+        if (previous.isEmpty()) throw new ResourceNotFoundException("本次签到无该学生");
+        String value = "AUTO".equals(status) ? null : status;
+        jdbc.update("UPDATE clazz_attendance_student SET correction = ? WHERE session_id = ? AND user_id = ?",
+                value, id, studentId);
+        change(id, studentId, access.userId(), "CORRECTION", previous.getFirst(), value, reason);
+    }
+
+    public List<Change> changes(long clazzId, long id, long studentId) {
+        requireManager(clazzId);
+        findSession(clazzId, id, false, true);
+        return jdbc.query("""
+                SELECT * FROM clazz_attendance_change WHERE session_id = ? AND user_id = ? ORDER BY id DESC
+                """, (rs, row) -> new Change(rs.getLong("actor_id"), rs.getString("action"),
+                rs.getString("previous_value"), rs.getString("new_value"), rs.getString("reason"),
+                time(rs, "created_at")), id, studentId);
+    }
+
+    private void change(long id, long studentId, long actorId, String action, String previous, String value, String reason) {
+        jdbc.update("""
+                INSERT INTO clazz_attendance_change (session_id, user_id, actor_id, action, previous_value, new_value, reason)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, id, studentId, actorId, action, previous, value, reason);
+    }
+
+    private Access access(long clazzId) {
+        CurrentUser user = AuthUtils.requireUser();
+        return jdbc.query("""
+                SELECT c.owner_id, EXISTS (SELECT 1 FROM clazz_member m WHERE m.clazz_id = c.id AND m.user_id = ?) AS member
+                FROM clazz c WHERE c.id = ? AND NOT c.deleted
+                """, (rs, row) -> {
+            boolean member = rs.getBoolean("member");
+            boolean owner = rs.getLong("owner_id") == user.id();
+            boolean manager = PermissionService.has(user, PermKeys.CLAZZ_MEMBER)
+                    && (PermissionService.has(user, PermKeys.CLAZZ_EDIT_ANY)
+                    || (owner && PermissionService.has(user, PermKeys.CLAZZ_EDIT_OWN))
+                    || (member && user.hasPermission(PermKeys.IDENTITY_TEACHER)));
+            return new Access(user.id(), manager, member);
+        }, user.id(), clazzId).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("班级不存在"));
+    }
+
+    private Access requireManager(long clazzId) {
+        Access access = access(clazzId);
+        if (!access.manager()) throw denied();
+        return access;
+    }
+
+    private Session findSession(long clazzId, long id, boolean lock, boolean manager) {
+        String sql = "SELECT * FROM clazz_attendance WHERE clazz_id = ? AND id = ?";
+        if (lock) sql += " FOR UPDATE";
+        return jdbc.query(sql, (rs, row) -> session(rs, manager), clazzId, id).stream().findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("签到场次不存在"));
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        String peer = request.getRemoteAddr();
+        if (peer.equals(trustedProxy)) {
+            String address = request.getHeader("X-Real-IP");
+            if (address != null && address.length() <= 45 && address.matches("[0-9.]+|[0-9a-fA-F:.]*:[0-9a-fA-F:.]*")) {
+                return address;
+            }
+        }
+        return peer;
+    }
+
+    private OffsetDateTime now() {
+        return jdbc.queryForObject("SELECT clock_timestamp()", (rs, row) -> rs.getObject(1, OffsetDateTime.class));
+    }
+
+    private static Session session(ResultSet rs, boolean manager) throws SQLException {
+        return new Session(rs.getLong("id"), time(rs, "started_at"), time(rs, "deadline"),
+                manager ? rs.getString("network") : null);
+    }
+
+    private static Student student(ResultSet rs, boolean open, boolean manager) throws SQLException {
+        OffsetDateTime signed = time(rs, "signed_at");
+        boolean conflict = rs.getBoolean("seat_conflict");
+        boolean mismatch = rs.getBoolean("network_mismatch");
+        String status = rs.getString("correction");
+        if (status == null) {
+            if (rs.getBoolean("approved")) status = "LEAVE";
+            else if (signed != null) status = conflict || mismatch || rs.getString("reported_name") != null ? "VERIFY" : "PRESENT";
+            else if (rs.getBoolean("pending")) status = "PENDING";
+            else status = open ? "WAITING" : "ABSENT";
+        }
+        String reportedName = rs.getString("reported_name");
+        return new Student(rs.getLong("user_id"), rs.getString("username"),
+                reportedName == null ? rs.getString("realname") : reportedName,
+                rs.getString("seat"), signed, manager ? rs.getString("address") : null, status,
+                reportedName != null, conflict, mismatch, manager && rs.getBoolean("shared_ip"));
+    }
+
+    private static OffsetDateTime time(ResultSet rs, String key) throws SQLException {
+        return rs.getObject(key, OffsetDateTime.class);
+    }
+
+    private static int duration(int minutes) {
+        if (minutes < 1 || minutes > 60) throw new IllegalArgumentException("签到时长须为 1–60 分钟");
+        return minutes;
+    }
+
+    private static String required(String value, int max, String label) {
+        String trimmed = value == null ? "" : value.strip();
+        if (trimmed.isEmpty() || trimmed.length() > max || trimmed.indexOf(0) >= 0) {
+            throw new IllegalArgumentException(label + "须为 1–" + max + " 个字符");
+        }
+        return trimmed;
+    }
+
+    private static AccessDeniedException denied() {
+        return new AccessDeniedException("无权操作本班考勤");
+    }
+}

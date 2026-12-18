@@ -55,6 +55,12 @@ const routes: RouteRecordRaw[] = [
         // 146：首页对未登录游客开放浏览（守卫按 meta.public 直接放行）
         meta: { title: '首页', public: true, guestOpen: true },
       },
+      {
+        path: 'attendance',
+        name: 'clazz-attendance',
+        component: () => import('@/views/ClazzAttendance.vue'),
+        meta: { title: '班级考勤' },
+      },
       // ---- 题库 ----
       {
         path: 'problems',

@@ -72,3 +72,5 @@ python3 scripts/release.py "release/<提交哈希>"
 发布脚本会校验文件摘要，备份原后端 JAR 和前端首页，更新后端并检查 HTTP 健康状态，然后切换前端入口。旧静态资源会保留。相同文件名的资源若内容冲突，发布会中止。需要回退时，将发布输出给出的备份目录作为同一脚本的参数。
 
 GitHub `main` 同步和生产发布是两个操作。发布脚本只处理应用文件。涉及数据库变更时，应按当前数据库版本核对 SQL，在测试库验证后单独安排备份、迁移和回退。近期变更可参考 [班级分组](ojtime-web/src/main/resources/schema-clazz-group.sql)、[判题轮次](ojtime-web/src/main/resources/schema-judge-attempt.sql) 和 [对战](ojtime-web/src/main/resources/schema-duel-match.sql)。
+
+班级考勤首次发布前，在目标数据库执行 [考勤迁移](ojtime-web/src/main/resources/schema-clazz-attendance.sql)。签到 IP 默认取后端连接的对端地址。若由单个反向代理直连后端，可将 `OJTIME_ATTENDANCE_TRUSTED_PROXY` 设为该代理的对端地址，并确保代理用它实际看到的客户端地址覆盖 `X-Real-IP`。例如 Nginx 可设置 `proxy_set_header X-Real-IP $remote_addr;`。当机房与代理之间存在 NAT 时，代理看到的是 NAT 出口地址。

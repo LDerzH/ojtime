@@ -396,8 +396,11 @@ onMounted(() => {
         <el-table-column label="创建时间" width="160">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="300" fixed="right">
+        <el-table-column label="操作" width="340" fixed="right">
           <template #default="{ row }">
+            <router-link :to="{ name: 'clazz-attendance', query: { clazz: row.id } }">
+              <el-button size="small">考勤</el-button>
+            </router-link>
             <el-button v-if="canEditRow(row)" size="small" :icon="Edit" @click="openEdit(row)">编辑</el-button>
             <el-button v-if="canMemberRow(row)" size="small" :icon="User" @click="openMembers(row)">成员</el-button>
             <!-- 2026-11-18 plan 未上线，勾选讲授按钮摘除：<el-button v-if="canTeachRow(row as ClazzListItemVO)" size="small" type="success" plain @click="openTaught(row as ClazzListItemVO)">勾选讲授</el-button> -->
