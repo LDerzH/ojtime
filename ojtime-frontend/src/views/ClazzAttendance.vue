@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listClazz } from '@/api/clazz'
 import { attendanceApi } from '@/api/attendance'
+import { useUserStore } from '@/stores/user'
 import type {
   AttendanceChange, AttendanceCorrection, AttendanceDetail, AttendanceOverview,
   AttendanceSession, AttendanceStatus, AttendanceStudent,
@@ -12,8 +13,14 @@ import type { ClazzListItemVO } from '@/types/api'
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
 const classes = ref<ClazzListItemVO[]>([])
 const classId = ref<number>()
+const defaultClassId = ref<number>()
+const defaultClassKey = computed(() => {
+  const userId = userStore.userInfo?.id
+  return userId == null ? undefined : `ojtime.attendance.defaultClass.${userId}`
+})
 const overview = ref<AttendanceOverview>()
 const detail = ref<AttendanceDetail>()
 const olderSessions = ref<AttendanceSession[]>([])
@@ -124,9 +131,35 @@ function reloadPage() {
 }
 
 function selectClass(id: number) {
-  classId.value = id
-  void router.replace({ query: { clazz: String(id) } })
+  void router.replace({ query: { ...route.query, clazz: String(id) } })
 }
+
+function saveDefaultClass() {
+  const key = defaultClassKey.value
+  const selected = currentClass.value
+  if (!key || !selected) return
+  try {
+    localStorage.setItem(key, String(selected.id))
+    defaultClassId.value = selected.id
+    ElMessage.success(`已将「${selected.name}」设为默认班级`)
+  } catch {
+    ElMessage.error('当前浏览器无法保存默认班级')
+  }
+}
+
+watch([() => route.query.clazz, defaultClassKey, loadingClasses], ([requested, key, loading]) => {
+  if (loading) return
+  let saved: string | null = null
+  try {
+    if (key) saved = localStorage.getItem(key)
+  } catch {
+    // Storage can be unavailable in some browser sessions.
+  }
+  defaultClassId.value = classes.value.find(item => String(item.id) === saved)?.id
+  const requestedClass = classes.value.find(item => String(item.id) === requested)
+  const teachingClass = classes.value.find(item => item.myRole === 'owner' || item.myRole === 'teacher')
+  classId.value = requestedClass?.id ?? defaultClassId.value ?? teachingClass?.id ?? classes.value[0]?.id
+})
 
 function selectSession(id: number) {
   pinnedSession.value = id
@@ -264,8 +297,6 @@ onMounted(async () => {
       total = data.items.length === 0 ? classes.value.length : data.total
       page++
     } while (classes.value.length < total)
-    const requested = Number(route.query.clazz)
-    classId.value = classes.value.find(item => item.id === requested)?.id ?? classes.value[0]?.id
   } catch { loadError.value = true }
   finally { loadingClasses.value = false }
 })
@@ -280,10 +311,16 @@ onBeforeUnmount(() => {
   <main class="attendance-page">
     <header class="attendance-heading">
       <h1>班级考勤</h1>
-      <el-select v-if="classes.length" :model-value="classId" :disabled="busy" filterable aria-label="选择班级"
-        placeholder="选择班级" @change="selectClass">
-        <el-option v-for="item in classes" :key="item.id" :label="item.name" :value="item.id" />
-      </el-select>
+      <div v-if="classes.length" class="attendance-actions">
+        <el-select :model-value="classId" :disabled="busy" filterable aria-label="选择班级"
+          placeholder="选择班级" @change="selectClass">
+          <el-option v-for="item in classes" :key="item.id" :label="item.name" :value="item.id" />
+        </el-select>
+        <template v-if="defaultClassKey && currentClass">
+          <el-tag v-if="classId === defaultClassId" type="info">默认班级</el-tag>
+          <el-button v-else :disabled="busy" @click="saveDefaultClass">设为默认班级</el-button>
+        </template>
+      </div>
     </header>
 
     <el-alert v-if="loadError" title="考勤加载失败" type="error" :closable="false">
@@ -489,7 +526,7 @@ onBeforeUnmount(() => {
 .attendance-heading, .attendance-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .attendance-heading { justify-content: space-between; }
 .attendance-heading h1 { margin: 0; font-size: 24px; }
-.attendance-actions .el-select, .attendance-heading .el-select { width: min(100%, 260px); }
+.attendance-actions .el-select { width: min(100%, 260px); }
 .attendance-actions .el-button { margin-left: 0; }
 .attendance-row { margin-bottom: 12px; }
 .attendance-note { color: var(--el-text-color-secondary); font-size: 13px; }
