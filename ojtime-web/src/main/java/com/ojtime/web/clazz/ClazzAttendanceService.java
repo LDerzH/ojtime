@@ -125,7 +125,9 @@ public class ClazzAttendanceService {
                     SELECT s.*, host(s.ip) AS address,
                         s.seat IS NOT NULL AND count(*) OVER (PARTITION BY s.seat) > 1 AS seat_conflict,
                         s.ip IS NOT NULL AND a.network IS NOT NULL AND NOT (s.ip <<= a.network) AS network_mismatch,
-                        s.ip IS NOT NULL AND count(*) OVER (PARTITION BY s.ip) > 1 AS shared_ip,
+                        s.ip IS NOT NULL AND count(*) OVER (PARTITION BY s.ip) > 1
+                            AND (SELECT count(DISTINCT s2.ip) FROM clazz_attendance_student s2
+                                WHERE s2.session_id = s.session_id AND s2.ip IS NOT NULL) > 1 AS shared_ip,
                         EXISTS (SELECT 1 FROM clazz_attendance_leave l
                             WHERE l.clazz_id = a.clazz_id AND l.user_id = s.user_id AND l.status = 'APPROVED'
                             AND (l.session_id = a.id OR (a.started_at >= l.begins_at AND a.started_at < l.ends_at))) AS approved,

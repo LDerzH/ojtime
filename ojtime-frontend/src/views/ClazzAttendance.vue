@@ -336,7 +336,8 @@ onBeforeUnmount(() => {
             <el-button type="danger" plain :disabled="busy" @click="updateDeadline(true)">提前结束</el-button>
           </div>
           <p class="attendance-note">
-            IP 为服务端看到的地址。机房共用出口时，多个座位可能显示同一 IP。
+            IP 为服务端看到的出口地址。全班经同一机房/校园网出口签到时会显示同一 IP，属正常现象，不记为「共享 IP」异常；
+            仅当本次点名出现多个不同出口 IP、且其中个别 IP 被多人共用时才提示「共享 IP」。
             <span v-if="detail.session.network">机房网段 {{ detail.session.network }}。</span>
           </p>
           <el-table :data="detail.students" row-key="userId" empty-text="本次点名无学生">
