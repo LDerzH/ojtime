@@ -16,6 +16,8 @@ export interface AttendanceStudent {
   realname: string | null
   seat: string | null
   signedAt: string | null
+  loginAt: string | null
+  loginAfterStart: boolean
   ip: string | null
   status: AttendanceStatus
   reportedName: boolean

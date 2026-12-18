@@ -26,6 +26,7 @@ import java.util.Locale;
 public class ClazzAttendanceService {
     public record Session(long id, OffsetDateTime startedAt, OffsetDateTime deadline, String network) {}
     public record Student(long userId, String username, String realname, String seat, OffsetDateTime signedAt,
+                          OffsetDateTime loginAt, boolean loginAfterStart,
                           String ip, String status, boolean reportedName, boolean seatConflict, boolean networkMismatch, boolean sharedIp) {}
     public record Leave(long id, long userId, String username, String realname, Long sessionId,
                         OffsetDateTime beginsAt, OffsetDateTime endsAt, String reason, String status) {}
@@ -123,6 +124,8 @@ public class ClazzAttendanceService {
         List<Student> students = jdbc.query("""
                 WITH signals AS (
                     SELECT s.*, host(s.ip) AS address,
+                        COALESCE(s.login_at, u.last_login_at) AS effective_login_at,
+                        s.signed_at IS NOT NULL AND s.login_at IS NOT NULL AND s.login_at > a.started_at AS login_after_start,
                         s.seat IS NOT NULL AND count(*) OVER (PARTITION BY s.seat) > 1 AS seat_conflict,
                         s.ip IS NOT NULL AND a.network IS NOT NULL AND NOT (s.ip <<= a.network) AS network_mismatch,
                         s.ip IS NOT NULL AND count(*) OVER (PARTITION BY s.ip) > 1
@@ -135,6 +138,7 @@ public class ClazzAttendanceService {
                             WHERE l.clazz_id = a.clazz_id AND l.user_id = s.user_id AND l.status = 'PENDING'
                             AND (l.session_id = a.id OR (a.started_at >= l.begins_at AND a.started_at < l.ends_at))) AS pending
                     FROM clazz_attendance_student s JOIN clazz_attendance a ON a.id = s.session_id
+                    LEFT JOIN users u ON u.id = s.user_id
                     WHERE s.session_id = ?
                 )
                 SELECT * FROM signals WHERE CAST(? AS bigint) IS NULL OR user_id = ? ORDER BY username, user_id
@@ -214,9 +218,10 @@ public class ClazzAttendanceService {
         }
         if (previous.seat() == null) {
             jdbc.update("""
-                    UPDATE clazz_attendance_student SET seat = ?, signed_at = ?, ip = CAST(? AS inet), reported_name = ?
+                    UPDATE clazz_attendance_student SET seat = ?, signed_at = ?, ip = CAST(? AS inet), reported_name = ?,
+                        login_at = (SELECT last_login_at FROM users WHERE id = ?)
                     WHERE session_id = ? AND user_id = ?
-                    """, seat, received, clientIp(request), reportedName, id, userId);
+                    """, seat, received, clientIp(request), reportedName, userId, id, userId);
         } else {
             jdbc.update("UPDATE clazz_attendance_student SET seat = ? WHERE session_id = ? AND user_id = ?", seat, id, userId);
         }
@@ -395,7 +400,8 @@ public class ClazzAttendanceService {
         String reportedName = rs.getString("reported_name");
         return new Student(rs.getLong("user_id"), rs.getString("username"),
                 reportedName == null ? rs.getString("realname") : reportedName,
-                rs.getString("seat"), signed, manager ? rs.getString("address") : null, status,
+                rs.getString("seat"), signed, manager ? time(rs, "effective_login_at") : null,
+                manager && rs.getBoolean("login_after_start"), manager ? rs.getString("address") : null, status,
                 reportedName != null, conflict, mismatch, manager && rs.getBoolean("shared_ip"));
     }
 

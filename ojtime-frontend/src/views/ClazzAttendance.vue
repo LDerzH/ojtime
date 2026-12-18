@@ -76,6 +76,7 @@ function anomalies(row: AttendanceStudent) {
     row.seatConflict && '座位冲突',
     row.networkMismatch && '网段不符',
     row.sharedIp && '共享 IP',
+    row.loginAfterStart && '开签后登录',
   ].filter(Boolean).join('、')
 }
 
@@ -238,6 +239,7 @@ async function exportAttendance() {
       班级: className, 学生ID: row.userId, 用户名: row.username, 姓名: row.realname ?? '',
       点名时间: dateText(data.session.startedAt), 截止时间: dateText(data.session.deadline),
       签到时间: row.signedAt ? dateText(row.signedAt) : '', 座位号: row.seat ?? '',
+      登录时间: row.loginAt ? dateText(row.loginAt) : '',
       考勤状态: labels[row.status], 异常提示: anomalies(row),
     }))
     const book = xlsx.utils.book_new()
@@ -339,6 +341,7 @@ onBeforeUnmount(() => {
             IP 为服务端看到的出口地址。全班经同一机房/校园网出口签到时会显示同一 IP，属正常现象，不记为「共享 IP」异常；
             仅当本次点名出现多个不同出口 IP、且其中个别 IP 被多人共用时才提示「共享 IP」。
             <span v-if="detail.session.network">机房网段 {{ detail.session.network }}。</span>
+            登录时间为学生最近一次输入密码登录的时间（在签到时记录）；若晚于点名开始时间会提示「开签后登录」，可能为他人代签，请结合座位号、IP 等核实。学生一直保持登录状态时，登录时间可能早于点名。
           </p>
           <el-table :data="detail.students" row-key="userId" empty-text="本次点名无学生">
             <el-table-column prop="username" label="用户名" min-width="115" />
@@ -346,6 +349,9 @@ onBeforeUnmount(() => {
             <el-table-column prop="seat" label="座位号" min-width="85" />
             <el-table-column label="签到时间" min-width="145">
               <template #default="{ row }">{{ dateText(row.signedAt) }}</template>
+            </el-table-column>
+            <el-table-column label="登录时间" min-width="145">
+              <template #default="{ row }">{{ dateText(row.loginAt) }}</template>
             </el-table-column>
             <el-table-column prop="ip" label="签到 IP" min-width="145" show-overflow-tooltip />
             <el-table-column label="状态" min-width="86">
