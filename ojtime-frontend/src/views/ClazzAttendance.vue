@@ -2,12 +2,12 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Download, InfoFilled, Star, Timer } from '@element-plus/icons-vue'
+import { Calendar, Download, InfoFilled, Star, Timer } from '@element-plus/icons-vue'
 import { listClazz } from '@/api/clazz'
 import { attendanceApi } from '@/api/attendance'
 import { useUserStore } from '@/stores/user'
 import type {
-  AttendanceChange, AttendanceCorrection, AttendanceDetail, AttendanceOverview,
+  AttendanceChange, AttendanceCorrection, AttendanceDetail, AttendanceLeave, AttendanceOverview,
   AttendanceSession, AttendanceStatus, AttendanceStudent,
 } from '@/api/attendance'
 import type { ClazzListItemVO } from '@/types/api'
@@ -35,6 +35,8 @@ const extraMinutes = ref(2)
 const network = ref('')
 const seat = ref('')
 const name = ref('')
+const leaveReviewOpen = ref(false)
+const leaveReviewFilter = ref<'pending' | 'all'>('pending')
 const leaveOpen = ref(false)
 const leaveSession = ref<number | null>(null)
 const leaveRange = ref<Date[] | null>(null)
@@ -55,6 +57,7 @@ const labels: Record<AttendanceStatus, string> = {
   PRESENT: '已签到', LEAVE: '已请假', VERIFY: '待核实', PENDING: '待审批', ABSENT: '旷课', WAITING: '未签到',
 }
 const leaveLabels = { PENDING: '待审批', APPROVED: '已批准', REJECTED: '已驳回' }
+const leaveTypes = { PENDING: 'warning', APPROVED: 'success', REJECTED: 'info' } as const
 const statusOrder: AttendanceStatus[] = ['PRESENT', 'WAITING', 'LEAVE', 'PENDING', 'VERIFY', 'ABSENT']
 const statusTypes = {
   PRESENT: 'success', WAITING: 'info', LEAVE: 'primary', PENDING: 'warning', VERIFY: 'warning', ABSENT: 'danger',
@@ -76,10 +79,33 @@ const counts = computed(() => {
   for (const row of detail.value?.students ?? []) result.set(row.status, (result.get(row.status) ?? 0) + 1)
   return result
 })
-const pendingLeaves = computed(() => overview.value?.leaves.filter(leave => leave.status === 'PENDING').length ?? 0)
+const pendingLeaves = computed(() => overview.value?.leaves.filter(leave => leave.status === 'PENDING') ?? [])
+const reviewLeaves = computed(() => leaveReviewFilter.value === 'pending' ? pendingLeaves.value : overview.value?.leaves ?? [])
+const sessionDates = computed(() => new Map(sessionOptions.value.map(session => [session.id, session.startedAt])))
 
 function dateText(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—'
+}
+
+function openLeaveReview() {
+  leaveReviewFilter.value = 'pending'
+  leaveReviewOpen.value = true
+}
+
+function leaveSessionLabel(id: number) {
+  const startedAt = sessionDates.value.get(id)
+  return startedAt ? dateText(startedAt) : `点名场次 #${id}`
+}
+
+function viewLeaveSession(id: number) {
+  leaveReviewOpen.value = false
+  selectSession(id)
+}
+
+function reviewLeave(leave: AttendanceLeave, approved: boolean) {
+  const id = classId.value
+  if (!id || !overview.value?.manager || leave.status !== 'PENDING') return
+  void act(() => attendanceApi(id).review(leave.id, approved), approved ? '已批准请假' : '已驳回请假')
 }
 
 function anomalies(row: AttendanceStudent) {
@@ -122,6 +148,7 @@ watch(classId, () => {
   loadError.value = false
   network.value = ''
   leaveOpen.value = false
+  leaveReviewOpen.value = false
   correctionOpen.value = false
   changesOpen.value = false
   void refresh()
@@ -331,6 +358,10 @@ onBeforeUnmount(() => {
             </span>
             <el-button v-else text :icon="Star" :disabled="busy" @click="saveDefaultClass">设为默认班级</el-button>
           </template>
+          <el-button v-if="overview?.manager" :icon="Calendar"
+            :type="pendingLeaves.length ? 'primary' : 'default'" plain @click="openLeaveReview">
+            请假审核<span v-if="pendingLeaves.length"> · {{ pendingLeaves.length }}</span>
+          </el-button>
         </div>
       </header>
 
@@ -469,23 +500,19 @@ onBeforeUnmount(() => {
         </template>
       </el-card>
 
-      <el-card shadow="never" class="attendance-panel">
+      <el-card v-if="!overview.manager" shadow="never" class="attendance-panel">
         <template #header>
           <div class="attendance-actions">
             <h2>请假申请</h2>
-            <el-tag v-if="pendingLeaves" type="warning">待审批 {{ pendingLeaves }}</el-tag>
-            <el-button v-if="!overview.manager" :disabled="busy" @click="openLeave(null)">按时间请假</el-button>
+            <el-tag v-if="pendingLeaves.length" type="warning">待审批 {{ pendingLeaves.length }}</el-tag>
+            <el-button :disabled="busy" @click="openLeave(null)">按时间请假</el-button>
           </div>
         </template>
         <el-table :data="overview.leaves" row-key="id" empty-text="暂无请假申请" class="attendance-table">
-          <el-table-column v-if="overview.manager" label="学生" min-width="100">
-            <template #default="{ row }">{{ row.realname || row.username }}</template>
-          </el-table-column>
           <el-table-column label="请假时间" min-width="215">
             <template #default="{ row }">
               <el-button v-if="row.sessionId" link type="primary" :disabled="busy" @click="selectSession(row.sessionId)">
-                {{ sessionOptions.find(item => item.id === row.sessionId)
-                  ? dateText(sessionOptions.find(item => item.id === row.sessionId)?.startedAt) : `点名场次 #${row.sessionId}` }}
+                {{ leaveSessionLabel(row.sessionId) }}
               </el-button>
               <span v-else>{{ dateText(row.beginsAt) }} 至 {{ dateText(row.endsAt) }}</span>
             </template>
@@ -494,19 +521,47 @@ onBeforeUnmount(() => {
           <el-table-column label="状态" min-width="90">
             <template #default="{ row }">{{ leaveLabels[row.status as keyof typeof leaveLabels] }}</template>
           </el-table-column>
-          <el-table-column v-if="overview.manager" label="审批" min-width="115">
-            <template #default="{ row }">
-              <template v-if="row.status === 'PENDING'">
-                <el-button link type="success" :disabled="busy || !classId"
-                  @click="act(() => attendanceApi(classId!).review(row.id, true), '已批准请假')">批准</el-button>
-                <el-button link type="danger" :disabled="busy || !classId"
-                  @click="act(() => attendanceApi(classId!).review(row.id, false), '已驳回请假')">驳回</el-button>
-              </template>
-            </template>
-          </el-table-column>
         </el-table>
       </el-card>
     </template>
+
+    <el-drawer v-model="leaveReviewOpen" title="请假审核" size="min(100vw, 520px)" append-to-body>
+      <template #header>
+        <div class="leave-review-heading">
+          <h2>请假审核</h2>
+          <p>{{ currentClass?.name }}</p>
+        </div>
+      </template>
+      <div v-if="overview?.manager" class="leave-review">
+        <el-radio-group v-model="leaveReviewFilter" aria-label="筛选请假申请">
+          <el-radio-button value="pending">待审批{{ pendingLeaves.length ? `（${pendingLeaves.length}）` : '' }}</el-radio-button>
+          <el-radio-button value="all">全部记录</el-radio-button>
+        </el-radio-group>
+        <el-empty v-if="!reviewLeaves.length" :image-size="68"
+          :description="leaveReviewFilter === 'pending' ? '暂无待审批申请' : '暂无请假记录'" />
+        <ul v-else class="leave-review-list">
+          <li v-for="leave in reviewLeaves" :key="leave.id" class="leave-review-item">
+            <div class="leave-review-summary">
+              <div>
+                <strong>{{ leave.realname || leave.username }}</strong>
+                <small v-if="leave.realname">{{ leave.username }}</small>
+              </div>
+              <el-tag :type="leaveTypes[leave.status]" round>{{ leaveLabels[leave.status] }}</el-tag>
+            </div>
+            <p class="leave-review-time">
+              <el-button v-if="leave.sessionId != null" link type="primary" :disabled="busy"
+                @click="viewLeaveSession(leave.sessionId)">{{ leaveSessionLabel(leave.sessionId) }}</el-button>
+              <span v-else>{{ dateText(leave.beginsAt) }} 至 {{ dateText(leave.endsAt) }}</span>
+            </p>
+            <p class="leave-review-reason">{{ leave.reason }}</p>
+            <div v-if="leave.status === 'PENDING'" class="leave-review-actions">
+              <el-button plain type="danger" :disabled="busy" @click="reviewLeave(leave, false)">驳回</el-button>
+              <el-button type="primary" :disabled="busy" @click="reviewLeave(leave, true)">批准</el-button>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </el-drawer>
 
     <el-dialog v-model="leaveOpen" title="提交请假" width="min(94vw, 480px)">
       <el-form label-position="top" @submit.prevent="submitLeave">
@@ -668,6 +723,18 @@ onBeforeUnmount(() => {
 .attendance-secondary { display: block; color: var(--el-text-color-secondary); font-size: 12px; }
 .attendance-time { font-variant-numeric: tabular-nums; }
 .attendance-anomaly { color: var(--el-color-warning-dark-2); }
+
+.leave-review-heading h2 { margin: 0; color: var(--el-text-color-primary); font-size: 20px; }
+.leave-review-heading p { margin: 5px 0 0; color: var(--el-text-color-secondary); font-size: 13px; }
+.leave-review { display: grid; gap: 14px; }
+.leave-review-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.leave-review-item { min-width: 0; padding: 14px; border: 1px solid var(--el-border-color-light); border-radius: 10px; }
+.leave-review-summary { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.leave-review-summary div { min-width: 0; overflow-wrap: anywhere; }
+.leave-review-summary small { display: block; margin-top: 2px; color: var(--el-text-color-secondary); }
+.leave-review-time { margin: 8px 0 0; color: var(--el-text-color-secondary); font-size: 13px; }
+.leave-review-reason { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.leave-review-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
 
 @media (max-width: 640px) {
   .attendance-page { gap: 12px; }
