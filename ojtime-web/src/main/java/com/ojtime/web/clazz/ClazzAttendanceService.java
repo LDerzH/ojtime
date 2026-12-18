@@ -31,6 +31,9 @@ public class ClazzAttendanceService {
                         OffsetDateTime beginsAt, OffsetDateTime endsAt, String reason, String status) {}
     public record Overview(boolean manager, Long activeId, List<Session> sessions, List<Leave> leaves) {}
     public record Detail(Session session, boolean open, OffsetDateTime serverNow, List<Student> students) {}
+    public record ActiveAttendance(long clazzId, String clazzName, long sessionId, OffsetDateTime startedAt,
+                                   OffsetDateTime deadline, OffsetDateTime serverNow, String seat, String realname,
+                                   OffsetDateTime signedAt, String status) {}
     public record Change(long actorId, String action, String previousValue, String newValue, String reason,
                          OffsetDateTime createdAt) {}
     private record Access(long userId, boolean manager, boolean member) {}
@@ -44,6 +47,39 @@ public class ClazzAttendanceService {
         this.jdbc = jdbc;
         this.roles = roles;
         this.trustedProxy = trustedProxy;
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<ActiveAttendance> active() {
+        CurrentUser user = AuthUtils.requireUser();
+        OffsetDateTime now = now();
+        return jdbc.query("""
+                SELECT a.id AS session_id, a.clazz_id, c.name AS clazz_name, a.started_at, a.deadline,
+                    s.seat, s.realname, s.signed_at, s.correction,
+                    EXISTS (SELECT 1 FROM clazz_attendance_leave l
+                        WHERE l.clazz_id = a.clazz_id AND l.user_id = s.user_id AND l.status = 'APPROVED'
+                        AND (l.session_id = a.id OR (a.started_at >= l.begins_at AND a.started_at < l.ends_at))) AS approved,
+                    EXISTS (SELECT 1 FROM clazz_attendance_leave l
+                        WHERE l.clazz_id = a.clazz_id AND l.user_id = s.user_id AND l.status = 'PENDING'
+                        AND (l.session_id = a.id OR (a.started_at >= l.begins_at AND a.started_at < l.ends_at))) AS pending
+                FROM clazz_attendance_student s
+                JOIN clazz_attendance a ON a.id = s.session_id
+                JOIN clazz c ON c.id = a.clazz_id AND NOT c.deleted
+                WHERE s.user_id = ? AND a.deadline > clock_timestamp()
+                ORDER BY a.id
+                """, (rs, row) -> {
+            OffsetDateTime signed = time(rs, "signed_at");
+            String status = rs.getString("correction");
+            if (status == null) {
+                if (rs.getBoolean("approved")) status = "LEAVE";
+                else if (signed != null) status = "PRESENT";
+                else if (rs.getBoolean("pending")) status = "PENDING";
+                else status = "WAITING";
+            }
+            return new ActiveAttendance(rs.getLong("clazz_id"), rs.getString("clazz_name"),
+                    rs.getLong("session_id"), time(rs, "started_at"), time(rs, "deadline"), now,
+                    rs.getString("seat"), rs.getString("realname"), signed, status);
+        }, user.id());
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

@@ -59,7 +59,8 @@ const routes: RouteRecordRaw[] = [
         path: 'attendance',
         name: 'clazz-attendance',
         component: () => import('@/views/ClazzAttendance.vue'),
-        meta: { title: '班级考勤' },
+        // 考勤管理仅教师/管理员可见；学生只在教师发起签到时通过强制弹窗签到
+        meta: { title: '班级考勤', perm: ['identity.teacher', 'identity.admin'] },
       },
       // ---- 题库 ----
       {

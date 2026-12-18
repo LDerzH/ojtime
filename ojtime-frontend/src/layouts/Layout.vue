@@ -10,6 +10,7 @@ import AnnouncePopup from '@/components/AnnouncePopup.vue'
 import PmToast from '@/components/PmToast.vue'
 import { useDuelSession } from '@/composables/useDuelSession'
 import ForceNoticePopup from '@/components/ForceNoticePopup.vue'
+import AttendancePopup from '@/components/AttendancePopup.vue'
 
 /**
  * 全站布局外壳：顶部导航条（AppHeader）+ 通栏内容区 + 全站页脚（AppFooter）+ 右下角 AI 悬浮气泡。
@@ -88,6 +89,9 @@ async function backToOwner() {
 
     <!-- 强制弹窗消息（不可关闭，必须点「我已知晓」） -->
     <ForceNoticePopup v-if="userStore.isLoggedIn" />
+
+    <!-- 课堂签到强制弹窗（教师发起签到后出现，完成签到或签到结束才消失） -->
+    <AttendancePopup v-if="userStore.isLoggedIn" />
 
     <!-- 公告进站弹窗（阶段176；仅登录用户，有未读待弹公告时弹出一次） -->
     <AnnouncePopup v-if="userStore.isLoggedIn" />

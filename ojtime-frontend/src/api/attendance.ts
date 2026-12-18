@@ -58,6 +58,24 @@ export interface AttendanceChange {
   createdAt: string
 }
 
+export interface ActiveAttendance {
+  clazzId: number
+  clazzName: string
+  sessionId: number
+  startedAt: string
+  deadline: string
+  serverNow: string
+  seat: string | null
+  realname: string | null
+  signedAt: string | null
+  status: AttendanceStatus
+}
+
+/** 当前登录学生正在进行的签到（全站轮询用，未登录或后端异常时返回空数组）。 */
+export function activeAttendance() {
+  return request.get<unknown, ActiveAttendance[]>('/attendance/active')
+}
+
 export function attendanceApi(clazzId: number) {
   const root = `/clazz/${clazzId}/attendance`
   const session = (id: number) => `${root}/sessions/${id}`
