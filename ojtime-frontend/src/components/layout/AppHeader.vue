@@ -523,6 +523,12 @@ async function onRenamed() {
                   </el-tag>
                 </RLink>
               </el-dropdown-item>
+              <el-dropdown-item v-if="userStore.isTeacherIdentity">
+                <RLink :to="{ name: 'clazz-attendance' }" class="dd-link">
+                  <el-icon class="dd-icon"><Calendar /></el-icon>
+                  班级签到
+                </RLink>
+              </el-dropdown-item>
               <el-dropdown-item v-if="!userStore.isTeacherIdentity" :icon="Calendar" @click="leaveDialogOpen = true">
                 我的请假
               </el-dropdown-item>
@@ -631,6 +637,14 @@ async function onRenamed() {
           <el-tag v-if="realnameUnfinished" size="small" type="warning" effect="plain">
             未完成
           </el-tag>
+        </RLink>
+        <RLink
+          v-if="userStore.isTeacherIdentity"
+          :to="{ name: 'clazz-attendance' }"
+          class="drawer-link"
+          @click="menuOpen = false"
+        >
+          班级签到
         </RLink>
         <button v-if="!userStore.isTeacherIdentity" class="drawer-link" type="button" @click="openLeaveFromMenu">
           我的请假
