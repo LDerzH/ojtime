@@ -27,7 +27,8 @@ public class ClazzAttendanceService {
     public record Session(long id, OffsetDateTime startedAt, OffsetDateTime deadline, String network) {}
     public record Student(long userId, String username, String realname, String seat, OffsetDateTime signedAt,
                           OffsetDateTime loginAt, boolean loginAfterStart,
-                          String ip, String status, boolean reportedName, boolean seatConflict, boolean networkMismatch, boolean sharedIp) {}
+                          String ip, String status, boolean reportedName, boolean seatConflict, boolean networkMismatch,
+                          boolean sharedIp, boolean deviceShared) {}
     public record Leave(long id, long userId, String username, String realname, Long sessionId,
                         OffsetDateTime beginsAt, OffsetDateTime endsAt, String reason, String status) {}
     public record MyLeave(long id, long clazzId, String clazzName, Long sessionId, OffsetDateTime sessionStartedAt,
@@ -131,6 +132,7 @@ public class ClazzAttendanceService {
                         s.ip IS NOT NULL AND count(*) OVER (PARTITION BY s.ip) > 1
                             AND (SELECT count(DISTINCT s2.ip) FROM clazz_attendance_student s2
                                 WHERE s2.session_id = s.session_id AND s2.ip IS NOT NULL) > 1 AS shared_ip,
+                        s.device_id IS NOT NULL AND count(*) OVER (PARTITION BY s.device_id) > 1 AS device_shared,
                         EXISTS (SELECT 1 FROM clazz_attendance_leave l
                             WHERE l.clazz_id = a.clazz_id AND l.user_id = s.user_id AND l.status = 'APPROVED'
                             AND (l.session_id = a.id OR (a.started_at >= l.begins_at AND a.started_at < l.ends_at))) AS approved,
@@ -195,7 +197,7 @@ public class ClazzAttendanceService {
     }
 
     @Transactional
-    public void sign(long clazzId, long id, String rawSeat, String rawName, HttpServletRequest request) {
+    public void sign(long clazzId, long id, String rawSeat, String rawName, String rawDeviceId, HttpServletRequest request) {
         OffsetDateTime received = now();
         Access access = access(clazzId);
         Session session = findSession(clazzId, id, true, false);
@@ -219,9 +221,9 @@ public class ClazzAttendanceService {
         if (previous.seat() == null) {
             jdbc.update("""
                     UPDATE clazz_attendance_student SET seat = ?, signed_at = ?, ip = CAST(? AS inet), reported_name = ?,
-                        login_at = (SELECT last_login_at FROM users WHERE id = ?)
+                        login_at = (SELECT last_login_at FROM users WHERE id = ?), device_id = ?
                     WHERE session_id = ? AND user_id = ?
-                    """, seat, received, clientIp(request), reportedName, userId, id, userId);
+                    """, seat, received, clientIp(request), reportedName, userId, device(rawDeviceId), id, userId);
         } else {
             jdbc.update("UPDATE clazz_attendance_student SET seat = ? WHERE session_id = ? AND user_id = ?", seat, id, userId);
         }
@@ -402,11 +404,18 @@ public class ClazzAttendanceService {
                 reportedName == null ? rs.getString("realname") : reportedName,
                 rs.getString("seat"), signed, manager ? time(rs, "effective_login_at") : null,
                 manager && rs.getBoolean("login_after_start"), manager ? rs.getString("address") : null, status,
-                reportedName != null, conflict, mismatch, manager && rs.getBoolean("shared_ip"));
+                reportedName != null, conflict, mismatch, manager && rs.getBoolean("shared_ip"),
+                manager && rs.getBoolean("device_shared"));
     }
 
     private static OffsetDateTime time(ResultSet rs, String key) throws SQLException {
         return rs.getObject(key, OffsetDateTime.class);
+    }
+
+    private static String device(String value) {
+        if (value == null) return null;
+        String trimmed = value.strip();
+        return trimmed.length() >= 8 && trimmed.length() <= 64 && trimmed.matches("[A-Za-z0-9_-]+") ? trimmed : null;
     }
 
     private static int duration(int minutes) {

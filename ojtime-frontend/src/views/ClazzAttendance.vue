@@ -77,6 +77,7 @@ function anomalies(row: AttendanceStudent) {
     row.networkMismatch && '网段不符',
     row.sharedIp && '共享 IP',
     row.loginAfterStart && '开签后登录',
+    row.deviceShared && '同设备多账号',
   ].filter(Boolean).join('、')
 }
 
@@ -342,6 +343,7 @@ onBeforeUnmount(() => {
             仅当本次点名出现多个不同出口 IP、且其中个别 IP 被多人共用时才提示「共享 IP」。
             <span v-if="detail.session.network">机房网段 {{ detail.session.network }}。</span>
             登录时间为学生最近一次输入密码登录的时间（在签到时记录）；若晚于点名开始时间会提示「开签后登录」，可能为他人代签，请结合座位号、IP 等核实。学生一直保持登录状态时，登录时间可能早于点名。
+            同一浏览器设备为多个账号签到时提示「同设备多账号」，更换浏览器或无痕模式可绕过，仅供参考。
           </p>
           <el-table :data="detail.students" row-key="userId" empty-text="本次点名无学生">
             <el-table-column prop="username" label="用户名" min-width="115" />

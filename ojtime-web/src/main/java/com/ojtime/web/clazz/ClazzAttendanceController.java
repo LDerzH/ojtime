@@ -18,7 +18,7 @@ public class ClazzAttendanceController {
 
     record Start(int minutes, String network) {}
     record Deadline(boolean close, int minutes) {}
-    record Sign(String seat, String name) {}
+    record Sign(String seat, String name, String deviceId) {}
     record Leave(Long sessionId, OffsetDateTime beginsAt, OffsetDateTime endsAt, String reason) {}
     record Review(boolean approved) {}
     record Correction(String status, String reason) {}
@@ -48,7 +48,7 @@ public class ClazzAttendanceController {
     @PostMapping("/sessions/{sessionId}/sign")
     public ApiResult<Void> sign(@PathVariable long clazzId, @PathVariable long sessionId,
             @RequestBody Sign input, HttpServletRequest request) {
-        attendance.sign(clazzId, sessionId, input.seat(), input.name(), request);
+        attendance.sign(clazzId, sessionId, input.seat(), input.name(), input.deviceId(), request);
         return ApiResult.ok(null);
     }
 

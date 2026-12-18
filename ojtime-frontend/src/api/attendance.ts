@@ -24,6 +24,7 @@ export interface AttendanceStudent {
   seatConflict: boolean
   networkMismatch: boolean
   sharedIp: boolean
+  deviceShared: boolean
 }
 
 export interface AttendanceLeave {
@@ -71,6 +72,25 @@ export interface ActiveAttendance {
   realname: string | null
   signedAt: string | null
   status: AttendanceStatus
+}
+
+const DEVICE_KEY = 'ojtime_device_id'
+
+/** 浏览器设备标识：首次签到生成并存入 localStorage，用于识别同一设备为多个账号签到。 */
+function deviceId() {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY)
+    if (!id) {
+      id = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`)
+        .replace(/[^A-Za-z0-9_-]/g, '')
+      localStorage.setItem(DEVICE_KEY, id)
+    }
+    return id
+  } catch {
+    return ''
+  }
 }
 
 /** 当前登录学生正在进行的签到（全站轮询用，未登录或后端异常时返回空数组）。 */
@@ -128,7 +148,7 @@ export function attendanceApi(clazzId: number) {
     deadline: (id: number, close: boolean, minutes: number) =>
       request.post(`${session(id)}/deadline`, { close, minutes }),
     sign: (id: number, seat: string, name: string) =>
-      request.post(`${session(id)}/sign`, { seat, name }),
+      request.post(`${session(id)}/sign`, { seat, name, deviceId: deviceId() }),
     leave: (sessionId: number | null, beginsAt: string | null, endsAt: string | null, reason: string) =>
       request.post(`${root}/leaves`, { sessionId, beginsAt, endsAt, reason }),
     review: (id: number, approved: boolean) => request.post(`${root}/leaves/${id}`, { approved }),

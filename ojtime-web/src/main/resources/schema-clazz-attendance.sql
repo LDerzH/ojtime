@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS clazz_attendance_student (
     seat varchar(32),
     signed_at timestamptz,
     login_at timestamptz,
+    device_id varchar(64),
     ip inet,
     correction varchar(16) CHECK (correction IN ('PRESENT', 'ABSENT')),
     PRIMARY KEY (session_id, user_id)
