@@ -55,7 +55,7 @@ watch(
     }
     seat.value = item.seat ?? ''
     name.value = item.realname ?? ''
-    if (id !== null && id !== lastSessionId) {
+    if (id != null && id !== lastSessionId) {
       lastSessionId = id
       playSound()
     }
@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
             <el-input v-model="name" :readonly="!!current?.realname?.trim()" maxlength="60" placeholder="请输入姓名" />
           </el-form-item>
           <el-form-item label="当前座位号">
-            <el-input v-model="seat" maxlength="32" placeholder="例如 A12" autofocus />
+            <el-input v-model="seat" maxlength="32" placeholder="例如 12" inputmode="numeric" autofocus />
           </el-form-item>
           <div class="att-actions">
             <el-button type="primary" size="large" native-type="submit" :loading="busy"

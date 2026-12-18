@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Download, InfoFilled, Star, Timer } from '@element-plus/icons-vue'
 import { listClazz } from '@/api/clazz'
 import { attendanceApi } from '@/api/attendance'
 import { useUserStore } from '@/stores/user'
@@ -54,6 +55,10 @@ const labels: Record<AttendanceStatus, string> = {
   PRESENT: '已签到', LEAVE: '已请假', VERIFY: '待核实', PENDING: '待审批', ABSENT: '旷课', WAITING: '未签到',
 }
 const leaveLabels = { PENDING: '待审批', APPROVED: '已批准', REJECTED: '已驳回' }
+const statusOrder: AttendanceStatus[] = ['PRESENT', 'WAITING', 'LEAVE', 'PENDING', 'VERIFY', 'ABSENT']
+const statusTypes = {
+  PRESENT: 'success', WAITING: 'info', LEAVE: 'primary', PENDING: 'warning', VERIFY: 'warning', ABSENT: 'danger',
+} as const
 const sessionOptions = computed(() => {
   const sessions = [...(overview.value?.sessions ?? []), ...olderSessions.value]
   const selected = detail.value?.session
@@ -309,19 +314,39 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="attendance-page">
-    <header class="attendance-heading">
-      <h1>班级考勤</h1>
-      <div v-if="classes.length" class="attendance-actions">
-        <el-select :model-value="classId" :disabled="busy" filterable aria-label="选择班级"
-          placeholder="选择班级" @change="selectClass">
-          <el-option v-for="item in classes" :key="item.id" :label="item.name" :value="item.id" />
-        </el-select>
-        <template v-if="defaultClassKey && currentClass">
-          <el-tag v-if="classId === defaultClassId" type="info">默认班级</el-tag>
-          <el-button v-else :disabled="busy" @click="saveDefaultClass">设为默认班级</el-button>
-        </template>
-      </div>
-    </header>
+    <section class="attendance-hero">
+      <header class="attendance-heading">
+        <div>
+          <p v-if="currentClass" class="attendance-section-label">班级考勤</p>
+          <h1>{{ currentClass?.name ?? '班级考勤' }}</h1>
+        </div>
+        <div v-if="classes.length" class="attendance-class-picker">
+          <el-select :model-value="classId" :disabled="busy" filterable aria-label="选择班级"
+            placeholder="选择班级" @change="selectClass">
+            <el-option v-for="item in classes" :key="item.id" :label="item.name" :value="item.id" />
+          </el-select>
+          <template v-if="defaultClassKey && currentClass">
+            <span v-if="classId === defaultClassId" class="attendance-default">
+              <el-icon><Star /></el-icon> 默认班级
+            </span>
+            <el-button v-else text :icon="Star" :disabled="busy" @click="saveDefaultClass">设为默认班级</el-button>
+          </template>
+        </div>
+      </header>
+
+      <el-form v-if="overview?.manager && !overview.activeId" class="attendance-start" label-position="top"
+        @submit.prevent="start">
+        <el-form-item label="签到时长（分钟）">
+          <el-input-number v-model="minutes" :min="1" :max="60" />
+        </el-form-item>
+        <el-form-item label="机房网段" class="attendance-network">
+          <el-input v-model="network" placeholder="选填，如 221.195.125.0/24" maxlength="49" />
+        </el-form-item>
+        <el-button type="primary" native-type="submit" class="attendance-start-button" :icon="Timer" :loading="busy">
+          开始签到
+        </el-button>
+      </el-form>
+    </section>
 
     <el-alert v-if="loadError" title="考勤加载失败" type="error" :closable="false">
       <el-button v-if="classId" link @click="refresh">重新加载</el-button>
@@ -330,74 +355,85 @@ onBeforeUnmount(() => {
     <el-empty v-else-if="!loadingClasses && !classes.length" description="暂无可查看的班级" />
 
     <template v-if="overview">
-      <el-card v-if="overview.manager && !overview.activeId" shadow="never">
-        <el-form inline @submit.prevent="start">
-          <el-form-item label="签到时长（分钟）">
-            <el-input-number v-model="minutes" :min="1" :max="60" />
-          </el-form-item>
-          <el-form-item label="机房网段">
-            <el-input v-model="network" placeholder="选填，如 192.168.1.0/24" maxlength="49" />
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" native-type="submit" :loading="busy">开始签到</el-button>
-          </el-form-item>
-        </el-form>
-      </el-card>
-
-      <el-card shadow="never">
+      <el-card shadow="never" class="attendance-panel">
         <template #header>
-          <div class="attendance-actions">
-            <strong>点名记录</strong>
-            <el-select v-if="sessionOptions.length" :model-value="detail?.session.id ?? pinnedSession ?? overview.activeId"
-              aria-label="选择点名场次" :disabled="busy" @change="selectSession">
-              <el-option v-for="session in sessionOptions" :key="session.id"
-                :label="dateText(session.startedAt) + (overview.activeId === session.id ? ' · 进行中' : '')" :value="session.id" />
-              <template v-if="hasOlder" #footer>
-                <el-button link :loading="busy" @click="loadOlder">加载更早的记录</el-button>
-              </template>
-            </el-select>
-            <el-button v-if="overview.activeId && detail?.session.id !== overview.activeId"
-              :disabled="busy" @click="selectSession(overview.activeId)">查看正在进行的签到</el-button>
-            <el-tag v-if="detail" :type="remaining > 0 ? 'success' : 'info'">
-              {{ remaining > 0 ? `剩余 ${countdown}` : '已结束' }}
-            </el-tag>
+          <div class="attendance-panel-heading">
+            <div class="attendance-actions">
+              <h2>点名记录</h2>
+              <el-tag v-if="detail" :type="remaining > 0 ? 'success' : 'info'" round>
+                {{ remaining > 0 ? `剩余 ${countdown}` : '已结束' }}
+              </el-tag>
+            </div>
+            <div class="attendance-actions attendance-record-actions">
+              <el-select v-if="sessionOptions.length" :model-value="detail?.session.id ?? pinnedSession ?? overview.activeId"
+                aria-label="选择点名场次" :disabled="busy" @change="selectSession">
+                <el-option v-for="session in sessionOptions" :key="session.id"
+                  :label="dateText(session.startedAt) + (overview.activeId === session.id ? ' · 进行中' : '')" :value="session.id" />
+                <template v-if="hasOlder" #footer>
+                  <el-button link :loading="busy" @click="loadOlder">加载更早的记录</el-button>
+                </template>
+              </el-select>
+              <el-button v-if="overview.activeId && detail?.session.id !== overview.activeId"
+                type="primary" plain :disabled="busy" @click="selectSession(overview.activeId)">查看当前签到</el-button>
+              <el-button v-if="detail && overview.manager" :icon="Download" :loading="busy" @click="exportAttendance">
+                导出 Excel
+              </el-button>
+            </div>
           </div>
         </template>
 
         <el-empty v-if="!detail" :description="sessionOptions.length ? '正在加载点名记录' : '暂无点名记录'" :image-size="68" />
         <template v-else-if="overview.manager">
-          <div class="attendance-actions attendance-row">
-            <el-tag v-for="[status, count] in counts" :key="status" effect="plain">{{ labels[status] }} {{ count }}</el-tag>
-            <el-button :loading="busy" @click="exportAttendance">导出 Excel</el-button>
+          <dl class="attendance-summary">
+            <div v-for="status in statusOrder" :key="status" :data-tone="statusTypes[status]">
+              <dt>{{ labels[status] }}</dt>
+              <dd>{{ counts.get(status) ?? 0 }}</dd>
+            </div>
+          </dl>
+          <div class="attendance-table-toolbar">
+            <div v-if="remaining > 0" class="attendance-actions">
+              <el-input-number v-model="extraMinutes" aria-label="延长分钟数" :min="1" :max="60" />
+              <el-button :disabled="busy" @click="updateDeadline(false)">延长（分钟）</el-button>
+              <el-button type="danger" text :disabled="busy" @click="updateDeadline(true)">提前结束</el-button>
+            </div>
+            <span v-if="detail.session.network" class="attendance-network-label">机房网段 {{ detail.session.network }}</span>
+            <details class="attendance-guide">
+              <summary><el-icon><InfoFilled /></el-icon> 异常提示说明</summary>
+              <ul>
+                <li>同一场次有多个出口 IP 时，共用其中某个 IP 的学生会显示「共享 IP」。全班共用一个出口时不提示。</li>
+                <li>登录时间取学生签到前最近一次密码登录时间。晚于点名开始时显示「开签后登录」。</li>
+                <li>同一浏览器为多个账号签到会显示「同设备多账号」。请结合座位号和现场情况核实。</li>
+              </ul>
+            </details>
           </div>
-          <div v-if="remaining > 0" class="attendance-actions attendance-row">
-            <el-input-number v-model="extraMinutes" aria-label="延长分钟数" :min="1" :max="60" />
-            <el-button :disabled="busy" @click="updateDeadline(false)">延长（分钟）</el-button>
-            <el-button type="danger" plain :disabled="busy" @click="updateDeadline(true)">提前结束</el-button>
-          </div>
-          <p class="attendance-note">
-            IP 为服务端看到的出口地址。全班经同一机房/校园网出口签到时会显示同一 IP，属正常现象，不记为「共享 IP」异常；
-            仅当本次点名出现多个不同出口 IP、且其中个别 IP 被多人共用时才提示「共享 IP」。
-            <span v-if="detail.session.network">机房网段 {{ detail.session.network }}。</span>
-            登录时间为学生最近一次输入密码登录的时间（在签到时记录）；若晚于点名开始时间会提示「开签后登录」，可能为他人代签，请结合座位号、IP 等核实。学生一直保持登录状态时，登录时间可能早于点名。
-            同一浏览器设备为多个账号签到时提示「同设备多账号」，更换浏览器或无痕模式可绕过，仅供参考。
-          </p>
-          <el-table :data="detail.students" row-key="userId" empty-text="本次点名无学生">
-            <el-table-column prop="username" label="用户名" min-width="115" />
-            <el-table-column prop="realname" label="姓名" min-width="90" />
-            <el-table-column prop="seat" label="座位号" min-width="85" />
-            <el-table-column label="签到时间" min-width="145">
-              <template #default="{ row }">{{ dateText(row.signedAt) }}</template>
+          <el-table :data="detail.students" row-key="userId" empty-text="本次点名无学生" class="attendance-table">
+            <el-table-column label="学生" min-width="130">
+              <template #default="{ row }">
+                <span class="attendance-student">{{ row.realname || row.username }}</span>
+                <small v-if="row.realname" class="attendance-secondary">{{ row.username }}</small>
+              </template>
             </el-table-column>
-            <el-table-column label="登录时间" min-width="145">
-              <template #default="{ row }">{{ dateText(row.loginAt) }}</template>
+            <el-table-column prop="seat" label="座位号" width="72" align="center" />
+            <el-table-column label="状态" width="92">
+              <template #default="{ row }">
+                <el-tag :type="statusTypes[(row as AttendanceStudent).status]" size="small" effect="light" round>
+                  {{ labels[(row as AttendanceStudent).status] }}
+                </el-tag>
+              </template>
             </el-table-column>
-            <el-table-column prop="ip" label="签到 IP" min-width="145" show-overflow-tooltip />
-            <el-table-column label="状态" min-width="86">
-              <template #default="{ row }">{{ labels[(row as AttendanceStudent).status] }}</template>
+            <el-table-column label="签到 / 登录时间" min-width="175">
+              <template #default="{ row }">
+                <span class="attendance-time">{{ dateText(row.signedAt) }}</span>
+                <small v-if="row.loginAt" class="attendance-secondary attendance-time">登录 {{ dateText(row.loginAt) }}</small>
+              </template>
             </el-table-column>
-            <el-table-column label="异常提示" min-width="145">
-              <template #default="{ row }">{{ anomalies(row as AttendanceStudent) || '—' }}</template>
+            <el-table-column prop="ip" label="签到 IP" min-width="130" show-overflow-tooltip />
+            <el-table-column label="异常提示" min-width="150">
+              <template #default="{ row }">
+                <span :class="{ 'attendance-anomaly': anomalies(row as AttendanceStudent) }">
+                  {{ anomalies(row as AttendanceStudent) || '—' }}
+                </span>
+              </template>
             </el-table-column>
             <el-table-column label="操作" min-width="115">
               <template #default="{ row }">
@@ -419,7 +455,7 @@ onBeforeUnmount(() => {
               <el-input v-model="name" :readonly="!!student.realname?.trim()" maxlength="60" />
             </el-form-item>
             <el-form-item label="当前座位号">
-              <el-input v-model="seat" maxlength="32" placeholder="例如 A12" />
+              <el-input v-model="seat" maxlength="32" placeholder="例如 12" inputmode="numeric" />
             </el-form-item>
             <el-form-item>
               <el-button type="primary" native-type="submit" :loading="busy" :disabled="!seat.trim() || !name.trim()">
@@ -433,15 +469,15 @@ onBeforeUnmount(() => {
         </template>
       </el-card>
 
-      <el-card shadow="never">
+      <el-card shadow="never" class="attendance-panel">
         <template #header>
           <div class="attendance-actions">
-            <strong>请假申请</strong>
+            <h2>请假申请</h2>
             <el-tag v-if="pendingLeaves" type="warning">待审批 {{ pendingLeaves }}</el-tag>
             <el-button v-if="!overview.manager" :disabled="busy" @click="openLeave(null)">按时间请假</el-button>
           </div>
         </template>
-        <el-table :data="overview.leaves" row-key="id" empty-text="暂无请假申请">
+        <el-table :data="overview.leaves" row-key="id" empty-text="暂无请假申请" class="attendance-table">
           <el-table-column v-if="overview.manager" label="学生" min-width="100">
             <template #default="{ row }">{{ row.realname || row.username }}</template>
           </el-table-column>
@@ -522,12 +558,127 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.attendance-page { display: grid; gap: 16px; max-width: 1200px; margin: 0 auto; }
-.attendance-heading, .attendance-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.attendance-heading { justify-content: space-between; }
-.attendance-heading h1 { margin: 0; font-size: 24px; }
-.attendance-actions .el-select { width: min(100%, 260px); }
-.attendance-actions .el-button { margin-left: 0; }
-.attendance-row { margin-bottom: 12px; }
-.attendance-note { color: var(--el-text-color-secondary); font-size: 13px; }
+.attendance-page {
+  display: grid;
+  gap: 20px;
+  max-width: 1240px;
+  min-width: 0;
+  margin: 0 auto;
+}
+
+.attendance-hero {
+  padding: 22px 24px;
+  border: 1px solid var(--el-color-primary-light-7);
+  border-radius: 16px;
+  background: linear-gradient(115deg, var(--el-color-primary-light-9), var(--el-bg-color) 76%);
+}
+
+.attendance-heading, .attendance-panel-heading, .attendance-actions, .attendance-class-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.attendance-heading, .attendance-panel-heading { justify-content: space-between; }
+.attendance-heading { gap: 16px 24px; }
+.attendance-heading h1 { margin: 0; font-size: clamp(24px, 3vw, 34px); line-height: 1.2; overflow-wrap: anywhere; }
+
+.attendance-section-label {
+  margin: 0 0 6px;
+  color: var(--el-color-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.attendance-class-picker .el-select { width: 220px; }
+.attendance-record-actions .el-select { width: 254px; }
+.attendance-class-picker .el-button, .attendance-actions .el-button { margin-left: 0; }
+
+.attendance-default {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+  color: var(--el-color-primary);
+  font-size: 13px;
+}
+
+.attendance-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--el-border-color-light);
+}
+
+.attendance-start .el-form-item { margin: 0; }
+.attendance-start .attendance-network { width: min(100%, 240px); }
+.attendance-start-button { min-width: 114px; }
+.attendance-panel { min-width: 0; border-radius: 14px; }
+.attendance-panel h2 { margin: 0; font-size: 17px; line-height: 1.35; }
+.attendance-panel :deep(.el-card__header) { padding: 15px 19px; }
+.attendance-panel :deep(.el-card__body) { padding: 16px 19px; }
+
+.attendance-summary {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.attendance-summary > div {
+  --status-color: var(--el-text-color-primary);
+  display: grid;
+  gap: 4px;
+  padding: 9px 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 9px;
+  background: var(--el-fill-color-lighter);
+}
+
+.attendance-summary [data-tone='primary'] { --status-color: var(--el-color-primary); }
+.attendance-summary [data-tone='success'] { --status-color: var(--el-color-success); }
+.attendance-summary [data-tone='warning'] { --status-color: var(--el-color-warning); }
+.attendance-summary [data-tone='danger'] { --status-color: var(--el-color-danger); }
+.attendance-summary dt { color: var(--el-text-color-regular); font-size: 12px; }
+.attendance-summary dd { margin: 0; color: var(--status-color); font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.attendance-table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.attendance-table-toolbar > .attendance-actions { margin-right: auto; }
+.attendance-network-label, .attendance-guide { color: var(--el-text-color-secondary); font-size: 13px; }
+.attendance-guide[open] { width: 100%; padding: 8px 12px; border-radius: 8px; background: var(--el-fill-color-light); }
+.attendance-guide summary { cursor: pointer; }
+.attendance-guide .el-icon { margin-right: 3px; vertical-align: -2px; }
+.attendance-guide ul { margin: 8px 0 0; padding-left: 20px; line-height: 1.7; }
+
+.attendance-table { --el-table-header-bg-color: var(--el-fill-color-light); --el-table-row-hover-bg-color: var(--el-fill-color-lighter); }
+.attendance-table :deep(.el-table__cell) { padding: 10px 0; }
+.attendance-student { font-weight: 600; }
+.attendance-secondary { display: block; color: var(--el-text-color-secondary); font-size: 12px; }
+.attendance-time { font-variant-numeric: tabular-nums; }
+.attendance-anomaly { color: var(--el-color-warning-dark-2); }
+
+@media (max-width: 640px) {
+  .attendance-page { gap: 12px; }
+  .attendance-hero { padding: 15px; border-radius: 12px; }
+  .attendance-panel :deep(.el-card__header), .attendance-panel :deep(.el-card__body) { padding: 12px; }
+  .attendance-class-picker, .attendance-record-actions { width: 100%; }
+  .attendance-class-picker .el-select { flex: 1; width: auto; min-width: 130px; }
+  .attendance-record-actions .el-select { flex: 1; width: auto; min-width: min(100%, 166px); }
+  .attendance-start .attendance-network { flex: 1; width: auto; min-width: 140px; }
+  .attendance-start .el-input-number { width: 110px; }
+  .attendance-start-button { flex-basis: 100%; }
+  .attendance-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 </style>
