@@ -11,6 +11,7 @@ owner_permissions = [
     'stats.view', 'system.setting', 'system.sensitive', 'system.monitor', 'system.audit',
     'system.backup', 'pm.view', 'mute.view', 'ai.manage', 'paste.manage',
     'problem.create', 'problem.view.staff', 'problem.tag', 'training.create', 'identity.teacher',
+    'announcement.manage', 'force.notice.send', 'banner.manage',
 ]
 limited_requests = []
 
@@ -112,12 +113,20 @@ with sync_playwright() as pw:
     expect(page).to_have_url('http://ojtime.test/admin/ai-hub?tab=settings')
     expect(page.get_by_role('tab', name='AI 答疑配置')).to_have_attribute('aria-selected', 'true')
 
+    page.goto('http://ojtime.test/admin/force-notice')
+    notice_tabs = page.get_by_role('navigation', name='通知发布')
+    expect(notice_tabs.get_by_role('link', name='强制通知')).to_have_attribute('aria-current', 'page')
+    expect(notice_tabs.get_by_role('link', name='公告')).to_have_attribute('href', '/admin/announcements')
+    expect(notice_tabs.get_by_role('link', name='首页横幅')).to_have_attribute('href', '/admin/banners')
+    page.goto('http://ojtime.test/admin/settings')
+    expect(page.get_by_role('navigation', name='站点设置').get_by_role('link', name='功能总览')).to_have_attribute('href', '/admin/features')
+
     page.goto('http://ojtime.test/admin/problems')
     problem_tabs = page.get_by_role('navigation', name='题库管理')
     expect(problem_tabs.get_by_role('link', name='题目')).to_have_attribute('aria-current', 'page')
     expect(problem_tabs.get_by_role('link', name='标签')).to_have_attribute('href', '/admin/tags')
     with page.expect_request(lambda req: parse_qs(urlparse(req.url).query).get('dataIssues') == ['true']):
-        page.get_by_role('checkbox', name='仅显示测试数据异常').check()
+        page.get_by_text('仅显示测试数据异常', exact=True).click()
     page.goto('http://ojtime.test/admin/specialty-training/123')
     training_tabs = page.get_by_role('navigation', name='训练管理')
     expect(training_tabs.get_by_role('link', name='闯关训练')).to_have_attribute('aria-current', 'page')
