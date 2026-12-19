@@ -10,6 +10,10 @@ cd "$scratch"
 "$pg/pg_ctl" -D db -o "-h 127.0.0.1 -p $PGPORT -k $scratch" -l pg.log -w start
 trap '"$pg/pg_ctl" -D db -m fast -w stop; cd /; rm -rf "$scratch"' EXIT
 unzip -qo "$base/ojtime-web/target/ojtime-web-0.1.0.jar" 'BOOT-INF/*'
+createdb oj_empty
+createdb oj_legacy
+createdb oj_unrelated
+java -cp 'BOOT-INF/classes:BOOT-INF/lib/*' "$base/tests/DatabaseMigrationCheck.java" BOOT-INF/classes/db/migration/V1__initial_schema.sql
 createdb ojtime_ranking_groups
 createdb oj_review_round
 for sql in "$base/tests/schema.sql" BOOT-INF/classes/schema-clazz-group.sql BOOT-INF/classes/schema-clazz-group.sql; do
