@@ -2,8 +2,17 @@ package com.ojtime.web.clazz;
 
 import com.ojtime.web.common.ApiResult;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -27,6 +36,22 @@ public class ClazzAttendanceController {
     public ApiResult<ClazzAttendanceService.Overview> overview(@PathVariable long clazzId,
             @RequestParam(required = false) Long before) {
         return ApiResult.ok(attendance.overview(clazzId, before));
+    }
+
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> export(@PathVariable long clazzId,
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) throws IOException {
+        var data = attendance.export(clazzId, sessionId, from, to);
+        String period = sessionId == null ? from + "_" + to : sessionId.toString();
+        String filename = data.clazzName().replaceAll("[\\p{Cntrl}\\\\/:*?\"<>|]", "_") + "-考勤-" + period + ".xlsx";
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(filename, StandardCharsets.UTF_8).build().toString())
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(ClazzAttendanceWorkbook.write(data, from, to));
     }
 
     @GetMapping("/sessions/{sessionId}")

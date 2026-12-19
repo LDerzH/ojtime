@@ -143,6 +143,8 @@ export function attendanceApi(clazzId: number) {
   return {
     overview: (before?: number) => request.get<unknown, AttendanceOverview>(root, { params: { before } }),
     detail: (id: number) => request.get<unknown, AttendanceDetail>(session(id)),
+    exportWorkbook: (params: { sessionId: number } | { from: string; to: string }) =>
+      request.get<unknown, Blob>(`${root}/export`, { params, responseType: 'blob' }),
     start: (minutes: number, network: string) =>
       request.post<unknown, number>(`${root}/sessions`, { minutes, network }),
     deadline: (id: number, close: boolean, minutes: number) =>

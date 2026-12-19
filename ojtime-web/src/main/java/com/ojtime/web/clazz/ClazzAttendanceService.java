@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -18,12 +19,21 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.text.Normalizer;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 @Service
 public class ClazzAttendanceService {
+    static final ZoneId ATTENDANCE_ZONE = ZoneId.of("Asia/Shanghai");
+    private static final int MAX_EXPORT_DAYS = 366;
+
     public record Session(long id, OffsetDateTime startedAt, OffsetDateTime deadline, String network) {}
     public record Student(long userId, String username, String realname, String seat, OffsetDateTime signedAt,
                           OffsetDateTime loginAt, boolean loginAfterStart,
@@ -36,6 +46,7 @@ public class ClazzAttendanceService {
                           OffsetDateTime createdAt) {}
     public record Overview(boolean manager, Long activeId, List<Session> sessions, List<Leave> leaves) {}
     public record Detail(Session session, boolean open, OffsetDateTime serverNow, List<Student> students) {}
+    record ExportData(String clazzName, List<Detail> sessions) {}
     public record ActiveAttendance(long clazzId, String clazzName, long sessionId, OffsetDateTime startedAt,
                                    OffsetDateTime deadline, OffsetDateTime serverNow, String seat, String realname,
                                    OffsetDateTime signedAt, String status) {}
@@ -122,31 +133,79 @@ public class ClazzAttendanceService {
         OffsetDateTime now = now();
         boolean open = now.isBefore(session.deadline());
         Long viewer = access.manager() ? null : access.userId();
-        List<Student> students = jdbc.query("""
-                WITH signals AS (
-                    SELECT s.*, host(s.ip) AS address,
+        List<Student> students = students(List.of(sessionId), viewer, now, access.manager())
+                .getOrDefault(sessionId, List.of());
+        if (!access.manager() && students.isEmpty()) throw denied();
+        return new Detail(session, open, now, students);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    ExportData export(long clazzId, Long sessionId, LocalDate from, LocalDate to) {
+        requireManager(clazzId);
+        List<Session> sessions;
+        if (sessionId != null) {
+            if (from != null || to != null) throw new IllegalArgumentException("请选择场次或日期范围");
+            sessions = List.of(findSession(clazzId, sessionId, false, true));
+        } else {
+            if (from == null || to == null || to.isBefore(from)) {
+                throw new IllegalArgumentException("请选择有效的导出日期范围");
+            }
+            if (ChronoUnit.DAYS.between(from, to) >= MAX_EXPORT_DAYS) {
+                throw new IllegalArgumentException("一次最多导出 " + MAX_EXPORT_DAYS + " 天");
+            }
+            sessions = jdbc.query("""
+                    SELECT * FROM clazz_attendance WHERE clazz_id = ? AND started_at >= ? AND started_at < ?
+                    ORDER BY started_at, id
+                    """, (rs, row) -> session(rs, true), clazzId,
+                    from.atStartOfDay(ATTENDANCE_ZONE).toOffsetDateTime(),
+                    to.plusDays(1).atStartOfDay(ATTENDANCE_ZONE).toOffsetDateTime());
+        }
+        String clazzName = jdbc.queryForObject("SELECT name FROM clazz WHERE id = ?", String.class, clazzId);
+        OffsetDateTime now = now();
+        Map<Long, List<Student>> roster = students(sessions.stream().map(Session::id).toList(), null, now, true);
+        List<Detail> details = sessions.stream()
+                .map(session -> new Detail(session, now.isBefore(session.deadline()), now,
+                        roster.getOrDefault(session.id(), List.of())))
+                .toList();
+        return new ExportData(clazzName, details);
+    }
+
+    private Map<Long, List<Student>> students(List<Long> sessionIds, Long viewer, OffsetDateTime now, boolean manager) {
+        if (sessionIds.isEmpty()) return Map.of();
+        return jdbc.query("""
+                WITH selected AS (
+                    SELECT * FROM clazz_attendance_student WHERE session_id = ANY(?)
+                ), ip_counts AS (
+                    SELECT session_id, count(DISTINCT ip) AS distinct_ips FROM selected GROUP BY session_id
+                ), signals AS (
+                    SELECT s.*, a.deadline AS session_deadline, host(s.ip) AS address,
                         COALESCE(s.login_at, u.last_login_at) AS effective_login_at,
                         s.signed_at IS NOT NULL AND s.login_at IS NOT NULL AND s.login_at > a.started_at AS login_after_start,
-                        s.seat IS NOT NULL AND count(*) OVER (PARTITION BY s.seat) > 1 AS seat_conflict,
+                        s.seat IS NOT NULL AND count(*) OVER (PARTITION BY s.session_id, s.seat) > 1 AS seat_conflict,
                         s.ip IS NOT NULL AND a.network IS NOT NULL AND NOT (s.ip <<= a.network) AS network_mismatch,
-                        s.ip IS NOT NULL AND count(*) OVER (PARTITION BY s.ip) > 1
-                            AND (SELECT count(DISTINCT s2.ip) FROM clazz_attendance_student s2
-                                WHERE s2.session_id = s.session_id AND s2.ip IS NOT NULL) > 1 AS shared_ip,
-                        s.device_id IS NOT NULL AND count(*) OVER (PARTITION BY s.device_id) > 1 AS device_shared,
+                        s.ip IS NOT NULL AND count(*) OVER (PARTITION BY s.session_id, s.ip) > 1
+                            AND ips.distinct_ips > 1 AS shared_ip,
+                        s.device_id IS NOT NULL AND count(*) OVER (PARTITION BY s.session_id, s.device_id) > 1 AS device_shared,
                         EXISTS (SELECT 1 FROM clazz_attendance_leave l
                             WHERE l.clazz_id = a.clazz_id AND l.user_id = s.user_id AND l.status = 'APPROVED'
                             AND (l.session_id = a.id OR (a.started_at >= l.begins_at AND a.started_at < l.ends_at))) AS approved,
                         EXISTS (SELECT 1 FROM clazz_attendance_leave l
                             WHERE l.clazz_id = a.clazz_id AND l.user_id = s.user_id AND l.status = 'PENDING'
                             AND (l.session_id = a.id OR (a.started_at >= l.begins_at AND a.started_at < l.ends_at))) AS pending
-                    FROM clazz_attendance_student s JOIN clazz_attendance a ON a.id = s.session_id
+                    FROM selected s JOIN clazz_attendance a ON a.id = s.session_id
+                    JOIN ip_counts ips ON ips.session_id = s.session_id
                     LEFT JOIN users u ON u.id = s.user_id
-                    WHERE s.session_id = ?
                 )
-                SELECT * FROM signals WHERE CAST(? AS bigint) IS NULL OR user_id = ? ORDER BY username, user_id
-                """, (rs, row) -> student(rs, open, access.manager()), sessionId, viewer, viewer);
-        if (!access.manager() && students.isEmpty()) throw denied();
-        return new Detail(session, open, now, students);
+                SELECT * FROM signals WHERE CAST(? AS bigint) IS NULL OR user_id = ? ORDER BY session_id, username, user_id
+                """, rs -> {
+            Map<Long, List<Student>> result = new HashMap<>();
+            while (rs.next()) {
+                long sessionId = rs.getLong("session_id");
+                Student row = student(rs, now.isBefore(time(rs, "session_deadline")), manager);
+                result.computeIfAbsent(sessionId, key -> new ArrayList<>()).add(row);
+            }
+            return result;
+        }, new SqlArrayValue("bigint", sessionIds.toArray()), viewer, viewer);
     }
 
     @Transactional

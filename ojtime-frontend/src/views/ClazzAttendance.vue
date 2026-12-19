@@ -6,6 +6,7 @@ import { Calendar, Download, InfoFilled, Star, Timer } from '@element-plus/icons
 import { listClazz } from '@/api/clazz'
 import { attendanceApi } from '@/api/attendance'
 import { useUserStore } from '@/stores/user'
+import { downloadBlob } from '@/utils/download'
 import type {
   AttendanceChange, AttendanceCorrection, AttendanceDetail, AttendanceLeave, AttendanceOverview,
   AttendanceSession, AttendanceStatus, AttendanceStudent,
@@ -30,6 +31,10 @@ const hasOlder = ref(false)
 const busy = ref(false)
 const loadError = ref(false)
 const loadingClasses = ref(true)
+const exportOpen = ref(false)
+const exportMode = ref<'week' | 'previous' | 'custom' | 'session'>('week')
+const exportFrom = ref('')
+const exportTo = ref('')
 const minutes = ref(5)
 const extraMinutes = ref(2)
 const network = ref('')
@@ -82,6 +87,14 @@ const counts = computed(() => {
 const pendingLeaves = computed(() => overview.value?.leaves.filter(leave => leave.status === 'PENDING') ?? [])
 const reviewLeaves = computed(() => leaveReviewFilter.value === 'pending' ? pendingLeaves.value : overview.value?.leaves ?? [])
 const sessionDates = computed(() => new Map(sessionOptions.value.map(session => [session.id, session.startedAt])))
+const exportDates = computed(() => exportMode.value === 'custom'
+  ? { from: exportFrom.value, to: exportTo.value }
+  : attendanceWeek(exportMode.value === 'previous'))
+const exportDays = computed(() => {
+  const { from, to } = exportDates.value
+  if (!from || !to || from > to) return 0
+  return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000 + 1
+})
 
 function dateText(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—'
@@ -149,6 +162,7 @@ watch(classId, () => {
   network.value = ''
   leaveOpen.value = false
   leaveReviewOpen.value = false
+  exportOpen.value = false
   correctionOpen.value = false
   changesOpen.value = false
   void refresh()
@@ -293,25 +307,44 @@ async function showChanges(row: AttendanceStudent) {
   } catch { /* 请求层处理错误 */ }
 }
 
+const attendanceDay = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+})
+
+function attendanceWeek(previous: boolean) {
+  const now = new Date(`${attendanceDay.format(clock.value)}T00:00:00Z`)
+  const monday = now.getUTCDate() - (now.getUTCDay() + 6) % 7 - (previous ? 7 : 0)
+  now.setUTCDate(monday)
+  const from = now.toISOString().slice(0, 10)
+  now.setUTCDate(now.getUTCDate() + 6)
+  return { from, to: now.toISOString().slice(0, 10) }
+}
+
+function openExport() {
+  const { from, to } = attendanceWeek(false)
+  exportMode.value = 'week'
+  exportFrom.value = from
+  exportTo.value = to
+  exportOpen.value = true
+}
+
 async function exportAttendance() {
   const id = classId.value
-  const selected = detail.value?.session.id
   const className = currentClass.value?.name
-  if (!id || !selected || !className || busy.value) return
+  if (!id || !className || !overview.value?.manager || busy.value) return
+  const sessionId = detail.value?.session.id
+  const { from, to } = exportDates.value
+  const single = exportMode.value === 'session'
+  if (single ? !sessionId : !exportDays.value || exportDays.value > 366) return
+
   busy.value = true
   try {
-    const [xlsx, data] = await Promise.all([import('xlsx'), attendanceApi(id).detail(selected)])
-    const rows = data.students.map(row => ({
-      班级: className, 学生ID: row.userId, 用户名: row.username, 姓名: row.realname ?? '',
-      点名时间: dateText(data.session.startedAt), 截止时间: dateText(data.session.deadline),
-      签到时间: row.signedAt ? dateText(row.signedAt) : '', 座位号: row.seat ?? '',
-      登录时间: row.loginAt ? dateText(row.loginAt) : '',
-      考勤状态: labels[row.status], 异常提示: anomalies(row),
-    }))
-    const book = xlsx.utils.book_new()
-    xlsx.utils.book_append_sheet(book, xlsx.utils.json_to_sheet(rows), '班级考勤')
-    xlsx.writeFile(book, `${className.replace(/[\\/:*?"<>|]/g, '_')}-考勤-${selected}.xlsx`)
-  } catch { ElMessage.error('导出考勤失败') }
+    const params = single && sessionId ? { sessionId } : { from, to }
+    const file = await attendanceApi(id).exportWorkbook(params)
+    const period = single ? sessionId : `${from}_${to}`
+    downloadBlob(file, `${className.replace(/[\\/:*?"<>|]/g, '_')}-考勤-${period}.xlsx`)
+    exportOpen.value = false
+  } catch { /* 请求层处理错误 */ }
   finally { busy.value = false }
 }
 
@@ -406,7 +439,7 @@ onBeforeUnmount(() => {
               </el-select>
               <el-button v-if="overview.activeId && detail?.session.id !== overview.activeId"
                 type="primary" plain :disabled="busy" @click="selectSession(overview.activeId)">查看当前签到</el-button>
-              <el-button v-if="detail && overview.manager" :icon="Download" :loading="busy" @click="exportAttendance">
+              <el-button v-if="overview.manager" :icon="Download" :disabled="busy" @click="openExport">
                 导出 Excel
               </el-button>
             </div>
@@ -562,6 +595,41 @@ onBeforeUnmount(() => {
         </ul>
       </div>
     </el-drawer>
+
+    <el-dialog v-model="exportOpen" title="导出考勤 Excel" width="min(94vw, 500px)">
+      <el-form label-position="top" @submit.prevent="exportAttendance">
+        <el-form-item label="导出范围">
+          <el-radio-group v-model="exportMode" aria-label="导出范围">
+            <el-radio-button value="week">本周</el-radio-button>
+            <el-radio-button value="previous">上周</el-radio-button>
+            <el-radio-button value="custom">自定义日期</el-radio-button>
+            <el-radio-button value="session" :disabled="!detail">当前场次</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <div v-if="exportMode === 'custom'" class="attendance-export-dates">
+          <el-form-item label="开始日期">
+            <el-date-picker v-model="exportFrom" type="date" value-format="YYYY-MM-DD" placeholder="选择开始日期" />
+          </el-form-item>
+          <el-form-item label="结束日期">
+            <el-date-picker v-model="exportTo" type="date" value-format="YYYY-MM-DD" placeholder="选择结束日期" />
+          </el-form-item>
+        </div>
+        <p v-else-if="exportMode === 'session'" class="attendance-export-note">
+          {{ dateText(detail?.session.startedAt) }}
+        </p>
+        <p v-else class="attendance-export-note">
+          {{ exportDates.from }} 至 {{ exportDates.to }}（北京时间）
+        </p>
+        <p v-if="exportMode === 'custom' && (!exportDays || exportDays > 366)" class="attendance-export-error">
+          请选择有效的日期范围，一次最多导出 366 天。
+        </p>
+        <div class="attendance-export-actions">
+          <el-button :disabled="busy" @click="exportOpen = false">取消</el-button>
+          <el-button type="primary" native-type="submit" :icon="Download" :loading="busy"
+            :disabled="exportMode === 'session' ? !detail : !exportDays || exportDays > 366">导出 Excel</el-button>
+        </div>
+      </el-form>
+    </el-dialog>
 
     <el-dialog v-model="leaveOpen" title="提交请假" width="min(94vw, 480px)">
       <el-form label-position="top" @submit.prevent="submitLeave">
@@ -735,6 +803,13 @@ onBeforeUnmount(() => {
 .leave-review-time { margin: 8px 0 0; color: var(--el-text-color-secondary); font-size: 13px; }
 .leave-review-reason { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .leave-review-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+
+.attendance-export-dates { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.attendance-export-dates .el-date-editor { width: 165px; }
+.attendance-export-note, .attendance-export-error { margin: 0 0 16px; font-size: 13px; }
+.attendance-export-note { color: var(--el-text-color-secondary); }
+.attendance-export-error { color: var(--el-color-danger); }
+.attendance-export-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
 
 @media (max-width: 640px) {
   .attendance-page { gap: 12px; }
