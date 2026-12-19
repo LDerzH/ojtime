@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ackForceNotice, listPendingForceNotices, type ForceNoticeVO } from '@/api/forceNotice'
-import MarkdownView from '@/components/MarkdownView.vue'
 import { useUserStore } from '@/stores/user'
 import { useBadgeStore } from '@/stores/badges'
 import { subscribeLive } from '@/composables/liveUpdates'
 import { playSound } from '@/composables/usePmNotifier'
+
+const MarkdownView = defineAsyncComponent(() => import('@/components/MarkdownView.vue'))
 
 /**
  * 全局强制弹窗消息。
@@ -155,7 +156,7 @@ const levelClass = computed(() =>
       <div v-if="current?.contestTitle" class="fn-contest">
         关联比赛：{{ current.contestTitle }}
       </div>
-      <MarkdownView :content="current?.content || ''" />
+      <MarkdownView v-if="current?.content" :content="current.content" />
     </div>
 
     <div class="fn-meta">

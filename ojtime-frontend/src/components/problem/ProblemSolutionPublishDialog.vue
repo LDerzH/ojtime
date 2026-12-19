@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import SolutionBodyEditor from '@/components/SolutionBodyEditor.vue'
 import { confirmSolutionFormat } from '@/utils/solutionFormat'
-import { computed, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { createSolution } from '@/api/solution'
 import type { ProblemVO } from '@/types/api'
 import { limitOf } from '@/composables/useContentLimits'
 import { useDialogDraft } from '@/composables/useDialogDraft'
 
+
+const SolutionBodyEditor = defineAsyncComponent(() => import('@/components/SolutionBodyEditor.vue'))
 
 const props = defineProps<{
   problem: ProblemVO | null

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { QuestionFilled } from '@element-plus/icons-vue'
@@ -11,7 +11,6 @@ import {
   updateProblem,
 } from '@/api/problem'
 import type { ProblemListItemVO, ProblemTag, ProblemVO } from '@/types/api'
-import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import ObjectiveAnswersEditor from '@/components/admin/ObjectiveAnswersEditor.vue'
 import ProblemDataPanel from '@/components/admin/ProblemDataPanel.vue'
 import ProblemAttachments from '@/components/problem/ProblemAttachments.vue'
@@ -21,6 +20,8 @@ import { answerYamlToJson, answersJsonToYaml } from '@/utils/objective'
 import { DIFFICULTY_LEVELS } from '@/utils/format'
 
 const userStore = useUserStore()
+
+const MarkdownEditor = defineAsyncComponent(() => import('@/components/MarkdownEditor.vue'))
 
 const props = defineProps<{
   /** 可选标签（全量），内部按分类分组展示 */

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft } from '@element-plus/icons-vue'
@@ -12,13 +12,14 @@ import { useIdePrefStore } from '@/stores/idePref'
 import type { ProblemVO } from '@/types/api'
 import MarkdownView from '@/components/MarkdownView.vue'
 import ObjectiveForm from '@/components/ObjectiveForm.vue'
-import CodeEditor from '@/components/CodeEditor.vue'
-import ContestModeUpload from '@/components/ContestModeUpload.vue'
 import { limitOf } from '@/composables/useContentLimits'
 import { formatMemoryKb, formatTimeMs } from '@/utils/format'
 import { cleanObjectiveMarkdown } from '@/utils/objective'
 import { useObjectiveAnswer } from '@/composables/useObjectiveAnswer'
 import { useGoBack } from '@/composables/useGoBack'
+
+const CodeEditor = defineAsyncComponent(() => import('@/components/CodeEditor.vue'))
+const ContestModeUpload = defineAsyncComponent(() => import('@/components/ContestModeUpload.vue'))
 
 const route = useRoute()
 const router = useRouter()
@@ -387,6 +388,9 @@ onMounted(() => {
             <el-button class="answer-add" @click="addAnswerFile">+ 添加答案文件</el-button>
           </div>
         </template>
+
+        <el-alert v-else-if="problem.hasData === false" type="warning" show-icon :closable="false"
+          title="测试数据不完整，暂时无法提交" description="可返回题面使用 IDE 编写代码或自测。" />
 
         <!-- 比赛模式（备赛状态）：文件夹/zip 上传 -->
         <template v-else-if="isContestMode">

@@ -436,6 +436,7 @@ async function loadTags() {
 const editDialogRef = ref<InstanceType<typeof ProblemEditDialog> | null>(null)
 function openEditProblem() {
   if (!problem.value || !canEditProblem.value) return
+  if (!tagOptions.value.length) void loadTags()
   editDialogRef.value?.openEdit(problem.value)
 }
 
@@ -517,10 +518,7 @@ async function onSolutionPublished(id: number) {
   router.push(`/solutions/${id}`)
 }
 
-onMounted(() => {
-  load()
-  loadTags()
-})
+onMounted(load)
 
 // 题目页内部在同一路由实例间切换题目（如「下一题」）时重新加载并刷新 AI 上下文
 watch(

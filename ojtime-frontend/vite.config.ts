@@ -18,6 +18,8 @@ export default defineConfig({
     // Element Plus 按需引入：自动注册组件（ElButton、ElTable 等）
     Components({
       resolvers: [ElementPlusResolver()],
+      // Both rename dialogs use explicit imports. Only auto-register the public one.
+      globs: ['src/components/**/*.vue', '!src/components/admin/UserRenameDialog.vue'],
       dts: 'src/components.d.ts',
     }),
   ],
@@ -27,49 +29,30 @@ export default defineConfig({
     },
   },
   build: {
-    // 首屏优化：把「只有做题/查看记录才用」的重型依赖从 modulepreload 里剔除，
-    // 避免一进首页就强制下载 codemirror 等大包（首屏传输量 -600KB+）。
-    // 这些包仍会按需懒加载，只是不再预加载。
-    modulePreload: {
-      polyfill: false,
-      resolveDependencies: (_filename, deps) =>
-        deps.filter(
-          (dep) =>
-            !/codemirror|lezer|pptx-preview|markdown-editor|xlsx|docx-preview|highlight/i.test(
-              dep,
-            ),
-        ),
-    },
-    rollupOptions: {
+    modulePreload: { polyfill: false },
+    rolldownOptions: {
       output: {
-        // 手动分包：大依赖独立拆包，减少主包体积 + 利用浏览器长缓存
-        manualChunks(id) {
-          if (id.includes('node_modules')) {
-            if (id.includes('element-plus') || id.includes('@element-plus')) return 'element-plus'
-            if (id.includes('vue') && !id.includes('vue-router') && !id.includes('pinia')) {
-              // vue 自身及 @vue/* 运行时
-              if (id.includes('/vue/') || id.includes('@vue/')) return 'vendor-vue'
-            }
-            if (id.includes('vue-router') || id.includes('pinia')) return 'vendor-vue'
-            if (id.includes('md-editor-v3') || id.includes('marked') || id.includes('katex')) return 'markdown-editor'
-            if (id.includes('highlight.js')) return 'highlight'
-            if (id.includes('@codemirror') || id.includes('@lezer')) return 'codemirror'
-            if (id.includes('xlsx')) return 'xlsx'
-            if (id.includes('docx-preview')) return 'docx-preview'
-            if (id.includes('pptx-preview')) return 'pptx-preview'
-            if (id.includes('axios')) return 'axios'
-            if (id.includes('dompurify')) return 'dompurify'
-          }
-          // 个性化学习规划（B6）：学生端 + 教练端业务代码独立 plan chunk，与 admin 主 chunk 隔离。
-          // 注意 constants/plan.ts 被顶栏等主包模块引用，不做强制归并，交由 rollup 共享处理，避免主包反向依赖 plan chunk。
-          if (
-            id.includes('/src/views/plan/') ||
-            id.includes('/src/views/admin/plan/') ||
-            id.includes('/src/api/plan.ts') ||
-            id.includes('/src/api/adminPlan.ts')
-          ) {
-            return 'plan'
-          }
+        strictExecutionOrder: true,
+        codeSplitting: {
+          // Shared preload helpers must remain independent of lazy editor dependencies.
+          includeDependenciesRecursively: false,
+          groups: [
+            { name: 'vendor-vue', priority: 30, test: /(?:vite[\\/]preload-helper|plugin-vue:export-helper|node_modules[\\/](?:vue|@vue|vue-router|pinia)[\\/])/ },
+            { name: 'element-data', priority: 20, test: /element-plus[\\/](?:es[\\/]components[\\/]|theme-chalk[\\/]el-)(?:table|pagination|tree|date-picker|time-picker|calendar|cascader|upload|transfer|color-picker|slider|steps|descriptions|timeline|tabs|progress|skeleton|statistic|result|empty)(?:[\\/.-]|$)/ },
+            { name: 'element-plus', priority: 10, includeDependenciesRecursively: true, test: /node_modules[\\/](?:element-plus|@element-plus)[\\/]/ },
+            { name: 'axios', test: /node_modules[\\/]axios[\\/]/ },
+            { name: 'markdown-editor', test: /node_modules[\\/]md-editor-v3[\\/]/ },
+            { name: 'markdown-renderer', test: /node_modules[\\/](?:marked|marked-katex-extension|katex|dompurify|highlight\.js)[\\/]/ },
+            { name: 'codemirror', test: /node_modules[\\/](?:@codemirror|@lezer)[\\/]/ },
+            { name: 'xlsx', test: /node_modules[\\/]xlsx[\\/]/ },
+            { name: 'docx-preview', test: /node_modules[\\/]docx-preview[\\/]/ },
+            { name: 'pptx-preview', test: /node_modules[\\/]pptx-preview[\\/]/ },
+            // The shell and dashboard always use these small modules together.
+            { name: 'site-api', test: /src[\\/]api[\\/](?:auth|setting|coin|clazz|attendance|message|ai|announcement|forceNotice|problem|record|contest|training|banner|ranking|rating|badge|pm|discussion|checkin|tool)\.ts$/ },
+            { name: 'site-ui', test: /src[\\/]components[\\/](?:RLink|UserName|BadgeIcon|UserAvatar|UserRenameDialog)\.vue/ },
+            { name: 'site-shared', test: /src[\\/](?:composables[\\/](?:usePmUnread|usePmNotifier|useContestBanner|liveUpdates)|utils[\\/](?:format|ratingTier)|stores[\\/](?:aiWidget|badges))\.ts$/ },
+            { name: 'plan', test: /src[\\/](?:views[\\/](?:admin[\\/])?plan[\\/]|api[\\/](?:plan|adminPlan)\.ts$)/ },
+          ],
         },
       },
     },

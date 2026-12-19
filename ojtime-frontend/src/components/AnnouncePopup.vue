@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { defineAsyncComponent, onMounted, ref } from 'vue'
 import { getPendingPopupAnnouncement, markAnnouncementPopupRead } from '@/api/announcement'
 import type { AnnouncementVO } from '@/types/api'
-import MarkdownView from '@/components/MarkdownView.vue'
 import { useUserStore } from '@/stores/user'
+
+const MarkdownView = defineAsyncComponent(() => import('@/components/MarkdownView.vue'))
 
 /**
  * 公告进站弹窗（阶段176）。

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useVisibleRefresh } from '@/composables/useVisibleRefresh'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Calendar, Download, InfoFilled, Star, Timer } from '@element-plus/icons-vue'
 import { listClazz } from '@/api/clazz'
@@ -56,7 +57,8 @@ const clock = ref(Date.now())
 const clockOffset = ref(0)
 let latestRefresh = 0
 let timer: ReturnType<typeof setInterval> | undefined
-let poll: ReturnType<typeof setInterval> | undefined
+let refreshing = false
+let lastRead = 0
 
 const labels: Record<AttendanceStatus, string> = {
   PRESENT: '已签到', LEAVE: '已请假', VERIFY: '待核实', PENDING: '待审批', ABSENT: '旷课', WAITING: '未签到',
@@ -136,24 +138,52 @@ async function refresh() {
   const id = classId.value
   if (!id) return
   const refreshId = ++latestRefresh
+  refreshing = true
+  lastRead = Date.now()
   const api = attendanceApi(id)
   try {
     const data = await api.overview()
+    if (refreshId !== latestRefresh) return
     const sessionId = pinnedSession.value ?? data.activeId ?? data.sessions[0]?.id
     const next = sessionId == null ? undefined : await api.detail(sessionId)
     if (refreshId !== latestRefresh) return
     if (!overview.value) hasOlder.value = data.sessions.length === 30
     overview.value = data
-    if (next) clockOffset.value = Date.parse(next.serverNow) - Date.now()
+    clock.value = Date.now()
+    if (next) clockOffset.value = Date.parse(next.serverNow) - clock.value
     detail.value = next
     loadError.value = false
   } catch {
     if (refreshId === latestRefresh) loadError.value = true
+  } finally {
+    if (refreshId === latestRefresh) refreshing = false
   }
 }
 
+async function refreshIfIdle() {
+  if (busy.value || refreshing || loadError.value || document.hidden || Date.now() - lastRead < 1000) return
+  await refresh()
+}
+
+// Keep a live classroom current. Closed sessions only need occasional reconciliation.
+useVisibleRefresh(() => {
+  if (!overview.value || loadError.value) return 0
+  if (overview.value.activeId != null) return 5_000
+  return overview.value.manager ? 60_000 : 120_000
+}, refreshIfIdle)
+
+watch(detail, data => {
+  clearInterval(timer)
+  if (!data?.open) return
+  timer = setInterval(() => {
+    clock.value = Date.now()
+    if (remaining.value === 0) clearInterval(timer)
+  }, 250)
+})
+
 watch(classId, () => {
   latestRefresh++
+  refreshing = false
   overview.value = undefined
   detail.value = undefined
   olderSessions.value = []
@@ -349,10 +379,6 @@ async function exportAttendance() {
 }
 
 onMounted(async () => {
-  timer = setInterval(() => { clock.value = Date.now() }, 250)
-  poll = setInterval(() => {
-    if (!busy.value && !loadError.value && !document.hidden) void refresh()
-  }, 5000)
   try {
     let page = 1
     let total: number
@@ -368,7 +394,6 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   latestRefresh++
   clearInterval(timer)
-  clearInterval(poll)
 })
 </script>
 

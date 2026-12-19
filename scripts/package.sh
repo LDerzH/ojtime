@@ -7,6 +7,7 @@ trap 'rm -rf "$scratch"' EXIT
 git -C "$root" archive "$rev" | tar -x -C "$scratch"
 "$scratch/scripts/build.sh" "$@"
 "$scratch/scripts/test-postgres.sh"
+python3 "$scratch/tests/frontend_loading.py"
 python3 "$scratch/tests/leader_nav.py"
 python3 "$scratch/tests/ranking.py"
 python3 "$scratch/tests/admin_navigation.py"

@@ -11,10 +11,9 @@
  * 面板自身持有代码与语言状态；父组件（题目页）通过 `runSample(input)` 方法，
  * 把题面样例输入代码块的内容抛进来执行自测（见 MarkdownView 的 run-sample 事件）。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Close, DocumentCopy, FullScreen, Grid, Monitor, Setting, VideoPlay } from '@element-plus/icons-vue'
-import CodeEditor from '@/components/CodeEditor.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import AcCelebrate from '@/components/AcCelebrate.vue'
 import { runCode } from '@/api/problem'
@@ -35,6 +34,8 @@ import type { IdeLayout, IdeTheme } from '@/api/uiPref'
 import type { ProblemVO, RecordDetailVO, RunCodeResult } from '@/types/api'
 import { isPendingStatus } from '@/utils/judge'
 import { formatMemoryKb, formatTimeMs } from '@/utils/format'
+
+const CodeEditor = defineAsyncComponent(() => import('@/components/CodeEditor.vue'))
 
 const props = defineProps<{
   problem: ProblemVO
@@ -360,7 +361,7 @@ function runSample(input: string) {
 
 /** 提交代码（结果内联展示，不跳转） */
 async function doSubmit() {
-  if (submitting.value) return
+  if (submitting.value || props.problem.hasData === false) return
   if (isContestMode.value) {
     ElMessage.warning('备赛模式下请回题目页使用「文件夹上传」提交')
     return
@@ -553,7 +554,7 @@ defineExpose({ runSample })
         size="small"
         type="primary"
         :loading="submitting"
-        :disabled="submitting || running || isContestMode"
+        :disabled="submitting || running || isContestMode || problem.hasData === false"
         @click="doSubmit"
       >
         提交
@@ -1139,7 +1140,7 @@ defineExpose({ runSample })
   padding-top: 10px;
 }
 
-.ide-pref-tpl :deep(.el-textarea__inner) {
+.ide-pref-tpl .el-textarea__inner {
   font-family: var(--oj-font-mono);
   font-size: 12.5px;
   line-height: 1.5;

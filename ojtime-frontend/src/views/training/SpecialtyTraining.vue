@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { useVisibleRefresh } from '@/composables/useVisibleRefresh'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import MarkdownView from '@/components/MarkdownView.vue'
@@ -123,7 +124,7 @@ const current = computed(() => stageViews.value.find(item => item.state === 'ope
 const filteredStudents = computed(() => students.value.filter(item =>
   [item.name, item.clazz].some(value => value.includes(studentSearch.value.trim()))))
 let generation = 0
-let timer: ReturnType<typeof setInterval>
+let refreshing = false
 
 function addStage() {
   draft.value.stages.push({ key: ++stageKey, title: '', description: '', requiredAc: 1, pids: [], initialProblems: [] })
@@ -186,7 +187,8 @@ async function reload() {
 }
 
 async function refreshProgress() {
-  if (!id.value || loading.value || busy.value || failed.value || document.hidden) return
+  if (!id.value || loading.value || busy.value || failed.value || document.hidden || refreshing) return
+  refreshing = true
   const version = generation
   try {
     if (manage.value) {
@@ -198,6 +200,8 @@ async function refreshProgress() {
     }
   } catch {
     // 用户可手动刷新。
+  } finally {
+    refreshing = false
   }
 }
 
@@ -243,8 +247,13 @@ async function assign() {
 }
 
 watch([id, manage], reload, { immediate: true })
-onMounted(() => { timer = setInterval(refreshProgress, 15000) })
-onUnmounted(() => { ++generation; clearInterval(timer) })
+useVisibleRefresh(() => {
+  if (!id.value || loading.value || failed.value || editing.value) return 0
+  if (manage.value) return students.value.length > 0 ? 45_000 : 0
+  // The student usually leaves this tab to solve a problem. Refresh on return.
+  return current.value ? 90_000 : 0
+}, refreshProgress)
+onUnmounted(() => { ++generation })
 </script>
 
 <template>

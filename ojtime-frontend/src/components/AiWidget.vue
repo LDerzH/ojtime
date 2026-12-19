@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Close, Delete, MagicStick, Clock } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { getAiStatus, exchangeAiCredit } from '@/api/ai'
 import type { AiStatusVO } from '@/types/api'
-import AiChatCore from '@/components/AiChatCore.vue'
 import { useAiWidgetStore } from '@/stores/aiWidget'
 import { useUserStore } from '@/stores/user'
 import { useFeaturesStore } from '@/stores/features'
+
+const AiChatCore = defineAsyncComponent(() => import('@/components/AiChatCore.vue'))
 
 /**
  * 右下角 AI 悬浮气泡 + 聊天面板。

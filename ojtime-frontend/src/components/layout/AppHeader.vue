@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import UserName from '@/components/UserName.vue'
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
@@ -34,10 +34,11 @@ import { changePassword } from '@/api/auth'
 import { getCoinMe } from '@/api/coin'
 import { getMyLeaderStatus, getMyLedClazzGroups } from '@/api/clazz'
 import type { LedClazzGroup } from '@/api/clazz'
-import ClazzLedGroupsDialog from '@/components/ClazzLedGroupsDialog.vue'
-import LeaveCenterDialog from '@/components/LeaveCenterDialog.vue'
 import { subscribeLive } from '@/composables/liveUpdates'
 import { formatUnread, usePmUnread } from '@/composables/usePmUnread'
+
+const ClazzLedGroupsDialog = defineAsyncComponent(() => import('@/components/ClazzLedGroupsDialog.vue'))
+const LeaveCenterDialog = defineAsyncComponent(() => import('@/components/LeaveCenterDialog.vue'))
 
 /**
  * 全站顶部导航条（自 Layout.vue 抽出）：品牌 logo、横向导航、主题切换、哇点、
