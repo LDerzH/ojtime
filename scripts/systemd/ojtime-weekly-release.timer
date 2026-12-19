@@ -1,0 +1,10 @@
+[Unit]
+Description=OJTime weekly release window
+
+[Timer]
+OnCalendar=Mon *-*-* 10:00:00 Asia/Shanghai
+AccuracySec=1min
+Unit=ojtime-weekly-release.service
+
+[Install]
+WantedBy=timers.target

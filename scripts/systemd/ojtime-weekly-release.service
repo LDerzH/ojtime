@@ -1,0 +1,10 @@
+[Unit]
+Description=Publish a prepared OJTime weekly release
+Wants=network-online.target
+After=network-online.target ojtime-web.service
+ConditionPathExists=/etc/ojtime/weekly-release.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /etc/ojtime/release-runner/weekly-release.py
+TimeoutStartSec=10min
