@@ -10,6 +10,8 @@ owner_permissions = [
     'discuss.moderate', 'content.moderate', 'user.view', 'realname.review', 'solution.moderate',
     'stats.view', 'system.setting', 'system.sensitive', 'system.monitor', 'system.audit',
     'system.backup', 'pm.view', 'mute.view', 'ai.manage', 'paste.manage',
+    'problem.create', 'problem.view.staff', 'problem.tag', 'training.create', 'identity.teacher',
+    'announcement.manage', 'force.notice.send', 'banner.manage',
 ]
 limited_requests = []
 
@@ -24,6 +26,8 @@ def serve(route):
         if path == '/api/auth/me':
             data = dict(id=99, username='fixture', permissions=['content.moderate'] if limited else owner_permissions,
                         realnameStatus=2, isOwner=not limited)
+        elif path == '/api/problems':
+            data = dict(items=[], total=0, page=1, size=20)
         elif path in ('/api/settings', '/api/admin/settings'):
             data = {}
         elif path == '/api/admin/reply-reviews':
@@ -63,19 +67,22 @@ with sync_playwright() as pw:
     review = menu.get_by_role('button', name='审核', exact=True)
     expect(system).to_have_attribute('aria-expanded', 'false')
     expect(review).to_have_attribute('aria-expanded', 'false')
-    expect(menu.get_by_role('link', name='功能总览')).not_to_be_visible()
+    expect(menu.get_by_role('link', name='站点设置')).not_to_be_visible()
     system.click()
-    expect(menu.get_by_role('link', name='功能总览')).to_be_visible()
+    expect(menu.get_by_role('link', name='站点设置')).to_be_visible()
     review.click()
     expect(system).to_have_attribute('aria-expanded', 'false')
-    expect(menu.get_by_role('link', name='举报处理')).to_be_visible()
+    expect(menu.get_by_role('link', name='内容审核')).to_be_visible()
     expect(page.get_by_role('heading', name='审核待办')).to_be_visible()
     expect(page.locator('.queue-card').filter(has_text='题解审核')).to_have_text('题解审核5')
     expect(page.locator('.queue-card').filter(has_text='私信复审')).to_have_text('私信复审3')
     page.locator('.queue-card').filter(has_text='举报处理').click()
     expect(page).to_have_url('http://ojtime.test/admin/reports')
     expect(page.get_by_role('heading', name='举报处理')).to_be_visible()
-    expect(menu.get_by_role('link', name='举报处理')).to_have_attribute('aria-current', 'page')
+    expect(menu.get_by_role('link', name='内容审核')).to_have_attribute('aria-current', 'page')
+    review_tabs = page.get_by_role('navigation', name='内容审核')
+    expect(review_tabs.get_by_role('link', name='举报处理')).to_have_attribute('aria-current', 'page')
+    expect(review_tabs.get_by_role('link', name='私信复审')).to_be_visible()
     reported_row = page.locator('tr').filter(has_text='示例举报')
     expect(reported_row.get_by_role('link', name='作者')).to_have_attribute('href', '/user/42')
     with page.expect_request('**/api/admin/reports/1/content'):
@@ -106,6 +113,28 @@ with sync_playwright() as pw:
     expect(page).to_have_url('http://ojtime.test/admin/ai-hub?tab=settings')
     expect(page.get_by_role('tab', name='AI 答疑配置')).to_have_attribute('aria-selected', 'true')
 
+    page.goto('http://ojtime.test/admin/force-notice')
+    notice_tabs = page.get_by_role('navigation', name='通知发布')
+    expect(notice_tabs.get_by_role('link', name='强制通知')).to_have_attribute('aria-current', 'page')
+    expect(notice_tabs.get_by_role('link', name='公告')).to_have_attribute('href', '/admin/announcements')
+    expect(notice_tabs.get_by_role('link', name='首页横幅')).to_have_attribute('href', '/admin/banners')
+    page.goto('http://ojtime.test/admin/settings')
+    expect(page.get_by_role('navigation', name='站点设置').get_by_role('link', name='功能总览')).to_have_attribute('href', '/admin/features')
+
+    page.goto('http://ojtime.test/admin/problems')
+    problem_tabs = page.get_by_role('navigation', name='题库管理')
+    expect(problem_tabs.get_by_role('link', name='题目')).to_have_attribute('aria-current', 'page')
+    expect(problem_tabs.get_by_role('link', name='标签')).to_have_attribute('href', '/admin/tags')
+    with page.expect_request(lambda req: parse_qs(urlparse(req.url).query).get('dataIssues') == ['true']):
+        page.get_by_text('仅显示测试数据异常', exact=True).click()
+    page.goto('http://ojtime.test/admin/specialty-training/123')
+    training_tabs = page.get_by_role('navigation', name='训练管理')
+    expect(training_tabs.get_by_role('link', name='闯关训练')).to_have_attribute('aria-current', 'page')
+    expect(training_tabs.get_by_role('link', name='普通题单')).to_have_attribute('href', '/admin/training')
+    expect(menu.get_by_role('link', name='站长设置')).to_have_count(0)
+    page.locator('.user-dropdown .username').hover()
+    expect(page.get_by_role('link', name='站长设置')).to_have_attribute('href', '/admin/owner-settings')
+
     mobile = browser.new_page(viewport=dict(width=390, height=840))
     mobile.route('http://ojtime.test/**', serve)
     mobile.add_init_script("localStorage.setItem('ojtime_token','limited')")
@@ -114,12 +143,17 @@ with sync_playwright() as pw:
     expect(mobile_menu).not_to_be_visible()
     mobile.get_by_role('button', name='管理菜单').click()
     mobile_menu.get_by_role('button', name='审核', exact=True).click()
-    expect(mobile_menu.get_by_role('link', name='举报处理')).to_be_visible()
+    expect(mobile_menu.get_by_role('link', name='内容审核')).to_have_attribute('href', '/admin/reports')
     expect(mobile_menu.get_by_role('link', name='私信复审')).to_have_count(0)
     expect(mobile_menu.get_by_role('link', name='站长设置')).to_have_count(0)
-    mobile_menu.get_by_role('link', name='举报处理').click()
+    mobile_menu.get_by_role('link', name='内容审核').click()
     expect(mobile).to_have_url('http://ojtime.test/admin/reports')
     expect(mobile_menu).not_to_be_visible()
+    expect(mobile.get_by_role('navigation', name='内容审核')).to_have_count(0)
+    mobile.get_by_role('button', name='打开菜单').click()
+    expect(mobile.get_by_role('link', name='站长设置')).to_have_count(0)
+    mobile.goto('http://ojtime.test/admin/owner-settings')
+    expect(mobile).to_have_url('http://ojtime.test/dashboard')
     mobile.goto('http://ojtime.test/admin/pm-reviews')
     expect(mobile).to_have_url('http://ojtime.test/dashboard')
     assert not set(limited_requests).intersection({

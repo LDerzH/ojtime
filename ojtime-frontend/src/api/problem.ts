@@ -40,6 +40,7 @@ export interface ProblemListParams {
   /** 排序：不传/空=默认（按题号升序）；latest=最新题目 */
   sort?: '' | 'latest'
   isPublic?: boolean
+  dataIssues?: boolean
 }
 
 /** 分页查询题目列表 */

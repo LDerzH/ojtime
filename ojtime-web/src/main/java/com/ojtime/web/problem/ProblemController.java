@@ -91,7 +91,8 @@ public class ProblemController {
                                          @RequestParam(required = false) List<Long> tagIds,
                                          @RequestParam(required = false) String tagMatch,
                                          @RequestParam(required = false) Boolean isPublic,
-                                         @RequestParam(required = false) String sort) {
+                                         @RequestParam(required = false) String sort,
+                                         @RequestParam(defaultValue = "false") boolean dataIssues) {
         // difficulty（旧）与 difficulties（新）合并
         List<Integer> mergedDiff = new java.util.ArrayList<>();
         if (difficulties != null) {
@@ -108,7 +109,7 @@ public class ProblemController {
         if (tagId != null && !mergedTags.contains(tagId)) {
             mergedTags.add(tagId);
         }
-        return ApiResult.ok(problemService.list(page, size, keyword, mergedDiff, mergedTags, tagMatch, isPublic, sort));
+        return ApiResult.ok(problemService.list(page, size, keyword, mergedDiff, mergedTags, tagMatch, isPublic, sort, dataIssues));
     }
 
     /**

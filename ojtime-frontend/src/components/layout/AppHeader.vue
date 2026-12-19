@@ -15,6 +15,7 @@ import {
   Lock,
   Menu,
   Moon,
+  Setting,
   Star,
   Sunny,
   SwitchButton,
@@ -519,6 +520,12 @@ async function onRenamed() {
               <el-dropdown-item v-if="!userStore.isTeacherIdentity" :icon="Calendar" @click="leaveDialogOpen = true">
                 我的请假
               </el-dropdown-item>
+              <el-dropdown-item v-if="userStore.userInfo?.isOwner === true">
+                <RLink :to="{ name: 'admin-owner-settings' }" class="dd-link">
+                  <el-icon class="dd-icon"><Setting /></el-icon>
+                  站长设置
+                </RLink>
+              </el-dropdown-item>
               <el-dropdown-item :icon="Edit" divided @click="openRenameDialog">
                 修改用户名
               </el-dropdown-item>
@@ -644,6 +651,10 @@ async function onRenamed() {
         >
           哇点中心
           <span v-if="coinBalance !== null" class="drawer-count">{{ coinBalance }}</span>
+        </RLink>
+        <RLink v-if="userStore.userInfo?.isOwner === true" :to="{ name: 'admin-owner-settings' }"
+          class="drawer-link" @click="menuOpen = false">
+          站长设置
         </RLink>
         <button class="drawer-link" type="button" @click="openRenameFromMenu">修改用户名</button>
         <button class="drawer-link" type="button" @click="openPwdFromMenu">修改密码</button>
