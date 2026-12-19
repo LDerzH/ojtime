@@ -2,8 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { listProblems } from '@/api/problem'
 import type { ProblemTag } from '@/types/api'
-
-interface Option { pid: string; title: string }
+import { problemOptionLabel, type ProblemOption as Option } from '@/utils/problemOption'
 
 const selected = defineModel<string[]>({ required: true })
 const props = defineProps<{ tags: ProblemTag[]; initialProblems: Option[] }>()
@@ -33,7 +32,7 @@ async function search(keyword: string) {
       tagMatch: tagIds.value.length > 1 ? 'AND' : undefined,
     })
     if (request !== version) return
-    results.value = data.items.map(({ pid, title }) => ({ pid, title }))
+    results.value = data.items
     for (const { pid, title } of results.value) labels.set(pid, title)
   } catch {
     if (request === version) results.value = []
@@ -55,7 +54,7 @@ watch(tagIds, () => { void search('') })
       :loading="loading" :multiple-limit="100" placeholder="搜索题号或题名，可多选"
       aria-label="选择题目" @visible-change="open => { if (open) search('') }">
       <el-option v-for="problem in options" :key="problem.pid" :value="problem.pid"
-        :label="problem.title ? `${problem.pid} · ${problem.title}` : problem.pid" />
+        :disabled="!!problem.dataIssue && !selected.includes(problem.pid)" :label="problemOptionLabel(problem)" />
     </el-select>
   </div>
 </template>

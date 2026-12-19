@@ -454,7 +454,12 @@ defineExpose({ open })
     <template v-if="dataInfo">
       <div class="data-toolbar">
         <el-descriptions :column="5" border size="small" style="flex: 1">
-          <el-descriptions-item label="版本">v{{ dataInfo.version }}</el-descriptions-item>
+          <el-descriptions-item label="版本">
+            v{{ dataInfo.version }}
+            <el-tooltip content="保存测试文件、分值或子任务会生成新版本。历史成绩保留，需另行选择重测范围。">
+              <span class="revision-note" tabindex="0">版本说明</span>
+            </el-tooltip>
+          </el-descriptions-item>
           <el-descriptions-item label="测试点">{{ dataInfo.caseCount }}</el-descriptions-item>
           <el-descriptions-item label="校验">{{ dataInfo.checkerType }}</el-descriptions-item>
           <el-descriptions-item label="总分">{{ dataTotalScore }}</el-descriptions-item>
@@ -735,6 +740,7 @@ defineExpose({ open })
 </template>
 
 <style scoped>
+.revision-note { margin-left: 8px; color: var(--el-color-primary); cursor: help; font-size: 12px; }
 .hint {
   color: #909399;
   font-size: 13px;

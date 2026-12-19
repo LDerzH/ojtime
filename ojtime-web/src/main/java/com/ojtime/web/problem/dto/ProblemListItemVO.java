@@ -16,6 +16,9 @@ public class ProblemListItemVO {
 
     private String pid;
 
+    /** Only visible to staff selecting or managing problems. */
+    private String dataIssue;
+
     private String title;
 
     private Integer difficulty;

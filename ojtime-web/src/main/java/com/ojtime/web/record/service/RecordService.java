@@ -21,6 +21,7 @@ import com.ojtime.web.limit.LimitSettings;
 import com.ojtime.web.objective.service.ObjectiveDraftService;
 import com.ojtime.web.problem.entity.Problem;
 import com.ojtime.web.problem.mapper.ProblemMapper;
+import com.ojtime.web.problem.ProblemDataStorageService;
 import com.ojtime.web.record.dto.AnswerFileDto;
 import com.ojtime.web.record.dto.RecordCaseVO;
 import com.ojtime.web.record.dto.RecordDetailVO;
@@ -78,6 +79,7 @@ public class RecordService {
     private final RecordMapper recordMapper;
     private final RecordCaseMapper recordCaseMapper;
     private final ProblemMapper problemMapper;
+    private final ProblemDataStorageService problemData;
     private final UserMapper userMapper;
     private final RealnameMasker realnameMasker;
     private final StorageProperties storage;
@@ -94,6 +96,7 @@ public class RecordService {
     public RecordService(RecordMapper recordMapper,
                          RecordCaseMapper recordCaseMapper,
                          ProblemMapper problemMapper,
+                         ProblemDataStorageService problemData,
                          UserMapper userMapper,
                          RealnameMasker realnameMasker,
                          StorageProperties storage,
@@ -108,6 +111,7 @@ public class RecordService {
         this.recordMapper = recordMapper;
         this.recordCaseMapper = recordCaseMapper;
         this.problemMapper = problemMapper;
+        this.problemData = problemData;
         this.userMapper = userMapper;
         this.realnameMasker = realnameMasker;
         this.storage = storage;
@@ -195,6 +199,7 @@ public class RecordService {
                 }
             }
         }
+        problemData.requireReady(problem);
         record.setUserId(user.getId());
         record.setLanguage(language);
         // C++ 编译参数（仅对 cpp 生效，其他语言忽略）：标准白名单校验 + 默认值兜底
@@ -259,7 +264,8 @@ public class RecordService {
     @Transactional
     public RecordDetailVO cancelScore(Long id, boolean canceled) {
         CurrentUser cu = PermissionService.require(PermKeys.RECORD_SCORE_MANAGE, "无权作废或恢复成绩");
-        Record record = recordMapper.selectById(id);
+        Record record = recordMapper.selectOne(new LambdaQueryWrapper<Record>()
+                .eq(Record::getId, id).last("FOR UPDATE"));
         if (record == null) {
             throw new ResourceNotFoundException("提交记录不存在: " + id);
         }
@@ -315,7 +321,8 @@ public class RecordService {
     @Transactional
     public RecordDetailVO rejudge(Long id) {
         PermissionService.require(PermKeys.JUDGE_REJUDGE, "仅管理员可重测");
-        Record record = recordMapper.selectById(id);
+        Record record = recordMapper.selectOne(new LambdaQueryWrapper<Record>()
+                .eq(Record::getId, id).last("FOR UPDATE"));
         if (record == null) {
             throw new ResourceNotFoundException("提交记录不存在: " + id);
         }
@@ -387,6 +394,7 @@ public class RecordService {
         vo.setCompilerMsg(record.getCompilerMsg());
         vo.setCreatedAt(record.getCreatedAt());
         vo.setJudgedAt(record.getJudgedAt());
+        vo.setDataVersion(record.getDataVersion());
         vo.setRejudgeCount(record.getRejudgeCount());
         vo.setLastRejudgeAt(record.getLastRejudgeAt());
         vo.setCanManageScore(canManageScore(cu, record));
@@ -458,6 +466,7 @@ public class RecordService {
         vo.setMemoryKb(null);
         vo.setCompilerMsg(null);
         vo.setJudgedAt(null);
+        vo.setDataVersion(null);
         vo.setCases(new ArrayList<>());
         vo.setSubtaskResults(new ArrayList<>());
         // 告知前端「处于盲测」，避免直接展示空结果/误认为仍在判题

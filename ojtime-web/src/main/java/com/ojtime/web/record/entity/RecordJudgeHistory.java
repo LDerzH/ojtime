@@ -48,6 +48,9 @@ public class RecordJudgeHistory {
     /** 存档时的判题完成时间 */
     private OffsetDateTime judgedAt;
 
+    /** 测评实际加载的数据包版本。旧评测和无数据包的题型留空。 */
+    private Integer dataVersion;
+
     /** 存档写入时间 */
     private OffsetDateTime archivedAt;
 

@@ -50,6 +50,7 @@ public class ProblemDataService {
     private static final Logger log = LoggerFactory.getLogger(ProblemDataService.class);
 
     private final ProblemDataStorageService storage;
+    private final ProblemDataRevisionService revisions;
     private final ProblemDataPackageService packageService;
     private final ProblemInteractorService interactorService;
     private final ProblemCheckerService problemCheckerService;
@@ -57,12 +58,14 @@ public class ProblemDataService {
     private final ProblemScorerService problemScorerService;
 
     public ProblemDataService(ProblemDataStorageService storage,
+                              ProblemDataRevisionService revisions,
                               ProblemDataPackageService packageService,
                               ProblemInteractorService interactorService,
                               ProblemCheckerService problemCheckerService,
                               ProblemGraderService problemGraderService,
                               ProblemScorerService problemScorerService) {
         this.storage = storage;
+        this.revisions = revisions;
         this.packageService = packageService;
         this.interactorService = interactorService;
         this.problemCheckerService = problemCheckerService;
@@ -100,6 +103,7 @@ public class ProblemDataService {
             throw new IllegalArgumentException("解析 zip 失败: " + e.getMessage());
         }
 
+        revisions.lock(problemId);
         // 数据包内嵌 interactor.cpp → 自动识别为交互题并保存交互器（「含 interactor 则判为交互题」）
         if (pkg.hasInteractor()) {
             interactorService.saveFromPackage(problemId, pkg.getInteractor());
@@ -119,10 +123,8 @@ public class ProblemDataService {
 
         int version = storage.nextVersion(problemId);
         String relative = "problem/" + problemId + "/v" + version;
-        Path dir = storage.resolvePath(relative);
+        Path dir = revisions.reserve(relative);
 
-        // 先写盘，再写库；DB 写失败时回滚已写目录（best-effort）
-        boolean committed = false;
         try {
             storage.writePackageDir(dir, pkg.getCases());
 
@@ -145,16 +147,11 @@ public class ProblemDataService {
                     storage.update(latest);
                 }
             }
-            committed = true;
 
             log.info("测试数据上传成功 problem={} version=v{} case_count={} checker={} path={}",
                     problemId, version, pkg.caseCount(), checker[0], relative);
         } catch (Exception e) {
             throw new IllegalStateException("保存测试数据失败: " + e.getMessage(), e);
-        } finally {
-            if (!committed) {
-                ProblemDataStorageService.deleteQuietly(dir);
-            }
         }
         String[] checker = packageService.resolveChecker(problemId);
         return toVO(problemId, version, pkg.caseCount(), checker[0], checker[1], relative,
@@ -185,7 +182,7 @@ public class ProblemDataService {
     @Audit(action = "problem.data.case_scores", targetType = "problem", idArg = 0)
     @Transactional
     public ProblemDataVO updateCaseScores(Long problemId, List<Integer> scores) {
-        ProblemData data = storage.requireLatest(problemId);
+        ProblemData data = revisions.beginEdit(problemId);
         if (scores == null || scores.isEmpty()) {
             storage.updateCaseScores(data, null);
             log.info("测试点分数已清空（回退默认规则） problem={}", problemId);
@@ -222,7 +219,7 @@ public class ProblemDataService {
     @Audit(action = "problem.data.subtasks", targetType = "problem", idArg = 0)
     @Transactional
     public ProblemDataVO updateSubtasks(Long problemId, List<SubtaskVO> subtasks) {
-        ProblemData data = storage.requireLatest(problemId);
+        ProblemData data = revisions.beginEdit(problemId);
         int caseCount = data.getCaseCount() == null ? 0 : data.getCaseCount();
         List<SubtaskVO> normalized = SubtaskSupport.validate(subtasks, caseCount);
         storage.updateSubtaskConfig(data, SubtaskSupport.toJson(normalized));
@@ -254,12 +251,14 @@ public class ProblemDataService {
      * @return 写入后的文件内容（重读自磁盘，确保与落盘一致）
      */
     @Audit(action = "problem.data.write", targetType = "problem", idArg = 0)
+    @Transactional
     public ProblemDataFileVO writeFile(Long problemId, ProblemDataFileSaveRequest req) {
         if (req == null) {
             throw new IllegalArgumentException("请求体不能为空");
         }
         String name = ProblemDataPackageService.normalizeName(req.getName());
-        Path target = resolveCurrentFile(problemId, name);
+        ProblemData data = revisions.beginEdit(problemId);
+        Path target = ProblemDataPackageService.resolveInDir(storage.currentDataDir(data), name);
         if (!Files.isRegularFile(target)) {
             throw new IllegalArgumentException("文件不存在，仅允许修改已存在的测试点文件: " + name);
         }
@@ -290,7 +289,7 @@ public class ProblemDataService {
             throw new IllegalArgumentException("请求体不能为空");
         }
         String name = ProblemDataPackageService.normalizeName(req.getName());
-        ProblemData data = storage.requireLatest(problemId);
+        ProblemData data = revisions.beginEdit(problemId);
         Path dir = storage.currentDataDir(data);
         Path target = ProblemDataPackageService.resolveInDir(dir, name);
         if (Files.exists(target)) {
@@ -416,7 +415,7 @@ public class ProblemDataService {
     @Transactional
     public ProblemDataVO deleteFile(Long problemId, String rawName) {
         String name = ProblemDataPackageService.normalizeName(rawName);
-        ProblemData data = storage.requireLatest(problemId);
+        ProblemData data = revisions.beginEdit(problemId);
         Path dir = storage.currentDataDir(data);
         Path target = ProblemDataPackageService.resolveInDir(dir, name);
         if (!Files.isRegularFile(target)) {

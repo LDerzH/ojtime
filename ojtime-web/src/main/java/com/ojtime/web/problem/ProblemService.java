@@ -27,8 +27,6 @@ import com.ojtime.web.record.mapper.RecordMapper;
 import com.ojtime.web.record.mapper.UserMapper;
 import com.ojtime.web.auth.perm.RealnameMasker;
 import com.ojtime.web.antiai.service.AntiAiService;
-import com.ojtime.web.problem.entity.ProblemData;
-import com.ojtime.web.problem.mapper.ProblemDataMapper;
 import com.ojtime.web.contest.OiContestGuard;
 import com.ojtime.web.contest.entity.Contest;
 import com.ojtime.web.contest.entity.ContestClazz;
@@ -72,7 +70,6 @@ public class ProblemService {
     private final RecordMapper recordMapper;
     private final UserMapper userMapper;
     private final RealnameMasker realnameMasker;
-    private final ProblemDataMapper problemDataMapper;
     private final ProblemDataStorageService problemDataStorage;
     /** 以下四个用于「非公开题但属于我参赛的比赛」的可见性判定 */
     private final ContestProblemMapper contestProblemMapper;
@@ -91,7 +88,6 @@ public class ProblemService {
                           RecordMapper recordMapper,
                           UserMapper userMapper,
                           RealnameMasker realnameMasker,
-                          ProblemDataMapper problemDataMapper,
                           ProblemDataStorageService problemDataStorage,
                           ContestProblemMapper contestProblemMapper,
                           ContestMapper contestMapper,
@@ -107,7 +103,6 @@ public class ProblemService {
         this.recordMapper = recordMapper;
         this.userMapper = userMapper;
         this.realnameMasker = realnameMasker;
-        this.problemDataMapper = problemDataMapper;
         this.problemDataStorage = problemDataStorage;
         this.contestProblemMapper = contestProblemMapper;
         this.contestMapper = contestMapper;
@@ -198,11 +193,13 @@ public class ProblemService {
             }
         }
 
+        Map<Long, String> issues = Map.of();
         if (dataIssues) {
             if (!privileged || !cu.hasPermission(PermKeys.PROBLEM_CREATE)) {
                 throw new AccessDeniedException("无权检查题目测试数据");
             }
-            List<Long> ids = problemDataStorage.textProblemsWithDataIssues();
+            issues = problemDataStorage.textDataIssues(null);
+            var ids = issues.keySet();
             if (ids.isEmpty()) return ProblemSupport.emptyPage(p, s);
             qw.in(Problem::getId, ids);
         }
@@ -224,6 +221,7 @@ public class ProblemService {
         Map<Long, List<String>> tagMap = loadTagNameMap(records.stream().map(Problem::getId).toList());
         // 批量取题目统计（通过人数 / 总尝试），未出现的题目补 0
         List<Long> ids = records.stream().map(Problem::getId).toList();
+        if (!dataIssues && privileged) issues = problemDataStorage.textDataIssues(ids);
         Map<Long, RecordMapper.ProblemStat> statMap = new HashMap<>();
         if (!ids.isEmpty()) {
             for (RecordMapper.ProblemStat st : recordMapper.selectProblemStats(ids)) {
@@ -244,6 +242,7 @@ public class ProblemService {
         for (Problem pr : records) {
             ProblemListItemVO item = new ProblemListItemVO();
             item.setId(pr.getId());
+            item.setDataIssue(issues.get(pr.getId()));
             item.setPid(pr.getPid());
             item.setTitle(pr.getTitle());
             item.setDifficulty(pr.getDifficulty());
@@ -757,9 +756,7 @@ public class ProblemService {
         vo.setType(p.getType());
         vo.setTotalScore(p.getTotalScore() == null ? 100 : p.getTotalScore());
         vo.setContent(p.getContent());
-        Long dc = problemDataMapper.selectCount(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<ProblemData>()
-                .eq(ProblemData::getProblemId, p.getId()));
-        vo.setHasData(dc != null && dc > 0);
+        vo.setHasData(problemDataStorage.hasData(p));
         // 客观题标准答案仅教师/管理员可见，避免泄漏给学生
         CurrentUser cu = AuthUtils.currentUser();
         if (PermissionService.viewStaff(cu, PermKeys.PROBLEM_VIEW_STAFF)) {

@@ -303,7 +303,7 @@ public class IsolateSandbox {
             }
 
             // 5. 发现测试点
-            List<TestCase> cases = discoverCases(req.getDataDir());
+            List<TestCase> cases = discoverCases(req.getDataDir(), !spj);
             if (cases.isEmpty()) {
                 return seResult("测试数据目录没有找到任何 N.in 测试点: " + req.getDataDir());
             }
@@ -767,7 +767,7 @@ public class IsolateSandbox {
             sudoCp(buildBoxDir.resolve(binName), runBoxDir.resolve(binName));
 
             // 5. 发现测试点（与普通题一致：N.in + N.out / N.ans 配对）
-            List<TestCase> cases = discoverCases(req.getDataDir());
+            List<TestCase> cases = discoverCases(req.getDataDir(), false);
             if (cases.isEmpty()) {
                 return seResult("测试数据目录没有找到任何 N.in / N.out 测试点: " + req.getDataDir());
             }
@@ -1101,7 +1101,7 @@ public class IsolateSandbox {
             sudoCp(buildBoxDir.resolve("scorer"), runBoxDir.resolve("scorer"));
 
             // 6. 发现测试点（与普通题一致：N.in + N.out/N.ans 配对）
-            List<TestCase> cases = discoverCases(req.getDataDir());
+            List<TestCase> cases = discoverCases(req.getDataDir(), false);
             if (cases.isEmpty()) {
                 return seResult("测试数据目录没有找到任何 N.in / N.out 测试点: " + req.getDataDir());
             }
@@ -2005,35 +2005,17 @@ public class IsolateSandbox {
         }
     }
 
-    private List<TestCase> discoverCases(Path dataDir) throws IOException {
-        if (dataDir == null || !Files.isDirectory(dataDir)) {
-            return List.of();
+    private List<TestCase> discoverCases(Path dataDir, boolean requireComplete) throws IOException {
+        var inventory = TestCaseFiles.scan(dataDir);
+        if (requireComplete && inventory.issue() != null) {
+            throw new IOException("测试数据不完整，" + inventory.issue());
         }
         List<TestCase> cases = new ArrayList<>();
-        try (var stream = Files.list(dataDir)) {
-            for (Path p : stream.toList()) {
-                Matcher m = CASE_IN_PATTERN.matcher(p.getFileName().toString());
-                if (!m.matches()) {
-                    continue;
-                }
-                int idx = Integer.parseInt(m.group(1));
-                // 标准答案：优先 N.out，缺失时回退 N.ans（两种后缀均支持）
-                Path outPath = dataDir.resolve(idx + ".out");
-                if (!Files.isRegularFile(outPath)) {
-                    outPath = dataDir.resolve(idx + ".ans");
-                }
-                if (!Files.isRegularFile(outPath)) {
-                    continue;
-                }
-                // 标准答案：小文件预读进内存（供 SPJ/评分器等使用）；大文件不读（走流式比对，避免爆堆）。
-                long ansSize = Files.size(outPath);
-                String expected = ansSize <= ANS_PRELOAD_MAX_BYTES
-                        ? Files.readString(outPath, StandardCharsets.UTF_8)
-                        : null;
-                cases.add(new TestCase(idx, p, outPath, expected));
-            }
+        for (var pair : inventory.pairs()) {
+            String expected = Files.size(pair.answer()) <= ANS_PRELOAD_MAX_BYTES
+                    ? Files.readString(pair.answer(), StandardCharsets.UTF_8) : null;
+            cases.add(new TestCase(pair.index(), pair.input(), pair.answer(), expected));
         }
-        cases.sort(Comparator.comparingInt(t -> t.idx));
         return cases;
     }
 

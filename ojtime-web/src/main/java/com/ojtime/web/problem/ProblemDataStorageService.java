@@ -1,6 +1,7 @@
 package com.ojtime.web.problem;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.config.StorageProperties;
 import com.ojtime.web.problem.dto.ProblemDataFileInfo;
@@ -19,7 +20,11 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Comparator;
 import java.util.List;
-import java.util.regex.Pattern;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import com.ojtime.judge.sandbox.TestCaseFiles;
+import com.ojtime.web.problem.entity.Problem;
 
 /**
  * 题目测试数据「存储 / 版本管理」（自 {@link ProblemDataService} 抽出）：
@@ -114,7 +119,8 @@ public class ProblemDataStorageService {
      */
     public void updateCaseScores(ProblemData data, String json) {
         data.setCaseScores(json == null || json.isBlank() ? null : json);
-        problemDataMapper.updateById(data);
+        problemDataMapper.update(null, new LambdaUpdateWrapper<ProblemData>()
+                .eq(ProblemData::getId, data.getId()).set(ProblemData::getCaseScores, data.getCaseScores()));
     }
 
     /**
@@ -125,7 +131,8 @@ public class ProblemDataStorageService {
      */
     public void updateSubtaskConfig(ProblemData data, String json) {
         data.setSubtaskConfig(json == null || json.isBlank() ? null : json);
-        problemDataMapper.updateById(data);
+        problemDataMapper.update(null, new LambdaUpdateWrapper<ProblemData>()
+                .eq(ProblemData::getId, data.getId()).set(ProblemData::getSubtaskConfig, data.getSubtaskConfig()));
     }
 
     /** 当前版本数据目录（绝对、规范化、限定在 storage 根内）。 */
@@ -220,38 +227,50 @@ public class ProblemDataStorageService {
         }
     }
 
-    public List<Long> textProblemsWithDataIssues() {
-        return problemDataMapper.textDataInventory().stream()
-                .filter(data -> !hasCompleteTextData(data))
-                .map(ProblemData::getProblemId)
-                .toList();
+    /** Passing null is reserved for the explicit full inventory filter in the management screen. */
+    public Map<Long, String> textDataIssues(Collection<Long> ids) {
+        if (ids != null && ids.isEmpty()) return Map.of();
+        Map<Long, String> issues = new LinkedHashMap<>();
+        for (ProblemData data : problemDataMapper.textDataInventory(ids)) {
+            String issue = textDataIssue(data);
+            if (issue != null) issues.put(data.getProblemId(), issue);
+        }
+        return issues;
     }
 
-    private static final Pattern TEST_INPUT = Pattern.compile("([0-9]{1,10})\\.in");
-
-    private boolean hasCompleteTextData(ProblemData data) {
-        if (data.getCaseCount() == null || data.getCaseCount() <= 0 || data.getStoragePath() == null) {
-            return false;
-        }
-        Path dir = currentDataDir(data);
-        try (var files = Files.list(dir)) {
-            var names = files.filter(Files::isRegularFile)
-                    .map(file -> file.getFileName().toString()).collect(java.util.stream.Collectors.toSet());
-            int count = 0;
-            for (String name : names) {
-                var match = TEST_INPUT.matcher(name);
-                if (!match.matches()) continue;
-                int index = Integer.parseInt(match.group(1));
-                if (!names.contains(index + ".out") && !names.contains(index + ".ans")) return false;
-                count++;
-            }
-            return count == data.getCaseCount();
-        } catch (IOException | java.io.UncheckedIOException | NumberFormatException e) {
-            return false;
+    private String textDataIssue(ProblemData data) {
+        if (data == null || data.getStoragePath() == null || data.getStoragePath().isBlank()) return "未上传测试数据";
+        try {
+            return TestCaseFiles.scan(currentDataDir(data)).checkCount(data.getCaseCount());
+        } catch (IllegalArgumentException e) {
+            return "测试数据路径无效";
         }
     }
 
-    /** 校验单文件写入大小（5MB）。 */
+    public static boolean usesTextPairs(Problem problem, ProblemData data) {
+        return "normal".equalsIgnoreCase(problem.getType()) && (data == null || data.getCheckerType() == null
+                || "diff".equalsIgnoreCase(data.getCheckerType()));
+    }
+
+    public boolean hasData(Problem problem) {
+        ProblemData data = loadLatest(problem.getId());
+        return usesTextPairs(problem, data) ? textDataIssue(data) == null : data != null;
+    }
+
+    public void requireReady(Problem problem) {
+        if (!"normal".equalsIgnoreCase(problem.getType())) return;
+        ProblemData data = loadLatest(problem.getId());
+        if (usesTextPairs(problem, data)) requireReady(problem.getPid(), textDataIssue(data));
+    }
+
+    public void requireReady(Map<Long, String> pids) {
+        textDataIssues(pids.keySet()).forEach((id, issue) -> requireReady(pids.get(id), issue));
+    }
+
+    private void requireReady(String pid, String issue) {
+        if (issue != null) throw new IllegalArgumentException("题目 " + pid + " 测试数据不完整（" + issue + "），请联系出题人");
+    }
+
     public static void checkWriteSize(String content) {
         if (content.getBytes(StandardCharsets.UTF_8).length > MAX_WRITE_BYTES) {
             throw new IllegalArgumentException("单文件内容超过 5MB 上限");

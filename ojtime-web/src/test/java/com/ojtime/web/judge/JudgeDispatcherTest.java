@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class JudgeDispatcherTest {
 
     private static final JudgeDispatcher DISPATCHER =
-            new JudgeDispatcher(null, null, null, null, null, null, null, null, null, null, null, null);
+            new JudgeDispatcher(null, null, null, null, null, null, null, null, null);
 
     private static Method privateMethod(String name, Class<?>... params) {
         try {
@@ -116,7 +116,7 @@ class JudgeDispatcherTest {
         RecordMapper records = mock(RecordMapper.class);
         when(records.selectOneWaiting()).thenReturn(new Record());
         JudgeDispatcher dispatcher = new JudgeDispatcher(records, null, null, null, null, null,
-                null, null, null, null, null, null);
+                null, null, null);
         var running = JudgeDispatcher.class.getDeclaredField("running");
         running.setAccessible(true);
         ((AtomicBoolean) running.get(dispatcher)).set(true);
@@ -145,6 +145,6 @@ class JudgeDispatcherTest {
         SystemSettingService s = org.mockito.Mockito.mock(SystemSettingService.class);
         org.mockito.Mockito.when(s.getJudgeJudgingTimeoutMs(org.mockito.ArgumentMatchers.anyLong()))
                 .thenReturn(ms);
-        return new JudgeDispatcher(null, null, null, null, null, null, null, null, null, s, null, null);
+        return new JudgeDispatcher(null, null, null, null, null, null, null, s, null);
     }
 }

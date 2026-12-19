@@ -140,7 +140,7 @@ function onEditProblem() {
       >
         IDE
       </el-button>
-      <el-button type="primary" @click="goSubmit">
+      <el-button type="primary" :disabled="problem.hasData === false && !['objective', 'answer'].includes(problem.type)" @click="goSubmit">
         {{ problem.type === 'objective' || problem.type === 'answer' ? '作答' : '提交代码' }}
       </el-button>
       <el-button

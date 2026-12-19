@@ -34,6 +34,9 @@ public interface RecordMapper extends BaseMapper<Record> {
             "AND judge_attempt = CAST(#{attempt} AS uuid) FOR UPDATE")
     Long lockAttempt(@Param("id") Long id, @Param("attempt") String attempt);
 
+    @Update("UPDATE record SET data_version=#{version} WHERE id=#{id}")
+    int setDataVersion(@Param("id") Long id, @Param("version") Integer version);
+
     /**
      * 回写判题最终结果。
      */
@@ -72,29 +75,17 @@ public interface RecordMapper extends BaseMapper<Record> {
             "(date_trunc('day', now() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai')")
     long countTodayAc();
 
-    /**
-     * 重测：把记录重置为 WAITING（清空上次判题结果），交由调度器重新拉取。
-     *
-     * <p>同时累加重测次数并记录最近重测时间（见 schema-stage30）。</p>
-     */
-    @Update("UPDATE record SET status = 'WAITING', score = 0, time_ms = NULL, memory_kb = NULL, " +
-            "compiler_msg = NULL, judged_at = NULL, subtask_results = NULL, " +
-            "rejudge_count = rejudge_count + 1, " +
-            "last_rejudge_at = now() WHERE id = #{id}")
-    int resetForRejudge(@Param("id") Long id);
-
-    /**
-     * 整题重测：把某题<b>全部非 JUDGING</b> 的记录重置为 WAITING。
-     *
-     * <p>跳过 JUDGING 的记录，避免判题中途状态错乱；同时累加重测次数并记录最近重测时间。</p>
-     *
-     * @return 受影响行数
-     */
-    @Update("UPDATE record SET status = 'WAITING', score = 0, time_ms = NULL, memory_kb = NULL, " +
-            "compiler_msg = NULL, judged_at = NULL, subtask_results = NULL, " +
-            "rejudge_count = rejudge_count + 1, " +
-            "last_rejudge_at = now() WHERE problem_id = #{problemId} AND status <> 'JUDGING'")
-    int resetForRejudgeByProblem(@Param("problemId") Long problemId);
+    /** Reset only the exact locked records whose previous grades were archived in this transaction. */
+    @Update("""
+            <script>
+            UPDATE record SET status='WAITING', score=0, time_ms=NULL, memory_kb=NULL,
+                compiler_msg=NULL, judged_at=NULL, judging_at=NULL, judge_attempt=NULL,
+                subtask_results=NULL, data_version=NULL, rejudge_count=rejudge_count+1, last_rejudge_at=now()
+            WHERE NOT canceled AND status NOT IN ('WAITING','COMPILING','JUDGING','CANCELED')
+              AND id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </script>
+            """)
+    int resetForRejudge(@Param("ids") List<Long> ids);
 
     /**
      * 启动自愈：把全部滞留的 JUDGING 记录恢复为 WAITING（清空上次判题结果），
@@ -132,29 +123,6 @@ public interface RecordMapper extends BaseMapper<Record> {
             "WHERE status = 'JUDGING' AND judging_at IS NOT NULL " +
             "AND judging_at < now() - make_interval(secs => #{timeoutSeconds})")
     int recycleTimedOutJudging(@Param("timeoutSeconds") long timeoutSeconds);
-
-    /** 某题的提交记录总数（不分状态）。 */
-    @Select("SELECT count(*) FROM record WHERE problem_id = #{problemId}")
-    long countByProblem(@Param("problemId") Long problemId);
-
-    /** 某场比赛的全部提交数（阶段179）。 */
-    @Select("SELECT count(*) FROM record WHERE contest_id = #{contestId}")
-    long countByContest(@Param("contestId") Long contestId);
-
-    /** 某场比赛正在 JUDGING 的提交数（阶段179，重测时跳过）。 */
-    @Select("SELECT count(*) FROM record WHERE contest_id = #{contestId} AND status = 'JUDGING'")
-    long countJudgingByContest(@Param("contestId") Long contestId);
-
-    /** 整场重测：把某场比赛的全部非 JUDGING 提交重置为 WAITING（阶段179）。 */
-    @Update("UPDATE record SET status = 'WAITING', score = 0, time_ms = NULL, memory_kb = NULL, "
-            + "compiler_msg = NULL, judged_at = NULL, subtask_results = NULL, "
-            + "rejudge_count = rejudge_count + 1, "
-            + "last_rejudge_at = now() WHERE contest_id = #{contestId} AND status <> 'JUDGING'")
-    int resetForRejudgeByContest(@Param("contestId") Long contestId);
-
-    /** 某题当前处于 JUDGING（判题中）的记录数。 */
-    @Select("SELECT count(*) FROM record WHERE problem_id = #{problemId} AND status = 'JUDGING'")
-    long countJudgingByProblem(@Param("problemId") Long problemId);
 
     /**
      * 批量取题目统计：AC 提交次数与总提交次数（同维度，通过率 = AC次数/提交次数）。

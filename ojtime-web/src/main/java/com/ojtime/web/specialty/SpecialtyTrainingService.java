@@ -1,6 +1,7 @@
 package com.ojtime.web.specialty;
 
 import com.ojtime.web.auth.CurrentUser;
+import com.ojtime.web.problem.ProblemDataStorageService;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.clazz.TeachingScope;
 import com.ojtime.web.common.ResourceNotFoundException;
@@ -19,12 +20,14 @@ import java.util.Map;
 @Service
 public class SpecialtyTrainingService {
     private final JdbcTemplate jdbc;
+    private final ProblemDataStorageService problemData;
     private final TeachingScope teachingScope;
     private final SystemSettingService settings;
     private final com.ojtime.web.role.UserRoleService roles;
 
     public SpecialtyTrainingService(JdbcTemplate jdbc, TeachingScope teachingScope, com.ojtime.web.role.UserRoleService roles,
-                                    SystemSettingService settings) {
+                                    SystemSettingService settings, ProblemDataStorageService problemData) {
+        this.problemData = problemData;
         this.jdbc = jdbc;
         this.teachingScope = teachingScope;
         this.roles = roles;
@@ -117,7 +120,21 @@ public class SpecialtyTrainingService {
                         stageId, item.problemIds().get(j), j);
             }
         }
+        validateProblems(id);
         return id;
+    }
+
+    private void validateProblems(long id) {
+        Map<Long, String> pids = new java.util.LinkedHashMap<>();
+        jdbc.query("""
+                SELECT DISTINCT p.id, p.pid, p.is_public AND NOT p.deleted AS visible
+                FROM specialty_stage s JOIN specialty_stage_problem q ON q.stage_id=s.id
+                JOIN problem p ON p.id=q.problem_id WHERE s.training_id=?
+                """, rs -> {
+            if (!rs.getBoolean("visible")) throw new IllegalArgumentException("题目不存在或未公开：" + rs.getString("pid"));
+            pids.put(rs.getLong("id"), rs.getString("pid"));
+        }, id);
+        problemData.requireReady(pids);
     }
 
     public List<Candidate> candidates(long clazz, CurrentUser teacher) {
@@ -128,6 +145,7 @@ public class SpecialtyTrainingService {
     @Transactional
     public void assign(long id, CurrentUser teacher, List<Long> classes) {
         lockOwned(id, teacher);
+        validateProblems(id);
         if (classes == null || classes.isEmpty() || classes.size() > 100) {
             throw new IllegalArgumentException("请选择班级");
         }
@@ -143,6 +161,7 @@ public class SpecialtyTrainingService {
     @Transactional
     public void assignStudents(long id, CurrentUser teacher, Long clazz, List<Long> students) {
         lockOwned(id, teacher);
+        validateProblems(id);
         requireAssignableClass(clazz, assignableClasses(teacher));
         if (students == null || students.isEmpty() || students.size() > 500) {
             throw new IllegalArgumentException("请选择 1 至 500 名学生");

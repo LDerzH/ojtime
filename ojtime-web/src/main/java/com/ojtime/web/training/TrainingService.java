@@ -17,6 +17,7 @@ import com.ojtime.web.limit.ContentLimitService;
 import com.ojtime.web.limit.LimitSettings;
 import com.ojtime.web.problem.entity.Problem;
 import com.ojtime.web.problem.mapper.ProblemMapper;
+import com.ojtime.web.problem.ProblemDataStorageService;
 import com.ojtime.web.record.entity.User;
 import com.ojtime.web.record.mapper.RecordMapper;
 import com.ojtime.web.record.mapper.UserMapper;
@@ -67,6 +68,7 @@ public class TrainingService {
     private final TrainingMapper trainingMapper;
     private final TrainingProblemMapper trainingProblemMapper;
     private final ProblemMapper problemMapper;
+    private final ProblemDataStorageService problemData;
     private final UserMapper userMapper;
     private final RecordMapper recordMapper;
     private final ClazzMapper clazzMapper;
@@ -75,6 +77,7 @@ public class TrainingService {
     public TrainingService(TrainingMapper trainingMapper,
                            TrainingProblemMapper trainingProblemMapper,
                            ProblemMapper problemMapper,
+                           ProblemDataStorageService problemData,
                            UserMapper userMapper,
                            RecordMapper recordMapper,
                            ClazzMapper clazzMapper,
@@ -82,6 +85,7 @@ public class TrainingService {
         this.trainingMapper = trainingMapper;
         this.trainingProblemMapper = trainingProblemMapper;
         this.problemMapper = problemMapper;
+        this.problemData = problemData;
         this.userMapper = userMapper;
         this.recordMapper = recordMapper;
         this.clazzMapper = clazzMapper;
@@ -402,6 +406,7 @@ public class TrainingService {
                     && !PermissionService.viewStaff(user, PermKeys.PROBLEM_VIEW_STAFF))) {
             throw new ResourceNotFoundException("题目不存在: id=" + item.getProblemId());
         }
+        problemData.requireReady(p);
         return p;
     }
 

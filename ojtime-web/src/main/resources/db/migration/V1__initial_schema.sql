@@ -4315,3 +4315,27 @@ INSERT INTO public.role (name, builtin, sort, permissions) VALUES
     ]');
 
 INSERT INTO public.system_setting (key, value) VALUES ('auth.allowRegister', 'false');
+
+-- 基础字典仅供全新安装。现有站点跳过 V1，保留管理员的定义和分组。
+INSERT INTO public.badge (key, name, description, icon, sort, display)
+SELECT b.key, b.name, b.description, b.icon, b.sort, b.name
+FROM (VALUES
+    ('first_ac',      '初露锋芒', '首次通过（AC）一道题',   'Sunrise',   10),
+    ('ac_10',         '小有成',   '累计通过 10 道题',        'Star',      20),
+    ('ac_50',         '题海行者', '累计通过 50 道题',        'Ship',      30),
+    ('ac_100',        '百题斩',   '累计通过 100 道题',       'Trophy',    40),
+    ('checkin_7',     '勤学七日', '连续签到 7 天',           'Calendar',  50),
+    ('checkin_30',    '月度不辍', '连续签到 30 天',          'AlarmClock',60),
+    ('first_contest', '初登赛场', '首次参加比赛',            'Flag',      70),
+    ('init_badge',   '初入门径', '商城兑换徽章：初入门径', 'Compass',   110),
+    ('master_badge', '神功大成', '商城兑换徽章：神功大成', 'GoldMedal', 120),
+    ('devil_badge',  '绝世魔头', '商城兑换徽章：绝世魔头', 'Lightning', 130)
+) AS b(key, name, description, icon, sort);
+
+INSERT INTO public.system_setting (key, value)
+SELECT 'realname.role.' || m.state, r.id::text
+FROM (VALUES ('unverified','未实名组'), ('pending','待审组'), ('approved','学生')) AS m(state, name)
+JOIN public.role r ON r.name = m.name AND r.builtin;
+
+INSERT INTO public.train_setting (owner_teacher_id, setting_key, setting_value)
+VALUES (0, 'points.perAc', '10'), (0, 'points.perLesson', '50');

@@ -62,6 +62,9 @@ public class RecordDetailVO {
 
     private OffsetDateTime judgedAt;
 
+    /** 测评实际加载的数据包版本。旧评测和无数据包的题型留空。 */
+    private Integer dataVersion;
+
     /** 累计重测次数（单条/整题重测都会 +1）；>0 时前端展示「已重测 N 次」 */
     private Integer rejudgeCount;
 

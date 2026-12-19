@@ -58,6 +58,9 @@ public class Record {
 
     private OffsetDateTime judgedAt;
 
+    /** 测评实际加载的数据包版本。旧评测和无数据包的题型留空。 */
+    private Integer dataVersion;
+
     /**
      * 抢单时刻（claim 时写 now()；判完保留便于排查）。
      *

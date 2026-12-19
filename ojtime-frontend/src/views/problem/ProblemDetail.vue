@@ -601,8 +601,8 @@ onUnmounted(() => {
             type="warning"
             :closable="false"
             show-icon
-            title="本题暂无评测数据"
-            description="该题尚未配置测试点，提交代码将无法评测。题面仅供阅读，数据补充后可正常提交。"
+            title="测试数据不完整，暂时无法提交"
+            description="你可以先阅读题面、编写代码或自测，等老师补齐测试数据后再提交。"
           />
           <template v-if="isObjective">
             <div v-if="!canAnswer" class="obj-login-tip">

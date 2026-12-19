@@ -39,6 +39,7 @@ import com.ojtime.web.contest.mapper.ContestParticipantMapper;
 import com.ojtime.web.contest.mapper.ContestProblemMapper;
 import com.ojtime.web.problem.entity.Problem;
 import com.ojtime.web.problem.mapper.ProblemMapper;
+import com.ojtime.web.problem.ProblemDataStorageService;
 import com.ojtime.web.record.entity.Record;
 import com.ojtime.web.record.entity.User;
 import com.ojtime.web.record.mapper.RecordMapper;
@@ -75,6 +76,7 @@ public class ContestService {
     private final ContestParticipantMapper participantMapper;
     private final ContestExcludedUserMapper excludedUserMapper;
     private final ProblemMapper problemMapper;
+    private final ProblemDataStorageService problemData;
     private final UserMapper userMapper;
     private final RecordMapper recordMapper;
     private final ClazzMapper clazzMapper;
@@ -92,6 +94,7 @@ public class ContestService {
                           ContestParticipantMapper participantMapper,
                           ContestExcludedUserMapper excludedUserMapper,
                           ProblemMapper problemMapper,
+                          ProblemDataStorageService problemData,
                           UserMapper userMapper,
                           RecordMapper recordMapper,
                           ClazzMapper clazzMapper,
@@ -106,6 +109,7 @@ public class ContestService {
         this.participantMapper = participantMapper;
         this.excludedUserMapper = excludedUserMapper;
         this.problemMapper = problemMapper;
+        this.problemData = problemData;
         this.userMapper = userMapper;
         this.recordMapper = recordMapper;
         this.clazzMapper = clazzMapper;
@@ -755,6 +759,7 @@ public class ContestService {
         if (p == null || Boolean.TRUE.equals(p.getDeleted())) {
             throw new ResourceNotFoundException("题目不存在: id=" + item.getProblemId());
         }
+        problemData.requireReady(p);
         return p;
     }
 

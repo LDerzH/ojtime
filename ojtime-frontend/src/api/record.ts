@@ -67,9 +67,26 @@ export function cancelRecordScore(id: number, canceled: boolean) {
   return request.post<unknown, RecordDetailVO>(`/records/${id}/${canceled ? 'cancel' : 'uncancel'}`)
 }
 
-/** 整题重测：重置某题全部提交（仅管理员），返回受影响/跳过条数 */
-export function rejudgeProblem(problemId: number) {
-  return request.post<unknown, RejudgeResultVO>(`/problems/${problemId}/rejudge`)
+export interface RejudgeSelection {
+  dataVersion?: number
+  from?: string
+  until?: string
+}
+export interface RejudgePreview {
+  currentVersion: number | null
+  versions: number[]
+  affected: number
+  skipped: number
+  accepted: number
+  previewToken: string
+}
+
+export function previewRejudge(problemId: number, selection: RejudgeSelection) {
+  return request.post<unknown, RejudgePreview>(`/problems/${problemId}/rejudge/preview`, selection)
+}
+
+export function rejudgeProblem(problemId: number, selection: RejudgeSelection, previewToken: string) {
+  return request.post<unknown, RejudgeResultVO>(`/problems/${problemId}/rejudge`, { ...selection, previewToken })
 }
 
 /** 查询重测历史（仅管理员），按时间倒序，可按题目过滤 */

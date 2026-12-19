@@ -5,7 +5,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Edit, Plus, Refresh, RefreshRight, Search, Upload, Clock } from '@element-plus/icons-vue'
 import { deleteProblem, getProblemByPid, listProblems, listTags } from '@/api/problem'
 import { batchProblemDelete } from '@/api/batch'
-import { rejudgeProblem } from '@/api/record'
+import ProblemRejudgeDialog from '@/components/admin/ProblemRejudgeDialog.vue'
 import type { BatchResultVO, ProblemListItemVO, ProblemTag } from '@/types/api'
 import { useUserStore } from '@/stores/user'
 import { formatDateTime, formatMemoryKb, formatTimeMs } from '@/utils/format'
@@ -250,35 +250,7 @@ async function handleBatchDelete() {
 }
 
 // ---------------------------------------------------------------------------
-// 重测（整题）
-// ---------------------------------------------------------------------------
-
-/** 正在重测的题目 id（用于按钮 loading） */
-const rejudgingId = ref<number | null>(null)
-
-/** 整题重测：确认后重置该题全部提交记录（跳过判题中） */
-async function handleRejudge(row: ProblemListItemVO) {
-  const cnt = row.submitCount != null ? `全部 ${row.submitCount} 条` : '全部'
-  try {
-    await ElMessageBox.confirm(
-      `将重测该题「${row.title}」${cnt}提交记录（含已 AC 的），判题中的记录会自动跳过。确定继续吗？`,
-      '整题重测确认',
-      { confirmButtonText: '开始重测', cancelButtonText: '取消', type: 'warning' },
-    )
-  } catch {
-    return
-  }
-  rejudgingId.value = row.id
-  try {
-    const res = await rejudgeProblem(row.id)
-    const extra = res.skipped > 0 ? `，跳过 ${res.skipped} 条（判题中）` : ''
-    ElMessage.success(`已提交重测：影响 ${res.affected} 条记录${extra}`)
-  } catch {
-    // 错误提示由 request 拦截器统一弹出
-  } finally {
-    rejudgingId.value = null
-  }
-}
+const rejudgeDialog = ref<InstanceType<typeof ProblemRejudgeDialog>>()
 
 onMounted(async () => {
   load()
@@ -370,6 +342,9 @@ onMounted(async () => {
         <el-table-column label="标题" min-width="260">
           <template #default="{ row }">
             <RouterLink :to="`/problems/${encodeURIComponent(row.pid)}`" target="_blank" class="admin-object-link" rel="noopener">{{ row.title }}</RouterLink>
+            <el-tag v-if="row.dataIssue" size="small" type="danger" effect="plain" class="tag-hidden">
+              {{ row.dataIssue }}
+            </el-tag>
             <el-tag v-if="!row.isPublic" size="small" type="info" effect="plain" class="tag-hidden">
               已隐藏
             </el-tag>
@@ -447,8 +422,8 @@ onMounted(async () => {
               type="warning"
               plain
               :icon="RefreshRight"
-              :loading="rejudgingId === row.id"
-              @click="handleRejudge(row)"
+              :disabled="!!row.dataIssue"
+              @click="rejudgeDialog?.open(row.id, row.pid, row.title)"
             >
               重测
             </el-button>
@@ -485,6 +460,8 @@ onMounted(async () => {
 
     <!-- 新建 / 编辑 dialog -->
     <ProblemEditDialog ref="editDialogRef" :tag-options="tagOptions" @saved="load" />
+
+    <ProblemRejudgeDialog ref="rejudgeDialog" @queued="load" />
 
     <!-- 重测历史 dialog -->
     <ProblemHistoryDialog ref="historyDialogRef" />

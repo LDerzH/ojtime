@@ -459,6 +459,7 @@ onBeforeUnmount(() => {
                 size="small"
                 :icon="RefreshRight"
                 :loading="rejudging"
+                :disabled="record.canceled || ['WAITING', 'COMPILING', 'JUDGING', 'CANCELED'].includes(record.status ?? '')"
                 @click="handleRejudge"
               >
                 重测
@@ -502,6 +503,9 @@ onBeforeUnmount(() => {
           </el-descriptions-item>
           <el-descriptions-item label="判题完成">
             {{ formatDateTime(record.judgedAt) }}
+          </el-descriptions-item>
+          <el-descriptions-item v-if="!blinded && record.dataVersion != null" label="测试数据">
+            v{{ record.dataVersion }}
           </el-descriptions-item>
         </el-descriptions>
 
@@ -653,7 +657,8 @@ onBeforeUnmount(() => {
             <el-icon class="jh-arrow" :class="{ open: expandedIds.includes(h.id) }">
               <ArrowRight />
             </el-icon>
-            <span class="jh-round">第 {{ h.round }} 次重测前</span>
+            <span class="jh-round">{{ h.round === 0 ? '初次评测' : '第 ' + h.round + ' 次重测' }}</span>
+            <span v-if="!h.blind" class="jh-meta">{{ h.dataVersion == null ? '未记录数据版本' : '数据 v' + h.dataVersion }}</span>
             <StatusTag :status="h.status" :blind="h.blind" />
             <span v-if="!h.blind" class="jh-score">{{ h.score }} 分</span>
             <span v-else class="jh-score jh-score-blind">得分未知</span>

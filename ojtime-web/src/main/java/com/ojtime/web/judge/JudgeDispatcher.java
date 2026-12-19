@@ -1,7 +1,5 @@
 package com.ojtime.web.judge;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.support.TransactionTemplate;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -12,11 +10,11 @@ import com.ojtime.judge.model.JudgeRequest;
 import com.ojtime.judge.model.JudgeResult;
 import com.ojtime.judge.objective.ObjectiveJudge;
 import com.ojtime.judge.score.SubtaskScorer;
-import com.ojtime.web.badge.BadgeService;
-import com.ojtime.web.coin.CoinService;
 import com.ojtime.web.config.StorageProperties;
 import com.ojtime.web.problem.entity.Problem;
 import com.ojtime.web.problem.entity.ProblemData;
+import com.ojtime.web.problem.ProblemDataStorageService;
+import com.ojtime.judge.sandbox.TestCaseFiles;
 import com.ojtime.web.problem.mapper.ProblemDataMapper;
 import com.ojtime.web.problem.mapper.ProblemMapper;
 import com.ojtime.web.problem.SubtaskSupport;
@@ -27,12 +25,12 @@ import com.ojtime.web.record.mapper.RecordCaseMapper;
 import com.ojtime.web.record.mapper.RecordMapper;
 import com.ojtime.web.record.support.AnswerFiles;
 import com.ojtime.web.setting.SystemSettingService;
-import jakarta.annotation.PostConstruct;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -52,13 +50,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import com.ojtime.web.contestmode.service.ContestModeSubmitService;
-import com.ojtime.web.plan.service.PlanJudgeService;
 
 /**
  * 内置判题调度器：应用启动后起一个后台线程，轮询 record 表中的 WAITING 任务，
  * 调用 judge-core 判题并回写结果。
  *
- * <p>并发固定 1（2 核小机器，护住内存），每轮间隔可配置。judge-core 内部已用
+ * <p>并发数与轮询间隔可配置。judge-core 内部已用
  * try/finally 保证 isolate box cleanup，本层只需保证调度线程自身永不中断，
  * 任何单条任务异常都被捕获并回写 SE，不向上抛出。</p>
  */
@@ -74,11 +71,8 @@ public class JudgeDispatcher {
     private final JudgeService judgeService;
     private final ObjectiveSupport objectiveSupport;
     private final StorageProperties storage;
-    private final CoinService coinService;
-    private final BadgeService badgeService;
     private final SystemSettingService settingService;
-    private final PlanJudgeService planJudgeService;
-    private final com.ojtime.web.specialty.SpecialtyTrainingService specialtyTrainingService;
+    private final JudgeResultWriter writer;
 
     /** 轮询间隔毫秒（默认值；运行时每轮从系统设置动态读取，见 {@link #pollIntervalMs()}） */
     @Value("${ojtime.judge.poll-interval-ms:2000}")
@@ -119,11 +113,8 @@ public class JudgeDispatcher {
                            JudgeService judgeService,
                            ObjectiveSupport objectiveSupport,
                            StorageProperties storage,
-                           CoinService coinService,
-                           BadgeService badgeService,
                            SystemSettingService settingService,
-                           PlanJudgeService planJudgeService,
-                           com.ojtime.web.specialty.SpecialtyTrainingService specialtyTrainingService) {
+                           JudgeResultWriter writer) {
         this.recordMapper = recordMapper;
         this.recordCaseMapper = recordCaseMapper;
         this.problemMapper = problemMapper;
@@ -131,11 +122,8 @@ public class JudgeDispatcher {
         this.judgeService = judgeService;
         this.objectiveSupport = objectiveSupport;
         this.storage = storage;
-        this.coinService = coinService;
-        this.badgeService = badgeService;
         this.settingService = settingService;
-        this.planJudgeService = planJudgeService;
-        this.specialtyTrainingService = specialtyTrainingService;
+        this.writer = writer;
     }
 
     // ------------------------------------------------------------------
@@ -143,21 +131,6 @@ public class JudgeDispatcher {
     // ------------------------------------------------------------------
 
     /** 本轮轮询间隔（毫秒），从系统设置动态读取（judge.scheduler.pollIntervalMs）。 */
-    @Autowired
-    private TransactionTemplate transactions;
-
-    private boolean publish(Record record, Runnable write) {
-        return Boolean.TRUE.equals(transactions.execute(tx -> {
-            if (recordMapper.lockAttempt(record.getId(), record.getJudgeAttempt()) == null) {
-                return false;
-            }
-            recordCaseMapper.deleteByRecordId(record.getId());
-            recordMapper.updateSubtaskResults(record.getId(), null);
-            write.run();
-            return true;
-        }));
-    }
-
     private long pollIntervalMs() {
         long v = settingService.getJudgeSchedulerPollIntervalMs(pollIntervalMsCfg);
         return v > 0 ? v : pollIntervalMsCfg;
@@ -173,7 +146,8 @@ public class JudgeDispatcher {
         return settingService.getJudgeTimeoutCheckIntervalMs(timeoutCheckIntervalMsCfg);
     }
 
-    @PostConstruct
+    // 等所有结果监听器注册后再接收启动前排队的任务。
+    @EventListener(ApplicationReadyEvent.class)
     public void start() {
         int conc = Math.max(1, concurrency());
         recoverInterruptedJobs();
@@ -378,9 +352,19 @@ public class JudgeDispatcher {
             return;
         }
         ProblemData data = loadLatestData(record.getProblemId());
+        record.setDataVersion(data == null ? null : data.getVersion());
         if (data == null) {
             markSystemError(record, "系统错误: 题目测试数据不存在 problemId=" + record.getProblemId());
             return;
+        }
+
+        if (ProblemDataStorageService.usesTextPairs(problem, data)) {
+            String issue = data.getStoragePath() == null ? "未上传测试数据"
+                    : TestCaseFiles.scan(storage.resolve(data.getStoragePath())).checkCount(data.getCaseCount());
+            if (issue != null) {
+                markSystemError(record, "系统错误: 测试数据不完整，请联系老师");
+                return;
+            }
         }
 
         // 比赛模式（备赛状态）提交：重测时也重新跑一遍 freopen 校验，
@@ -430,7 +414,7 @@ public class JudgeDispatcher {
                     || (!record.getLanguage().toLowerCase().startsWith("cpp")
                     && !record.getLanguage().equalsIgnoreCase("c++")
                     && !record.getLanguage().equalsIgnoreCase("cplusplus"))) {
-                publish(record, () -> recordMapper.finish(record.getId(), "CE", 0, null, null,
+                writer.publish(record, () -> recordMapper.finish(record.getId(), "CE", 0, null, null,
                         "函数式交互题（grader）仅支持 C++ 语言提交。"));
                 return;
             }
@@ -534,7 +518,7 @@ public class JudgeDispatcher {
     /** 回写整题结果 + 逐点明细（先清空明细保证幂等）。 */
     private void applyResult(Record record, JudgeResult result) {
         Long recordId = record.getId();
-        if (!publish(record, () -> {
+        writer.publish(record, result.getStatus().name(), () -> {
             recordMapper.finish(recordId,
                     result.getStatus().name(),
                     result.getScore(),
@@ -564,15 +548,7 @@ public class JudgeDispatcher {
                     recordId, result.getStatus(), result.getScore(),
                     result.getTimeMs(), result.getMemoryKb(),
                     cases == null ? 0 : cases.size());
-        })) return;
-
-        // 整题 AC：发首次通过哇点（幂等，失败不影响判题主流程）
-        if ("AC".equals(result.getStatus().name())) {
-            awardFirstAcQuietly(record);
-        }
-
-        // 个性化学习规划状态机回调（normal + answer 终态；try/catch 包死，判题不受影响）
-        planCallbackQuietly(record);
+        });
     }
 
     /** 判客观题：解析标准答案 JSON + 学生答案 YAML → ObjectiveJudge 判分 → 回写。 */
@@ -592,7 +568,7 @@ public class JudgeDispatcher {
             user = objectiveSupport.parseUserAnswer(yaml);
         } catch (IllegalArgumentException e) {
             // 学生答案 YAML 非法 → WA 0（对齐 Hydro "Unable to parse answer"）
-            publish(record, () -> recordMapper.finish(record.getId(), "WA", 0, 0, 0,
+            writer.publish(record, () -> recordMapper.finish(record.getId(), "WA", 0, 0, 0,
                     "Unable to parse answer: " + e.getMessage()));
             log.info("客观题学生答案解析失败 record={} err={}", record.getId(), e.getMessage());
             return;
@@ -606,7 +582,7 @@ public class JudgeDispatcher {
     private void applyObjectiveResult(Record record, ObjectiveJudge.Result result) {
         Long recordId = record.getId();
         int score = (int) Math.round(result.getScore());
-        if (!publish(record, () -> {
+        writer.publish(record, result.getStatus().name(), () -> {
             recordMapper.finish(recordId, result.getStatus().name(), score, 0, 0, null);
 
             int idx = 1;
@@ -623,32 +599,7 @@ public class JudgeDispatcher {
             }
             log.info("客观题判分完成 record={} status={} score={} questions={}",
                     recordId, result.getStatus(), result.getScore(), result.getQuestions().size());
-        })) return;
-
-        // 整题 AC（满分）：发首次通过哇点
-        if ("AC".equals(result.getStatus().name())) {
-            awardFirstAcQuietly(record);
-        }
-
-        // 个性化学习规划状态机回调（objective 终态；try/catch 包死，判题不受影响）
-        planCallbackQuietly(record);
-    }
-
-    /**
-     * 学习规划评测回调（B5）：REQUIRES_NEW 独立事务，任何异常只记日志，
-     * 绝不影响判题主流程（同 awardFirstAcQuietly 静默纪律）。
-     */
-    private void planCallbackQuietly(Record record) {
-        try {
-            specialtyTrainingService.onJudgeFinished(record.getId());
-        } catch (Exception e) {
-            log.warn("专项训练评测回调失败 record={}", record.getId(), e);
-        }
-        try {
-            planJudgeService.onJudgeFinished(record.getId());
-        } catch (Exception e) {
-            log.warn("学习规划评测回调失败（不影响判题） record={} err={}", record.getId(), e.getMessage());
-        }
+        });
     }
 
     /**
@@ -659,6 +610,7 @@ public class JudgeDispatcher {
      */
     private void judgeAnswer(Record record, Problem problem) throws Exception {
         ProblemData data = loadLatestData(record.getProblemId());
+        record.setDataVersion(data == null ? null : data.getVersion());
         if (data == null) {
             markSystemError(record, "系统错误: 题目未配置测试数据（无标准答案），请联系老师");
             return;
@@ -725,28 +677,6 @@ public class JudgeDispatcher {
         return contents;
     }
 
-    /** 首次 AC 发币：读域配置，静默失败，绝不干扰判题主流程。 */
-    private void awardFirstAcQuietly(Record record) {
-        try {
-            Problem problem = problemMapper.selectById(record.getProblemId());
-            if (problem == null) {
-                return;
-            }
-            // 自己出的题（owner=提交者）首 AC 不发币，防止刷分
-            if (problem.getOwnerId() != null
-                    && problem.getOwnerId().equals(record.getUserId())) {
-                return;
-            }
-            boolean inContest = record.getContestId() != null;
-            coinService.awardFirstAc(record.getUserId(), record.getProblemId(), inContest,
-                    record.getContestId(), record.getId());
-            // AC 后按累计题数授予成就徽章（幂等、静默失败，不影响判题）
-            badgeService.awardAfterAcQuietly(record.getUserId());
-        } catch (Exception e) {
-            log.warn("首次 AC 发币失败（不影响判题） record={} err={}", record.getId(), e.getMessage());
-        }
-    }
-
     /** 分数显示：整数值不显示小数位（如 3 而非 3.0，1.5 保留）。 */
     private static String formatScore(double s) {
         if (s == Math.floor(s) && !Double.isInfinite(s)) {
@@ -759,7 +689,7 @@ public class JudgeDispatcher {
     private void markSystemError(Record record, String message) {
         Long recordId = record.getId();
         try {
-            publish(record, () -> recordMapper.finish(recordId, "SE", 0, null, null, message));
+            writer.publish(record, () -> recordMapper.finish(recordId, "SE", 0, null, null, message));
         } catch (Exception e) {
             log.error("回写 SE 状态失败 record={}", recordId, e);
         }
@@ -774,7 +704,7 @@ public class JudgeDispatcher {
     private void markContestModeInvalid(Record record, String message) {
         Long recordId = record.getId();
         try {
-            publish(record, () -> recordMapper.finish(recordId, "WA", 0, null, null,
+            writer.publish(record, () -> recordMapper.finish(recordId, "WA", 0, null, null,
                     "比赛模式提交校验未通过：" + (message == null ? "" : message)));
         } catch (Exception e) {
             log.error("回写比赛模式校验失败状态异常 record={}", recordId, e);
@@ -793,7 +723,7 @@ public class JudgeDispatcher {
             Problem problem = problemMapper.selectById(record.getProblemId());
             int total = problem != null && problem.getTotalScore() != null
                     ? problem.getTotalScore() : 100;
-            publish(record, () -> {
+            writer.publish(record, () -> {
                 recordMapper.finish(recordId, "WA", 0, 0, 0, null);
                 RecordCase rc = new RecordCase();
                 rc.setRecordId(recordId);
