@@ -19,6 +19,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Comparator;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * 题目测试数据「存储 / 版本管理」（自 {@link ProblemDataService} 抽出）：
@@ -216,6 +217,37 @@ public class ProblemDataStorageService {
                     .count();
         } catch (Exception e) {
             return 0;
+        }
+    }
+
+    public List<Long> textProblemsWithDataIssues() {
+        return problemDataMapper.textDataInventory().stream()
+                .filter(data -> !hasCompleteTextData(data))
+                .map(ProblemData::getProblemId)
+                .toList();
+    }
+
+    private static final Pattern TEST_INPUT = Pattern.compile("([0-9]{1,10})\\.in");
+
+    private boolean hasCompleteTextData(ProblemData data) {
+        if (data.getCaseCount() == null || data.getCaseCount() <= 0 || data.getStoragePath() == null) {
+            return false;
+        }
+        Path dir = currentDataDir(data);
+        try (var files = Files.list(dir)) {
+            var names = files.filter(Files::isRegularFile)
+                    .map(file -> file.getFileName().toString()).collect(java.util.stream.Collectors.toSet());
+            int count = 0;
+            for (String name : names) {
+                var match = TEST_INPUT.matcher(name);
+                if (!match.matches()) continue;
+                int index = Integer.parseInt(match.group(1));
+                if (!names.contains(index + ".out") && !names.contains(index + ".ans")) return false;
+                count++;
+            }
+            return count == data.getCaseCount();
+        } catch (IOException | java.io.UncheckedIOException | NumberFormatException e) {
+            return false;
         }
     }
 

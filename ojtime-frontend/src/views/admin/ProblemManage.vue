@@ -19,6 +19,8 @@ import ProblemHistoryDialog from '@/components/admin/ProblemHistoryDialog.vue'
 const route = useRoute()
 const userStore = useUserStore()
 
+const canInspectData = computed(() => userStore.can('problem.view.staff'))
+
 /** 是否可重测（仅管理员 judge.rejudge） */
 const canRejudge = computed(() => userStore.can('judge.rejudge'))
 
@@ -69,18 +71,21 @@ function canDeleteRow(row: ProblemListItemVO): boolean {
 const loading = ref(false)
 const items = ref<ProblemListItemVO[]>([])
 const total = ref(0)
+let loadSequence = 0
 const tagOptions = ref<ProblemTag[]>([])
 
 const query = reactive({
   page: 1,
   size: 20,
   keyword: '',
+  dataIssues: false,
   difficulty: undefined as number | undefined,
   /** 隐藏状态筛选：''=全部 / 'hidden'=已隐藏 / 'visible'=未隐藏 */
   hiddenStatus: '' as '' | 'hidden' | 'visible',
 })
 
 async function load() {
+  const sequence = ++loadSequence
   loading.value = true
   try {
     const data = await listProblems({
@@ -88,14 +93,16 @@ async function load() {
       size: query.size,
       keyword: query.keyword || undefined,
       difficulty: query.difficulty,
+      dataIssues: query.dataIssues || undefined,
       isPublic: query.hiddenStatus === 'hidden' ? false : query.hiddenStatus === 'visible' ? true : undefined,
     })
+    if (sequence !== loadSequence) return
     items.value = data.items
     total.value = data.total
   } catch {
     // 错误提示由 request 拦截器统一弹出
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 }
 
@@ -106,6 +113,7 @@ function handleSearch() {
 
 function handleReset() {
   query.keyword = ''
+  query.dataIssues = false
   query.difficulty = undefined
   query.hiddenStatus = ''
   query.page = 1
@@ -329,6 +337,9 @@ onMounted(async () => {
             <el-option label="已隐藏" value="hidden" />
             <el-option label="未隐藏" value="visible" />
           </el-select>
+          <el-checkbox v-if="canInspectData" v-model="query.dataIssues" @change="handleSearch">
+            仅显示测试数据异常
+          </el-checkbox>
           <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
           <el-button :icon="Refresh" @click="handleReset">重置</el-button>
         </div>
@@ -345,6 +356,9 @@ onMounted(async () => {
         </div>
       </div>
 
+      <p v-if="query.dataIssues" class="data-issues-note">
+        检查普通文本比对题的数据包是否缺失，以及可配对的测试点数量是否与登记一致。
+      </p>
       <el-table
         v-loading="loading"
         :data="items"
@@ -492,6 +506,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.data-issues-note { margin: 0 0 12px; color: var(--oj-text-secondary); font-size: 13px; }
 .toolbar {
   display: flex;
   justify-content: space-between;

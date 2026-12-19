@@ -73,6 +73,7 @@ public class ProblemService {
     private final UserMapper userMapper;
     private final RealnameMasker realnameMasker;
     private final ProblemDataMapper problemDataMapper;
+    private final ProblemDataStorageService problemDataStorage;
     /** 以下四个用于「非公开题但属于我参赛的比赛」的可见性判定 */
     private final ContestProblemMapper contestProblemMapper;
     private final ContestMapper contestMapper;
@@ -91,6 +92,7 @@ public class ProblemService {
                           UserMapper userMapper,
                           RealnameMasker realnameMasker,
                           ProblemDataMapper problemDataMapper,
+                          ProblemDataStorageService problemDataStorage,
                           ContestProblemMapper contestProblemMapper,
                           ContestMapper contestMapper,
                           ContestParticipantMapper contestParticipantMapper,
@@ -106,6 +108,7 @@ public class ProblemService {
         this.userMapper = userMapper;
         this.realnameMasker = realnameMasker;
         this.problemDataMapper = problemDataMapper;
+        this.problemDataStorage = problemDataStorage;
         this.contestProblemMapper = contestProblemMapper;
         this.contestMapper = contestMapper;
         this.contestParticipantMapper = contestParticipantMapper;
@@ -128,7 +131,7 @@ public class ProblemService {
      * @param sort         排序：default/空=按题号（pid）升序；latest=按上传时间倒序
      */
     public ProblemPageVO list(long page, long size, String keyword, List<Integer> difficulties,
-                              List<Long> tagIds, String tagMatch, Boolean isPublic, String sort) {
+                              List<Long> tagIds, String tagMatch, Boolean isPublic, String sort, boolean dataIssues) {
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), 100);
 
@@ -193,6 +196,15 @@ public class ProblemService {
                 }
                 qw.in(Problem::getId, ids);
             }
+        }
+
+        if (dataIssues) {
+            if (!privileged || !cu.hasPermission(PermKeys.PROBLEM_CREATE)) {
+                throw new AccessDeniedException("无权检查题目测试数据");
+            }
+            List<Long> ids = problemDataStorage.textProblemsWithDataIssues();
+            if (ids.isEmpty()) return ProblemSupport.emptyPage(p, s);
+            qw.in(Problem::getId, ids);
         }
 
         if ("latest".equalsIgnoreCase(sort)) {

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowDown, Grid } from '@element-plus/icons-vue'
-import { adminNavigation } from '@/constants/adminNavigation'
+import { adminNavigation, type AdminLink } from '@/constants/adminNavigation'
 import { useUserStore } from '@/stores/user'
 import { useSettingsStore } from '@/stores/settings'
 import RLink from '@/components/RLink.vue'
@@ -14,23 +14,38 @@ const settings = useSettingsStore()
 const open = ref(false)
 const expanded = ref<string>()
 
+defineProps<{ workspaceTabs?: boolean }>()
+
+function resolveLink(link: AdminLink) {
+  const target = router.resolve(link.to)
+  if (typeof target.meta.siteModule === 'string' && !settings.moduleEnabled(target.meta.siteModule)) return null
+  const permission = link.permission ?? (target.meta.perm as string | string[] | undefined)
+  if (!target.matched.length || (permission && !user.can(permission))
+    || (target.meta.ownerOnly === true && user.userInfo?.isOwner !== true)) return null
+  return {
+    to: link.to,
+    label: link.label,
+    path: target.path,
+    active: target.name ? target.name === route.name : target.path === route.path,
+  }
+}
+
 const groups = computed(() => adminNavigation.map(group => ({
   label: group.label,
   links: group.links.flatMap(link => {
-    const target = router.resolve(link.to)
-    if (typeof target.meta.siteModule === 'string' && !settings.moduleEnabled(target.meta.siteModule)) return []
-    const permission = link.permission ?? (target.meta.perm as string | string[] | undefined)
-    const access = target.matched.length && (!permission || user.can(permission))
-      && (target.meta.ownerOnly !== true || user.userInfo?.isOwner === true)
-    return access ? [{ ...link, path: target.path, fullPath: target.fullPath }] : []
+    const tabs = link.tabs?.map(resolveLink).filter(tab => tab !== null) ?? []
+    const target = link.tabs ? tabs[0] : resolveLink(link)
+    return target ? [{ ...target, label: link.label, tabs, active: target.active || tabs.some(tab => tab.active) }] : []
   }),
 })).filter(group => group.links.length))
 
 const activeGroup = computed(() =>
-  groups.value.find(group => group.links.some(link => link.path === route.path))?.label,
+  groups.value.find(group => group.links.some(link => link.active)),
 )
+const activeWorkspace = computed(() => activeGroup.value?.links.find(link => link.active && link.tabs.length))
+const activeLabel = computed(() => activeGroup.value?.label)
 
-watch([() => route.path, activeGroup], () => { expanded.value = activeGroup.value }, { immediate: true })
+watch([() => route.path, activeLabel], () => { expanded.value = activeLabel.value }, { immediate: true })
 watch(() => route.fullPath, () => { open.value = false })
 
 function toggleGroup(label: string) {
@@ -39,9 +54,17 @@ function toggleGroup(label: string) {
 </script>
 
 <template>
-  <aside class="admin-sidebar">
+  <template v-if="workspaceTabs">
+    <nav v-if="activeWorkspace && activeWorkspace.tabs.length > 1" class="workspace-tabs" :aria-label="activeWorkspace.label">
+      <RLink v-for="tab in activeWorkspace.tabs" :key="tab.path" :to="tab.to"
+        :class="{ current: tab.active }" :aria-current="tab.active ? 'page' : undefined">
+        {{ tab.label }}
+      </RLink>
+    </nav>
+  </template>
+  <aside v-else class="admin-sidebar">
     <button class="mobile-toggle" type="button" :aria-expanded="open" aria-controls="admin-menu" @click="open = !open">
-      <span>{{ route.path === '/admin' ? '管理菜单' : route.meta.title || '管理菜单' }}</span>
+      <span>{{ route.path === '/admin' ? '管理菜单' : activeWorkspace?.label || route.meta.title || '管理菜单' }}</span>
       <el-icon><ArrowDown /></el-icon>
     </button>
     <nav id="admin-menu" class="admin-menu" :class="{ open }" aria-label="管理菜单">
@@ -53,7 +76,7 @@ function toggleGroup(label: string) {
         <button
           type="button"
           class="group-toggle"
-          :class="{ 'group-current': activeGroup === group.label }"
+          :class="{ 'group-current': activeLabel === group.label }"
           :aria-expanded="expanded === group.label"
           :aria-controls="`admin-group-${index}`"
           @click="toggleGroup(group.label)"
@@ -64,10 +87,10 @@ function toggleGroup(label: string) {
         <div v-show="expanded === group.label" :id="`admin-group-${index}`" class="group-links">
           <RLink
             v-for="link in group.links"
-            :key="link.fullPath"
+            :key="link.path"
             :to="link.to"
-            :class="{ current: route.path === link.path }"
-            :aria-current="route.path === link.path ? 'page' : undefined"
+            :class="{ current: link.active }"
+            :aria-current="link.active ? 'page' : undefined"
           >{{ link.label }}</RLink>
         </div>
       </div>
@@ -76,6 +99,16 @@ function toggleGroup(label: string) {
 </template>
 
 <style scoped>
+.workspace-tabs {
+  display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; padding: 5px;
+  border: 1px solid var(--el-border-color); border-radius: 10px; background: var(--el-bg-color);
+}
+.workspace-tabs a {
+  padding: 7px 11px; border-radius: 6px; color: var(--oj-text); text-decoration: none; font-size: 14px;
+}
+.workspace-tabs a:hover, .workspace-tabs a:focus-visible { background: var(--el-fill-color-light); }
+.workspace-tabs a.current { background: var(--el-color-primary-light-9); color: var(--el-color-primary); font-weight: 650; }
+
 .admin-sidebar { position: sticky; top: 12px; min-width: 0; max-height: calc(100dvh - 90px); overflow: auto; }
 .admin-menu { padding: 10px; border: 1px solid var(--el-border-color); border-radius: 12px; background: var(--el-bg-color); }
 .admin-menu a { display: flex; align-items: center; gap: 8px; border-radius: 7px; padding: 7px 10px; color: var(--oj-text); text-decoration: none; font-size: 14px; line-height: 1.45; }

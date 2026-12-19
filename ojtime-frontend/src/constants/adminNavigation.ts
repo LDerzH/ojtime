@@ -10,24 +10,45 @@ export const adminReviewLinks = {
   avatar: { label: '头像检查', to: '/admin/avatars' },
 } as const
 
-interface AdminLink {
+export interface AdminLink {
   label: string
   to: string | { path: string; query: LocationQueryRaw }
   permission?: string
+  tabs?: AdminLink[]
 }
 
 export const adminNavigation: { label: string; links: AdminLink[] }[] = [
-  { label: '审核', links: Object.values(adminReviewLinks) },
+  {
+    label: '审核',
+    links: [
+      { label: '内容审核', to: adminReviewLinks.reply.to, tabs: [
+        adminReviewLinks.reply,
+        adminReviewLinks.pm,
+        adminReviewLinks.report,
+        adminReviewLinks.solution,
+        adminReviewLinks.avatar,
+        { label: '规则设置', to: '/admin/content-rules' },
+        { label: '敏感词与限流', to: '/admin/sensitive' },
+        { label: '字数限制', to: '/admin/content-limits' },
+      ] },
+      adminReviewLinks.realname,
+      adminReviewLinks.contestAwards,
+    ],
+  },
   {
     label: '教学',
     links: [
       { label: '学习进度', to: '/admin/stats' },
       { label: '年级与教学班', to: '/admin/grade-clazz' },
       { label: '作业与比赛', to: '/admin/contests' },
-      { label: '题目管理', to: '/admin/problems' },
-      { label: '标签管理', to: '/admin/tags' },
-      { label: '题单管理', to: '/admin/training' },
-      { label: '专项训练', to: '/admin/specialty-training' },
+      { label: '题库管理', to: '/admin/problems', tabs: [
+        { label: '题目', to: '/admin/problems' },
+        { label: '标签', to: '/admin/tags' },
+      ] },
+      { label: '训练管理', to: '/admin/training', tabs: [
+        { label: '普通题单', to: '/admin/training' },
+        { label: '闯关训练', to: '/admin/specialty-training' },
+      ] },
       { label: '比赛模式', to: '/admin/contest-mode' },
     ],
   },
@@ -45,19 +66,13 @@ export const adminNavigation: { label: string; links: AdminLink[] }[] = [
     ],
   },
   {
-    label: '内容规则',
-    links: [
-      { label: '自动审核配置', to: '/admin/content-rules' },
-      { label: '敏感词与限流', to: '/admin/sensitive' },
-      { label: '字数限制', to: '/admin/content-limits' },
-    ],
-  },
-  {
     label: '运营与工具',
     links: [
-      { label: '公告管理', to: '/admin/announcements' },
-      { label: '强制通知', to: '/admin/force-notice' },
-      { label: '首页横幅', to: '/admin/banners' },
+      { label: '通知发布', to: '/admin/announcements', tabs: [
+        { label: '公告', to: '/admin/announcements' },
+        { label: '强制通知', to: '/admin/force-notice' },
+        { label: '首页横幅', to: '/admin/banners' },
+      ] },
       { label: '徽章管理', to: '/admin/badges' },
       { label: '商城商品', to: '/admin/goods' },
       { label: '友链管理', to: '/admin/links' },
@@ -70,13 +85,14 @@ export const adminNavigation: { label: string; links: AdminLink[] }[] = [
   {
     label: '系统',
     links: [
-      { label: '系统设置', to: '/admin/settings' },
+      { label: '站点设置', to: '/admin/settings', tabs: [
+        { label: '系统设置', to: '/admin/settings' },
+        { label: '功能总览', to: '/admin/features' },
+      ] },
       { label: '运行监控', to: '/admin/monitor' },
       { label: '操作审计', to: '/admin/audit' },
       { label: '备份与恢复', to: '/admin/backup' },
       { label: '测评配置', to: '/admin/judge-config' },
-      { label: '站长设置', to: '/admin/owner-settings' },
-      { label: '功能总览', to: '/admin/features' },
     ],
   },
 ]

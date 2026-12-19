@@ -74,6 +74,7 @@ async function backToOwner() {
       <div class="content-wrapper" :class="{ 'admin-wrapper': isAdmin }">
         <AdminNavigation v-if="isAdmin" />
         <div :class="{ 'admin-page': isAdmin }">
+          <AdminNavigation v-if="isAdmin" workspace-tabs />
           <PageOutlet :depth="1" />
         </div>
       </div>
