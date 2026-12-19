@@ -1,6 +1,7 @@
 """Publish a tested bundle or restore a saved application version on the OJTime host."""
 import argparse
 import fcntl
+import filecmp
 import os
 from pathlib import Path
 import shutil
@@ -69,13 +70,41 @@ def switch(root, bundle, *, reload_backend=restart):
         raise
     return backup
 
+def frontend_is_live(root, bundle):
+    live = root / 'wwwroot/index.html'
+    installed_backend = root / 'jar/ojtime-web-0.1.0.jar'
+    return (live.is_file() and installed_backend.is_file()
+            and live.read_bytes() == (bundle / 'frontend/index.html').read_bytes()
+            and filecmp.cmp(installed_backend, bundle / 'backend.jar', shallow=False))
+
+
+def verify_public_frontend(bundle, revision):
+    opener = build_opener(ProxyHandler({}))
+    expected = (bundle / 'frontend/index.html').read_bytes()
+    last_error = None
+    for _ in range(5):
+        try:
+            with opener.open(f'https://ojtime.com/?release-check={revision}', timeout=5) as response:
+                if response.status == 200 and response.read() == expected:
+                    return
+            last_error = RuntimeError('Public frontend did not match the release bundle')
+        except OSError as error:
+            last_error = error
+        time.sleep(2)
+    raise RuntimeError('Public frontend verification failed before publishing release notes') from last_error
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle', type=Path, help='Release bundle or rollback directory')
+    parser.add_argument('--notes', type=Path, help='JSON release notes to publish after successful deployment')
     args = parser.parse_args()
     root = Path('/vol1/@appdata/ojtime')
     bundle = args.bundle.resolve()
     revision = bundle / 'REVISION'
+    notes = None
+    if args.notes and not revision.is_file():
+        parser.error('--notes requires a release bundle with a revision')
     if revision.is_file():
         repo = '/home/LDerzH/ojtime'
         git = ['git', '-c', f'safe.directory={repo}', '-C', repo]
@@ -86,6 +115,23 @@ if __name__ == '__main__':
         dirty = subprocess.check_output([*git, 'status', '--porcelain'], text=True).strip()
         if dirty:
             raise SystemExit('Working tree is dirty; commit and rebuild before release')
+        if args.notes:
+            import release_announcement
+            notes = release_announcement.load_notes(args.notes, rev)
     with (root/'backups/.codex-frontend-publish.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        switch(root, bundle)
+        if notes is None:
+            switch(root, bundle)
+        else:
+            verify(bundle)
+            version, payload = release_announcement.prepare(rev, notes)
+            already_live = frontend_is_live(root, bundle)
+            if payload is None and not already_live:
+                raise SystemExit('Release notes already exist for a revision that is no longer live')
+            if not already_live:
+                print(f'Deploying with planned version {version}', flush=True)
+                switch(root, bundle)
+            verify_public_frontend(bundle, rev)
+            if payload is not None:
+                release_announcement.publish(payload)
+            print(f'Version {version} is live and its announcement is recorded')
