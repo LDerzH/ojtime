@@ -71,6 +71,33 @@ python3 scripts/release.py "release/<提交哈希>"
 
 发布脚本会校验文件摘要，备份原后端 JAR 和前端首页，更新后端并检查 HTTP 健康状态，然后切换前端入口。旧静态资源会保留。相同文件名的资源若内容冲突，发布会中止。需要回退时，将发布输出给出的备份目录作为同一脚本的参数。
 
+常规批量发布准备一份对应提交的 JSON 摘要，并传给发布脚本。示例中的 `revision` 换成发布包的完整提交号。四类改动只填写这一批实际包含的内容。
+
+```json
+{
+  "revision": "<发布包的完整提交号>",
+  "breaking": [],
+  "features": ["班级签到页新增座位表入口，教师可按座位查看名单。"],
+  "fixes": ["修复第一次打开历史版本时列表显示空白的问题。"],
+  "maintenance": []
+}
+```
+
+```bash
+python3 scripts/release.py --notes release-notes.json "release/<提交哈希>"
+```
+
+网站版本采用三段式。修复和维护升第三位，兼容的功能新增升第二位，不兼容变更升第一位。批量发布以本批最高影响为准，从线上 `site.version` 升级一次。公网验证通过后，发布脚本会在同一个数据库事务中写入 System 公告、更新日志和站点版本。同一提交重试会复用已有公告。如果应用已发布但公告写入失败，处理错误后可用同一个发布包和摘要重试。
+
+部署主机的 `ojtime-weekly-release.timer` 在周一 10:00（北京时间）检查待发布候选。先在独立集成分支合并本期改动并完成整包回归，再把摘要保存为发布目录下的 `release-notes.json`，由部署主机登记该分支：
+
+```bash
+sudo python3 /etc/ojtime/release-runner/weekly-release.py --prepare release/YYYY-MM-DD
+sudo python3 /etc/ojtime/release-runner/weekly-release.py --check
+```
+
+定时发布只使用已登记、校验和一致的候选包。准备后生产版本发生变化、主工作区混入改动或发布时段有课程、比赛、签到、排队评测或集中访问，任务会保留候选并跳过该次发布。完成部署、公告和 GitHub 同步后，计划会归档为 `/etc/ojtime/weekly-release-<提交前12位>.done.json`，执行结果可在 `ojtime-weekly-release.service` 日志查看。
+
 GitHub `main` 同步和生产发布是两个操作。发布脚本只处理应用文件。涉及数据库变更时，应按当前数据库版本核对 SQL，在测试库验证后单独安排备份、迁移和回退。近期变更可参考 [班级分组](ojtime-web/src/main/resources/schema-clazz-group.sql)、[判题轮次](ojtime-web/src/main/resources/schema-judge-attempt.sql) 和 [对战](ojtime-web/src/main/resources/schema-duel-match.sql)。
 
 班级考勤首次发布前，在目标数据库执行 [考勤迁移](ojtime-web/src/main/resources/schema-clazz-attendance.sql)。签到 IP 默认取后端连接的对端地址。若由单个反向代理直连后端，可将 `OJTIME_ATTENDANCE_TRUSTED_PROXY` 设为该代理的对端地址，并确保代理用它实际看到的客户端地址覆盖 `X-Real-IP`。例如 Nginx 可设置 `proxy_set_header X-Real-IP $remote_addr;`。当机房与代理之间存在 NAT 时，代理看到的是 NAT 出口地址。
