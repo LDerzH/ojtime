@@ -93,9 +93,11 @@ function deviceId() {
   }
 }
 
-/** 当前登录学生正在进行的签到（全站轮询用，未登录或后端异常时返回空数组）。 */
+/** 当前学生的签到快照。实时客户端标记供部署期间识别仍在运行旧轮询的页面。 */
 export function activeAttendance() {
-  return request.get<unknown, ActiveAttendance[]>('/attendance/active')
+  return request.get<unknown, ActiveAttendance[]>('/attendance/active', {
+    headers: { 'X-OJTime-Live': '1' },
+  })
 }
 
 /** 学生本人的一条请假申请（「我的请假」用，含班级名与点名场次时间）。 */
