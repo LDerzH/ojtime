@@ -28,7 +28,7 @@ mvn -DskipTests package
 java -jar ojtime-web/target/ojtime-web-0.1.0.jar
 ```
 
-数据库迁移由 Spring Boot 启动时的 Flyway 执行，应用账号需能在目标数据库的 public 模式中建表和更改表结构。首次启动空库时会应用 [V1 基线](ojtime-web/src/main/resources/db/migration/V1__initial_schema.sql) 并顺序执行后续版本。空库只初始化表结构与基础角色，账号由部署方单独配置，默认关闭公开注册。已有 v1.1.0 数据库通过基线检查后从第 1 版登记，已有角色与设置沿用原值。`tests/schema.sql` 用于集成测试。配置项可查阅 [application.yml](ojtime-web/src/main/resources/application.yml)。开发数据和密钥请留在本机。
+数据库迁移由 Spring Boot 启动时的 Flyway 执行，应用账号需能在目标数据库的 public 模式中建表和更改表结构。首次启动空库时会应用 [V1 基线](ojtime-web/src/main/resources/db/migration/V1__initial_schema.sql) 并顺序执行后续版本。空库初始化表结构、基础角色、实名分组、内置徽章与训练积分配置，账号由部署方单独配置，默认关闭公开注册。已有 v1.1.0 数据库通过基线检查后从第 1 版登记，已有角色与设置沿用原值。`tests/schema.sql` 用于集成测试。配置项可查阅 [application.yml](ojtime-web/src/main/resources/application.yml)。开发数据和密钥请留在本机。
 
 另开一个终端启动前端：
 
