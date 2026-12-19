@@ -4,6 +4,8 @@ import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.common.ApiResult;
 import com.ojtime.web.myfile.controller.MyFileController;
 import com.ojtime.web.record.dto.RejudgeResultVO;
+import com.ojtime.web.record.dto.RejudgeSelection;
+import com.ojtime.web.record.dto.RejudgePreview;
 import com.ojtime.web.record.service.RejudgeService;
 import com.ojtime.web.problem.dto.ProblemCreateRequest;
 import com.ojtime.web.problem.dto.CaseScoresRequest;
@@ -364,15 +366,14 @@ public class ProblemController {
         return ApiResult.ok(null);
     }
 
-    /**
-     * POST /api/problems/{id}/rejudge 整题重测（仅管理员 judge.rejudge）。
-     *
-     * <p>把该题全部非 JUDGING 的提交重置为 WAITING（清空逐点明细），
-     * 由判题调度器重新判题；跳过 JUDGING 的记录。返回受影响 / 跳过条数。</p>
-     */
+    @PostMapping("/{id}/rejudge/preview")
+    public ApiResult<RejudgePreview> preview(@PathVariable Long id, @RequestBody RejudgeSelection selection) {
+        return ApiResult.ok(rejudgeService.previewProblem(id, selection));
+    }
+
     @PostMapping("/{id}/rejudge")
-    public ApiResult<RejudgeResultVO> rejudge(@PathVariable Long id) {
-        return ApiResult.ok(rejudgeService.rejudgeProblem(id));
+    public ApiResult<RejudgeResultVO> rejudge(@PathVariable Long id, @RequestBody RejudgeSelection selection) {
+        return ApiResult.ok(rejudgeService.rejudgeProblem(id, selection));
     }
 
     // ------------------------------------------------------------------

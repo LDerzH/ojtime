@@ -12,6 +12,9 @@ import java.util.List;
  * 题目测试数据 Mapper。
  */
 public interface ProblemDataMapper extends BaseMapper<ProblemData> {
+    @Select("SELECT id FROM problem WHERE id=#{id} AND NOT deleted FOR UPDATE")
+    Long lockProblem(@Param("id") Long problemId);
+
     @Select("""
             <script>
             SELECT p.id AS "problemId", d.case_count AS "caseCount", d.storage_path AS "storagePath"

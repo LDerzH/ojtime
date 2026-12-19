@@ -264,7 +264,8 @@ public class RecordService {
     @Transactional
     public RecordDetailVO cancelScore(Long id, boolean canceled) {
         CurrentUser cu = PermissionService.require(PermKeys.RECORD_SCORE_MANAGE, "无权作废或恢复成绩");
-        Record record = recordMapper.selectById(id);
+        Record record = recordMapper.selectOne(new LambdaQueryWrapper<Record>()
+                .eq(Record::getId, id).last("FOR UPDATE"));
         if (record == null) {
             throw new ResourceNotFoundException("提交记录不存在: " + id);
         }
@@ -320,7 +321,8 @@ public class RecordService {
     @Transactional
     public RecordDetailVO rejudge(Long id) {
         PermissionService.require(PermKeys.JUDGE_REJUDGE, "仅管理员可重测");
-        Record record = recordMapper.selectById(id);
+        Record record = recordMapper.selectOne(new LambdaQueryWrapper<Record>()
+                .eq(Record::getId, id).last("FOR UPDATE"));
         if (record == null) {
             throw new ResourceNotFoundException("提交记录不存在: " + id);
         }
@@ -392,6 +394,7 @@ public class RecordService {
         vo.setCompilerMsg(record.getCompilerMsg());
         vo.setCreatedAt(record.getCreatedAt());
         vo.setJudgedAt(record.getJudgedAt());
+        vo.setDataVersion(record.getDataVersion());
         vo.setRejudgeCount(record.getRejudgeCount());
         vo.setLastRejudgeAt(record.getLastRejudgeAt());
         vo.setCanManageScore(canManageScore(cu, record));
@@ -463,6 +466,7 @@ public class RecordService {
         vo.setMemoryKb(null);
         vo.setCompilerMsg(null);
         vo.setJudgedAt(null);
+        vo.setDataVersion(null);
         vo.setCases(new ArrayList<>());
         vo.setSubtaskResults(new ArrayList<>());
         // 告知前端「处于盲测」，避免直接展示空结果/误认为仍在判题

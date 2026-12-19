@@ -29,6 +29,9 @@ class DatabaseMigrationCheck {
         JdbcTemplate legacy = database("oj_legacy");
         legacy.execute(Files.readString(Path.of(args[0])));
         legacy.update("UPDATE system_setting SET value='test' WHERE key='auth.allowRegister'");
+        Long userId = legacy.queryForObject("INSERT INTO users (username,password_hash) VALUES('legacy','disabled') RETURNING id", Long.class);
+        Long problemId = legacy.queryForObject("INSERT INTO problem (pid,title) VALUES('T1','Legacy') RETURNING id", Long.class);
+        legacy.update("INSERT INTO record (problem_id,user_id,code_path,status) VALUES(?,?,'legacy','AC')", problemId, userId);
         Flyway upgrade = migrations(legacy);
         upgrade.migrate();
         if (!"test".equals(legacy.queryForObject(
@@ -36,6 +39,10 @@ class DatabaseMigrationCheck {
                 || !flyway.info().current().getVersion().equals(upgrade.info().current().getVersion())) {
             throw new AssertionError("Upgrade missed a migration or modified existing settings");
         }
+
+        if (legacy.queryForObject("SELECT count(*) FROM record WHERE status='AC' AND data_version IS NULL", Integer.class) != 1
+                || upgrade.migrate().migrationsExecuted != 0) throw new AssertionError("Historical grade changed");
+        legacy.execute("SELECT data_version FROM record_judge_history LIMIT 0");
 
         JdbcTemplate unrelated = database("oj_unrelated");
         unrelated.execute("CREATE TABLE other (id integer)");

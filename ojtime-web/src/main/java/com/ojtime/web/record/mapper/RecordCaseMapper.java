@@ -14,29 +14,13 @@ public interface RecordCaseMapper extends BaseMapper<RecordCase> {
     @Delete("DELETE FROM record_case WHERE record_id = #{recordId}")
     int deleteByRecordId(@Param("recordId") Long recordId);
 
-    /**
-     * 整题重测：删除某题全部<b>非 JUDGING</b> 记录的逐点明细。
-     *
-     * <p>用于整题重测「先清明细、再重置状态」的第一步；跳过 JUDGING 记录，
-     * 避免与正在进行的判题写明细冲突。子查询谓词与
-     * {@link RecordMapper#resetForRejudgeByProblem(Long)} 保持一致。</p>
-     *
-     * @return 删除行数
-     */
-    @Delete("DELETE FROM record_case WHERE record_id IN " +
-            "(SELECT id FROM record WHERE problem_id = #{problemId} AND status <> 'JUDGING')")
-    int deleteByProblemIdExcludingJudging(@Param("problemId") Long problemId);
-
-    /**
-     * 整场重测：删除某场比赛全部<b>非 JUDGING</b> 记录的逐点明细（阶段179）。
-     *
-     * <p>谓词与 {@link RecordMapper#resetForRejudgeByContest(Long)} 保持一致。</p>
-     *
-     * @return 删除行数
-     */
-    @Delete("DELETE FROM record_case WHERE record_id IN " +
-            "(SELECT id FROM record WHERE contest_id = #{contestId} AND status <> 'JUDGING')")
-    int deleteByContestIdExcludingJudging(@Param("contestId") Long contestId);
+    @Delete("""
+            <script>
+            DELETE FROM record_case WHERE record_id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </script>
+            """)
+    int deleteByRecordIds(@Param("ids") java.util.List<Long> ids);
 
     /**
      * 启动自愈：删除全部滞留 JUDGING 记录的逐点明细。

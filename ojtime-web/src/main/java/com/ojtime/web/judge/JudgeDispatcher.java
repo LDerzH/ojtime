@@ -155,6 +155,7 @@ public class JudgeDispatcher {
             }
             recordCaseMapper.deleteByRecordId(record.getId());
             recordMapper.updateSubtaskResults(record.getId(), null);
+            recordMapper.setDataVersion(record.getId(), record.getDataVersion());
             write.run();
             return true;
         }));
@@ -380,6 +381,7 @@ public class JudgeDispatcher {
             return;
         }
         ProblemData data = loadLatestData(record.getProblemId());
+        record.setDataVersion(data == null ? null : data.getVersion());
         if (data == null) {
             markSystemError(record, "系统错误: 题目测试数据不存在 problemId=" + record.getProblemId());
             return;
@@ -670,6 +672,7 @@ public class JudgeDispatcher {
      */
     private void judgeAnswer(Record record, Problem problem) throws Exception {
         ProblemData data = loadLatestData(record.getProblemId());
+        record.setDataVersion(data == null ? null : data.getVersion());
         if (data == null) {
             markSystemError(record, "系统错误: 题目未配置测试数据（无标准答案），请联系老师");
             return;

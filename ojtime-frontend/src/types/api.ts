@@ -399,6 +399,7 @@ export interface ContestMySubmissionsVO {
 
 /** 提交记录详情（RecordDetailVO） */
 export interface RecordDetailVO {
+  dataVersion?: number | null
   id: number
   problemId: number
   contestId: number | null
@@ -452,6 +453,7 @@ export interface RecordDetailVO {
 
 /** 重测历史条目（RecordJudgeHistoryVO，阶段161） */
 export interface RecordJudgeHistoryVO {
+  dataVersion?: number | null
   id: number
   recordId: number
   /** 第几次重测「之前」的结果（= 存档时的 rejudge_count） */

@@ -1,6 +1,7 @@
 package com.ojtime.web.problem;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.config.StorageProperties;
 import com.ojtime.web.problem.dto.ProblemDataFileInfo;
@@ -118,7 +119,8 @@ public class ProblemDataStorageService {
      */
     public void updateCaseScores(ProblemData data, String json) {
         data.setCaseScores(json == null || json.isBlank() ? null : json);
-        problemDataMapper.updateById(data);
+        problemDataMapper.update(null, new LambdaUpdateWrapper<ProblemData>()
+                .eq(ProblemData::getId, data.getId()).set(ProblemData::getCaseScores, data.getCaseScores()));
     }
 
     /**
@@ -129,7 +131,8 @@ public class ProblemDataStorageService {
      */
     public void updateSubtaskConfig(ProblemData data, String json) {
         data.setSubtaskConfig(json == null || json.isBlank() ? null : json);
-        problemDataMapper.updateById(data);
+        problemDataMapper.update(null, new LambdaUpdateWrapper<ProblemData>()
+                .eq(ProblemData::getId, data.getId()).set(ProblemData::getSubtaskConfig, data.getSubtaskConfig()));
     }
 
     /** 当前版本数据目录（绝对、规范化、限定在 storage 根内）。 */

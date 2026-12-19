@@ -19,6 +19,10 @@ import com.ojtime.web.record.dto.RecordJudgeHistoryVO;
 import com.ojtime.web.record.dto.RejudgeLogPageVO;
 import com.ojtime.web.record.dto.RejudgeLogVO;
 import com.ojtime.web.record.dto.RejudgeResultVO;
+import com.ojtime.web.record.dto.RejudgeSelection;
+import com.ojtime.web.record.dto.RejudgePreview;
+import com.ojtime.web.problem.ProblemDataStorageService;
+import com.ojtime.web.problem.ProblemDataRevisionService;
 import com.ojtime.web.record.entity.Record;
 import com.ojtime.web.record.entity.RecordCase;
 import com.ojtime.web.record.entity.RecordJudgeHistory;
@@ -38,20 +42,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 重测服务：整题重测 + 重测留痕 + 重测历史查询。
- *
- * <p>「重测」= 把提交记录重置为 WAITING 并清空逐点明细，交由判题调度器重新判题。
- * 两种范围：</p>
- * <ul>
- *   <li>{@code record}：单条提交（入口在 {@link RecordService#rejudge(Long)}）；</li>
- *   <li>{@code problem}：整题全部提交（入口 {@link #rejudgeProblem(Long)}），
- *       跳过正在 JUDGING 的记录以避免判题中途状态错乱。</li>
- * </ul>
- *
- * <p>任何形式的重测都会：给受影响记录 {@code rejudge_count + 1 / last_rejudge_at = now()}，
- * 并写一条 {@code rejudge_log}（操作者、范围、目标、影响条数、跳过条数）。</p>
- *
- * <p>权限：均要求管理员专属权限点 {@link PermKeys#JUDGE_REJUDGE}。</p>
+ * Rejudge one record, a previewed selection for a problem, or a contest.
+ * Archive, clear details and reset the same locked rows in a single transaction.
+ * Queued, running and cancelled grades are never changed.
  */
 @Service
 public class RejudgeService {
@@ -60,7 +53,7 @@ public class RejudgeService {
 
     /** 重测范围：单条提交 */
     public static final String SCOPE_RECORD = "record";
-    /** 重测范围：整题全部提交 */
+    /** 重测范围：按题筛选提交 */
     public static final String SCOPE_PROBLEM = "problem";
     /** 重测范围：整场比赛全部提交（阶段179） */
     public static final String SCOPE_CONTEST = "contest";
@@ -77,13 +70,18 @@ public class RejudgeService {
     private final RejudgeLogMapper rejudgeLogMapper;
     private final RecordJudgeHistoryMapper recordJudgeHistoryMapper;
     private final ContestService contestService;
+    private final ProblemDataStorageService data;
+    private final ProblemDataRevisionService revisions;
 
     public RejudgeService(RecordMapper recordMapper,
                           RecordCaseMapper recordCaseMapper,
                           ProblemMapper problemMapper,
                           RejudgeLogMapper rejudgeLogMapper,
                           RecordJudgeHistoryMapper recordJudgeHistoryMapper,
-                          ContestService contestService) {
+                          ContestService contestService,
+                          ProblemDataStorageService data, ProblemDataRevisionService revisions) {
+        this.data = data;
+        this.revisions = revisions;
         this.recordMapper = recordMapper;
         this.recordCaseMapper = recordCaseMapper;
         this.problemMapper = problemMapper;
@@ -92,61 +90,73 @@ public class RejudgeService {
         this.contestService = contestService;
     }
 
-    /**
-     * 整题重测：把某题全部非 JUDGING 的提交重置为 WAITING（清空逐点明细），
-     * 并写一条 scope=problem 的重测日志。
-     *
-     * <p>顺序：先按「当前状态」删明细（跳过 JUDGING），再批量重置状态，
-     * 两个谓词一致；单条任务中途被判题回写也不会出错（判定器会在回写前重清明细）。</p>
-     *
-     * @return 重测结果（affected/skipped）
-     */
-    @Audit(action = "judge.rejudge.problem", targetType = "problem", idArg = 0)
-    @Transactional
-    public RejudgeResultVO rejudgeProblem(Long problemId) {
-        CurrentUser cu = PermissionService.require(PermKeys.JUDGE_REJUDGE, "仅管理员可重测");
-        if (problemId == null) {
-            throw new IllegalArgumentException("需提供 problemId");
-        }
+    @Transactional(readOnly = true)
+    public RejudgePreview previewProblem(Long problemId, RejudgeSelection selection) {
+        PermissionService.require(PermKeys.JUDGE_REJUDGE, "仅管理员可重测");
+        return plan(problemId, selection, false).preview();
+    }
+
+    private RejudgePlan plan(Long problemId, RejudgeSelection selection, boolean lock) {
+        if (selection == null) throw new IllegalArgumentException("请选择重测范围");
+        if (lock) revisions.lock(problemId);
         Problem problem = problemMapper.selectById(problemId);
         if (problem == null || Boolean.TRUE.equals(problem.getDeleted())) {
             throw new ResourceNotFoundException("题目不存在: id=" + problemId);
         }
-
-        long total = recordMapper.countByProblem(problemId);
-        long skipped = recordMapper.countJudgingByProblem(problemId);
-
-        // 阶段161：清空明细前，对每条受影响的记录逐一存档旧评测结果（跳过无有效结果者）。
-        List<Record> targets = recordMapper.selectList(
-                new LambdaQueryWrapper<Record>()
-                        .eq(Record::getProblemId, problemId)
-                        .ne(Record::getStatus, "JUDGING"));
-        int archived = 0;
-        for (Record target : targets) {
-            if (archiveSnapshot(target, cu)) {
-                archived++;
-            }
+        data.requireReady(problem);
+        var latest = data.loadLatest(problemId);
+        var query = new LambdaQueryWrapper<Record>()
+                .select(Record::getId, Record::getStatus, Record::getScore, Record::getTimeMs, Record::getMemoryKb,
+                        Record::getJudgedAt, Record::getDataVersion, Record::getRejudgeCount, Record::getCreatedAt, Record::getCanceled)
+                .eq(Record::getProblemId, problemId)
+                .orderByAsc(Record::getId);
+        if (lock) {
+            Integer version = selection.dataVersion();
+            if (version != null && version == 0) query.isNull(Record::getDataVersion);
+            else if (version != null) query.eq(Record::getDataVersion, version);
+            query.ge(selection.from() != null, Record::getCreatedAt, selection.from())
+                    .lt(selection.until() != null, Record::getCreatedAt, selection.until())
+                    .last("FOR UPDATE");
         }
+        return RejudgePlan.select(problemId, latest == null ? null : latest.getVersion(), selection, recordMapper.selectList(query));
+    }
 
-        // 先清明细（排除 JUDGING），再重置状态；两步谓词一致，保持幂等。
-        recordCaseMapper.deleteByProblemIdExcludingJudging(problemId);
-        int affected = recordMapper.resetForRejudgeByProblem(problemId);
-
-        writeLog(SCOPE_PROBLEM, problemId, problemId, affected, (int) skipped, cu);
+    @Audit(action = "judge.rejudge.problem", targetType = "problem", idArg = 0)
+    @Transactional
+    public RejudgeResultVO rejudgeProblem(Long problemId, RejudgeSelection selection) {
+        CurrentUser cu = PermissionService.require(PermKeys.JUDGE_REJUDGE, "仅管理员可重测");
+        RejudgePlan plan = plan(problemId, selection, true);
+        plan.requireConfirmation(selection);
+        int affected = archiveAndReset(plan.targets(), cu);
+        int skipped = plan.preview().skipped();
+        writeLog(SCOPE_PROBLEM, problemId, problemId, affected, skipped, cu);
 
         RejudgeResultVO vo = new RejudgeResultVO();
         vo.setScope(SCOPE_PROBLEM);
         vo.setTargetId(problemId);
         vo.setProblemId(problemId);
         vo.setAffected(affected);
-        vo.setSkipped((int) skipped);
-        log.info("整题重测 problem={} total={} affected={} skipped={} archived={} operator={}",
-                problemId, total, affected, skipped, archived, cu.username());
+        vo.setSkipped(skipped);
         return vo;
     }
 
+    private int archiveAndReset(List<Record> targets, CurrentUser cu) {
+        for (int i = 0; i < targets.size(); i += 500) {
+            var batch = targets.subList(i, Math.min(i + 500, targets.size()));
+            for (var record : batch) {
+                if (!archiveSnapshot(record, cu)) throw new IllegalStateException("旧成绩无法存档，已取消重测");
+            }
+            var ids = batch.stream().map(Record::getId).toList();
+            recordCaseMapper.deleteByRecordIds(ids);
+            if (recordMapper.resetForRejudge(ids) != ids.size()) {
+                throw new IllegalStateException("提交状态变化，已取消重测");
+            }
+        }
+        return targets.size();
+    }
+
     /**
-     * 整场重测（阶段179）：把某场比赛/作业的全部非 JUDGING 提交重置为 WAITING，重新判题。
+     * 整场重测（阶段179）：把某场比赛/作业的有效终态提交重置为 WAITING，重新判题。
      *
      * <p>权限：<b>比赛创建者（owner）或管理员（{@link PermKeys#JUDGE_REJUDGE}）</b>。</p>
      *
@@ -166,33 +176,29 @@ public class RejudgeService {
             throw new AccessDeniedException("仅比赛创建者或管理员可整场重测");
         }
 
-        long total = recordMapper.countByContest(contestId);
-        long skipped = recordMapper.countJudgingByContest(contestId);
-
-        // 先存档旧评测结果（跳过无有效结果者），再清明细、重置状态，谓词一致保持幂等。
-        List<Record> targets = recordMapper.selectList(
-                new LambdaQueryWrapper<Record>()
-                        .eq(Record::getContestId, contestId)
-                        .ne(Record::getStatus, "JUDGING"));
-        int archived = 0;
-        for (Record target : targets) {
-            if (archiveSnapshot(target, cu)) {
-                archived++;
-            }
+        List<Record> rows = recordMapper.selectList(new LambdaQueryWrapper<Record>()
+                .eq(Record::getContestId, contestId).orderByAsc(Record::getId).last("FOR UPDATE"));
+        var targets = rows.stream().filter(RejudgePlan::eligible).toList();
+        if (!targets.isEmpty()) {
+            var ids = targets.stream().map(Record::getProblemId).distinct().toList();
+            var problems = problemMapper.selectBatchIds(ids);
+            if (problems.size() != ids.size()) throw new IllegalArgumentException("比赛中有不可用的题目");
+            data.requireReady(problems.stream().collect(java.util.stream.Collectors.toMap(Problem::getId, Problem::getPid)));
         }
-        recordCaseMapper.deleteByContestIdExcludingJudging(contestId);
-        int affected = recordMapper.resetForRejudgeByContest(contestId);
+        int total = rows.size();
+        int skipped = total - targets.size();
+        int affected = archiveAndReset(targets, cu);
 
         // rejudge_log.problem_id 非空：比赛级用 0 占位（target_id 记比赛 id）
-        writeLog(SCOPE_CONTEST, contestId, 0L, affected, (int) skipped, cu);
+        writeLog(SCOPE_CONTEST, contestId, 0L, affected, skipped, cu);
 
         RejudgeResultVO vo = new RejudgeResultVO();
         vo.setScope(SCOPE_CONTEST);
         vo.setTargetId(contestId);
         vo.setAffected(affected);
-        vo.setSkipped((int) skipped);
-        log.info("整场重测 contest={} total={} affected={} skipped={} archived={} operator={}",
-                contestId, total, affected, skipped, archived, cu.username());
+        vo.setSkipped(skipped);
+        log.info("整场重测 contest={} total={} affected={} skipped={} operator={}",
+                contestId, total, affected, skipped, cu.username());
         return vo;
     }
 
@@ -205,10 +211,11 @@ public class RejudgeService {
     @Transactional
     public void rejudgeRecord(Record record) {
         CurrentUser cu = AuthUtils.currentUser();
-        // 阶段161：清空明细前先存档旧评测结果（无有效结果则跳过）。
-        archiveSnapshot(record, cu);
-        recordCaseMapper.deleteByRecordId(record.getId());
-        recordMapper.resetForRejudge(record.getId());
+        if (!RejudgePlan.eligible(record)) throw new IllegalArgumentException("排队中、判题中或已作废的记录不能重测");
+        Problem problem = problemMapper.selectById(record.getProblemId());
+        if (problem == null || Boolean.TRUE.equals(problem.getDeleted())) throw new ResourceNotFoundException("题目不存在");
+        data.requireReady(problem);
+        archiveAndReset(List.of(record), cu);
         writeLog(SCOPE_RECORD, record.getId(), record.getProblemId(), 1, 0, cu);
         log.info("单条重测 record={} problem={} operator={}",
                 record.getId(), record.getProblemId(), cu == null ? null : cu.username());
@@ -259,6 +266,7 @@ public class RejudgeService {
                 vo.setCases(new ArrayList<>());
                 vo.setBlind(true);
             } else {
+                vo.setDataVersion(h.getDataVersion());
                 vo.setStatus(h.getStatus());
                 vo.setScore(h.getScore());
                 vo.setMemoryKb(h.getMemoryKb());
@@ -320,7 +328,7 @@ public class RejudgeService {
         try {
             json = CASE_MAPPER.writeValueAsString(caseVos);
         } catch (Exception e) {
-            log.warn("重测存档：逐点明细序列化失败 record={}: {}", record.getId(), e.getMessage());
+            throw new IllegalStateException("旧成绩明细存档失败，已取消重测", e);
         }
 
         RecordJudgeHistory h = new RecordJudgeHistory();
@@ -332,6 +340,7 @@ public class RejudgeService {
         h.setMemoryKb(record.getMemoryKb());
         h.setCasesJson(json);
         h.setJudgedAt(record.getJudgedAt());
+        h.setDataVersion(record.getDataVersion());
         if (cu != null) {
             h.setOperatorId(cu.id());
             h.setOperatorName(cu.username());
