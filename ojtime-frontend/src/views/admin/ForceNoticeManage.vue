@@ -257,9 +257,11 @@ onMounted(() => {
             <AdminTextPreview :title="row.title" :text="row.content" />
           </template>
         </el-table-column>
+        <!-- @vue-generic {ForceNoticeVO} -->
         <el-table-column label="范围" width="110">
           <template #default="{ row }">{{ targetText(row) }}</template>
         </el-table-column>
+        <!-- @vue-generic {ForceNoticeVO} -->
         <el-table-column label="级别" width="90">
           <template #default="{ row }">
             <el-tag :type="row.level === 'urgent' ? 'danger' : 'info'" size="small">

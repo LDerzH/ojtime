@@ -257,6 +257,7 @@ async function doAdjust() {
       </template>
 
       <el-table v-loading="loadingTx" :data="transactions" stripe>
+        <!-- @vue-generic {CoinTransactionVO} -->
         <el-table-column label="类型" width="130">
           <template #default="{ row }">
             <el-tag size="small" :type="row.amount > 0 ? 'success' : 'warning'" effect="plain">
@@ -324,6 +325,7 @@ async function doAdjust() {
         <el-table-column label="累计获得" width="110" align="right">
           <template #default="{ row }"><span class="oj-num">{{ row.total }}</span></template>
         </el-table-column>
+        <!-- @vue-generic {CoinOverviewRow} -->
         <el-table-column label="操作" width="160" align="center">
           <template #default="{ row }">
             <el-button size="small" @click.stop="viewRecord(row)">记录</el-button>

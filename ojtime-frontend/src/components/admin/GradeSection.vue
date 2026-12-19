@@ -10,7 +10,7 @@ import {
   updateGrade,
 } from '@/api/grade'
 import { applyGradePromotion, getGradePromotionPreview } from '@/api/promotion'
-import type { GradeVO, PromotionPlanVO } from '@/types/api'
+import type { GradeVO, PromotionPlanVO, PromotionGradeStepVO } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
 
@@ -264,6 +264,7 @@ onMounted(load)
         <el-table-column label="更新时间" width="170">
           <template #default="{ row }">{{ formatDateTime(row.updatedAt || row.createdAt) }}</template>
         </el-table-column>
+        <!-- @vue-generic {GradeVO} -->
         <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
             <el-button v-if="canManage()" size="small" :icon="Edit" @click="openEdit(row)">编辑</el-button>
@@ -363,6 +364,7 @@ onMounted(load)
 
           <h4 class="promo-h">升档 / 毕业（含教师·管理员）</h4>
           <el-table :data="[...promoPlan.gradeSteps, ...(promoPlan.graduation ? [promoPlan.graduation] : [])]" size="small" border>
+            <!-- @vue-generic {PromotionGradeStepVO} -->
             <el-table-column label="变化" min-width="180">
               <template #default="{ row }">
                 <el-tag v-if="row.kind === 'GRADUATE'" type="warning" size="small" effect="plain">毕业</el-tag>

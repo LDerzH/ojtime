@@ -247,6 +247,7 @@ onMounted(() => {
             <span class="muted">{{ formatDateTime(row.lastUsedAt) || '-' }}</span>
           </template>
         </el-table-column>
+        <!-- @vue-generic {AdminAiUserVO} -->
         <el-table-column label="操作" width="120" fixed="right">
           <template #default="{ row }">
             <el-button size="small" type="primary" plain @click="openUser(row)">查看会话</el-button>
@@ -301,6 +302,7 @@ onMounted(() => {
             <span class="muted">{{ formatDateTime(row.updatedAt) }}</span>
           </template>
         </el-table-column>
+        <!-- @vue-generic {AdminAiConversationVO} -->
         <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
             <el-button size="small" :icon="View" @click="openDetail(row)">查看对话</el-button>

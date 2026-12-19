@@ -20,7 +20,7 @@ const loading = ref(false)
 const items = ref<AuditAlertVO[]>([])
 const total = ref(0)
 
-const { state, reset: resetQuery } = useListQuery({
+const { state } = useListQuery({
   defaults: {
     page: 1,
     size: 20,
@@ -154,6 +154,7 @@ onMounted(load)
             </el-tag>
           </template>
         </el-table-column>
+        <!-- @vue-generic {AuditAlertVO} -->
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
             <el-button size="small" @click="openDetail(row)">详情</el-button>

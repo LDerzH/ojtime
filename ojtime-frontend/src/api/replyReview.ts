@@ -40,7 +40,7 @@ export function listReplyReviews(params: {
   page?: number
   size?: number
 }) {
-  return request.get<ReplyReviewPage>('/admin/reply-reviews', { params })
+  return request.get<unknown, ReplyReviewPage>('/admin/reply-reviews', { params })
 }
 
 /** 通过：内容对外显示 */

@@ -163,6 +163,7 @@ onMounted(load)
         </el-table-column>
       <el-table-column prop="grade" label="年级" width="120" />
       <el-table-column prop="school" label="学校" min-width="180" />
+      <!-- @vue-generic {ContestModeUser} -->
       <el-table-column label="操作" width="120" fixed="right">
         <template #default="{ row }">
           <el-button

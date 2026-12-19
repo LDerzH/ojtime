@@ -140,7 +140,7 @@ function resetTpl() {
  * 模板文本框内按 Tab：插入缩进（不跳焦点）。
  * 默认插入 4 个空格（多数编程习惯）；按住 Shift → 不缩进（保持默认行为，走浏览器）本题统一插入空格。
  */
-function onTplTab(e: KeyboardEvent) {
+function onTplTab(e: Event) {
   const el = e.target as HTMLTextAreaElement | null
   if (!el || el.tagName !== 'TEXTAREA') return
   const indent = '    ' // 4 spaces

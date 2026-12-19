@@ -321,7 +321,8 @@ async function scrollToBottom() {
   }
 }
 
-function onKeydown(e: KeyboardEvent) {
+function onKeydown(e: Event) {
+  if (!(e instanceof KeyboardEvent)) return
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
     e.preventDefault()
     send()

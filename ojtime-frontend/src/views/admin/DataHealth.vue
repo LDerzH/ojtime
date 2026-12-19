@@ -89,10 +89,6 @@ async function refreshAll() {
 
 onMounted(refreshAll)
 
-async function onRelevelChange(only: boolean) {
-  onlyChanged.value = only
-  await loadCandidates()
-}
 
 async function applySuggested() {
   const items = candidates.value
@@ -295,7 +291,7 @@ async function applySuggested() {
             <el-switch
               v-model="onlyChanged"
               active-text="只看需变更"
-              @change="onRelevelChange"
+              @change="loadCandidates"
             />
             <el-button
               v-if="canRelevel"

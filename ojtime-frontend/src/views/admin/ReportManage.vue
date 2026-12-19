@@ -6,13 +6,11 @@ import { ElMessage } from 'element-plus'
 import { adminListReports, getReportTargetContent, handleReport } from '@/api/report'
 import type { ReportHandleRequest, ReportStatus, ReportVO } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
-import { useUserStore } from '@/stores/user'
 import RLink from '@/components/RLink.vue'
 import UserName from '@/components/UserName.vue'
 import AdminTextPreview from '@/components/admin/AdminTextPreview.vue'
 import ReportImages from '@/components/admin/ReportImages.vue'
 
-const userStore = useUserStore()
 
 const loading = ref(false)
 const items = ref<ReportVO[]>([])
@@ -158,6 +156,7 @@ onMounted(load)
         <el-table-column label="举报时间" width="160">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
+        <!-- @vue-generic {ReportVO} -->
         <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
             <el-button v-if="row.status === 'pending'" size="small" @click="openHandle(row)">处理举报</el-button>

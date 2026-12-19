@@ -38,7 +38,7 @@ const SORT_OPTIONS: ReadonlyArray<{ value: SortKey; label: string }> = [
   { value: 'most_views', label: '最多浏览' },
   { value: 'most_likes', label: '最多赞' },
 ]
-const { state, reset: resetQuery } = useListQuery({
+const { state } = useListQuery({
   defaults: {
     page: 1,
     size: 20,
@@ -68,8 +68,8 @@ async function load() {
       page: state.page,
       size: state.size,
       category: state.cat === 'all' ? undefined : (state.cat as DiscussionCategory),
-      problemId: state.pid > 0 ? state.pid : undefined,
-      contestId: state.cid > 0 ? state.cid : undefined,
+      problemId: (state.pid ?? 0) > 0 ? state.pid : undefined,
+      contestId: (state.cid ?? 0) > 0 ? state.cid : undefined,
       keyword: state.kw.trim() || undefined,
       featured: state.feat ? true : undefined,
       sort: state.sort,
@@ -130,8 +130,8 @@ function openCreate() {
       ? (state.cat as DiscussionCategory)
       : undefined
   discDialogRef.value?.openCreate({
-    contestId: state.cid > 0 ? state.cid : undefined,
-    problemId: state.pid > 0 ? state.pid : undefined,
+    contestId: (state.cid ?? 0) > 0 ? state.cid : undefined,
+    problemId: (state.pid ?? 0) > 0 ? state.pid : undefined,
     category: cat,
   })
 }
@@ -232,7 +232,7 @@ onMounted(async () => {
       </div>
 
       <el-alert
-        v-if="state.pid > 0"
+        v-if="(state.pid ?? 0) > 0"
         class="prob-alert"
         type="info"
         :closable="false"
@@ -245,7 +245,7 @@ onMounted(async () => {
       </el-alert>
 
       <el-alert
-        v-if="state.cid > 0"
+        v-if="(state.cid ?? 0) > 0"
         class="prob-alert"
         type="info"
         :closable="false"

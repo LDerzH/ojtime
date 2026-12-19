@@ -284,6 +284,7 @@ onMounted(load)
             <span class="oj-num">{{ row.awardedCount }}</span>
           </template>
         </el-table-column>
+        <!-- @vue-generic {AdminBadgeVO} -->
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
             <el-button v-if="userStore.can('badge.manage')" size="small" :icon="Edit" @click="openEdit(row)">编辑</el-button>

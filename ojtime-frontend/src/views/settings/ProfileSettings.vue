@@ -270,9 +270,6 @@ const realnameTagType = computed(() => {
   }
 })
 
-function goRealname() {
-  router.push('/realname')
-}
 </script>
 
 <template>

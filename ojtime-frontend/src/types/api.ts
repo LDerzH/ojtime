@@ -646,6 +646,7 @@ export interface ContestProblemVO {
 
 /** 比赛详情（ContestDetailVO） */
 export interface ContestDetailVO {
+  bannerUrl?: string | null
   id: number
   title: string
   /** 比赛说明 / 详情正文（Markdown，阶段177） */
@@ -2268,6 +2269,7 @@ export interface AiChatReplyVO {
 
 /** 历史消息（AiMessageVO） */
 export interface AiMessageVO {
+  reasoning?: string | null
   id: number
   /** user | assistant */
   role: string

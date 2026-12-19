@@ -288,6 +288,7 @@ onMounted(() => {
             <el-table-column label="提交时间" width="170">
               <template #default="{ row }">{{ formatDateTime(row.submitAt) }}</template>
             </el-table-column>
+            <!-- @vue-generic {RealnamePendingItemVO} -->
             <el-table-column label="操作" width="170" fixed="right">
               <template #default="{ row }">
                 <el-button

@@ -5,10 +5,10 @@ import { ElMessage } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Download, Refresh, Timer, ArrowDown, Loading, Setting } from '@element-plus/icons-vue'
+import { ArrowLeft, Download, Refresh, Timer, Loading, Setting } from '@element-plus/icons-vue'
 import * as XLSX from 'xlsx'
 import { getContestRanking, getContestAiAnalysisList, generateContestAiAnalysis, getContestAiAnalysisTask, getContestAiAnalysisDetail } from '@/api/contest'
-import type { RankingCellVO, RankingRowVO, RankingVO, ContestAiAnalysisListItemVO, ContestAiAnalysisDetailVO, ContestAiAnalysisTaskVO, ProblemAnalysisDetailVO } from '@/types/api'
+import type { RankingCellVO, RankingRowVO, RankingVO, ContestAiAnalysisListItemVO, ContestAiAnalysisDetailVO, ContestAiAnalysisTaskVO } from '@/types/api'
 import { rankDisplayName, formatDateTime, contestRuleLabel } from '@/utils/format'
 import RLink from '@/components/RLink.vue'
 import { useGoBack } from '@/composables/useGoBack'
@@ -693,6 +693,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
       <el-card v-else-if="viewMode === 'total'" shadow="never" class="table-card">
         <el-table class="ranking-total-table" :empty-text="ranking.rows.length ? '当前筛选下没有上榜记录' : '暂无上榜记录'" :data="filteredRows" stripe border size="small" :cell-class-name="tableCellClassName">
           <el-table-column prop="rank" label="全榜名次" width="90" align="center" fixed="left" />
+          <!-- @vue-generic {RankingRowVO} -->
           <el-table-column label="用户" min-width="120" fixed="left" show-overflow-tooltip>
             <template #default="{ row }">
               <UserName class="ranking-user-link" :user-id="row.userId" :name="rankDisplayName(row)" hide-badges />
@@ -711,6 +712,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
             </template>
           </el-table-column>
 
+          <!-- @vue-generic {RankingRowVO} -->
           <el-table-column
             v-for="(p, idx) in ranking.problems"
             :key="p.problemId"
@@ -757,6 +759,7 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
         <div class="single-title">{{ selectedProblemLabel }}</div>
         <el-table :data="singleRows" stripe border size="small" :cell-class-name="singleCellClassName">
           <el-table-column prop="rank" :label="clazzFilter ? '筛选内单题名次' : '单题名次'" width="125" align="center" />
+          <!-- @vue-generic {SingleRow} -->
           <el-table-column label="用户" min-width="160">
             <template #default="{ row }">
               <UserName class="ranking-user-link" :user-id="row.userId" :name="rankDisplayName(row)" hide-badges />
@@ -769,11 +772,13 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
               <span v-else class="muted">—</span>
             </template>
           </el-table-column>
+          <!-- @vue-generic {SingleRow} -->
           <el-table-column :label="isAcm() ? '状态' : '得分'" width="110" align="center">
             <template #default="{ row }">
               <span :class="['cell', singleResultClass(row)]">{{ singleResult(row) }}</span>
             </template>
           </el-table-column>
+          <!-- @vue-generic {SingleRow} -->
           <el-table-column label="用时" width="110" align="center">
             <template #default="{ row }">
               <span class="muted">{{ singleMinutes(row) }}</span>

@@ -326,9 +326,6 @@ async function loadFiles() {
 }
 
 /** 判断文件备份类型：full（含提交）/ lite（不含提交） */
-function filesType(name: string) {
-  return name.includes('-full-') ? '完整（含提交源码）' : '精简'
-}
 
 async function doFilesBackup(includeSubmissions: boolean) {
   const tip = includeSubmissions
@@ -579,6 +576,7 @@ onUnmounted(() => window.clearInterval(pollTimer))
             <el-table-column label="备份时间" width="180">
               <template #default="{ row }">{{ formatDateTime(row.modifiedAt) }}</template>
             </el-table-column>
+            <!-- @vue-generic {BackupFileVO} -->
             <el-table-column label="操作" width="240" fixed="right">
               <template #default="{ row }">
                 <el-button
@@ -684,6 +682,7 @@ onUnmounted(() => window.clearInterval(pollTimer))
             <el-table-column label="备份时间" width="180">
               <template #default="{ row }">{{ formatDateTime(row.modifiedAt) }}</template>
             </el-table-column>
+            <!-- @vue-generic {BackupFileVO} -->
             <el-table-column label="操作" width="240" fixed="right">
               <template #default="{ row }">
                 <el-button

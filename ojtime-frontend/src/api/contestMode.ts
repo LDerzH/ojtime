@@ -15,7 +15,7 @@ export function listContestModeUsers(params?: {
   size?: number
   keyword?: string
 }) {
-  return request.get<{ items: ContestModeUser[]; total: number }>(
+  return request.get<unknown, { items: ContestModeUser[]; total: number }>(
     '/admin/contest-mode/users',
     { params },
   )
@@ -23,15 +23,15 @@ export function listContestModeUsers(params?: {
 
 /** 加入备赛名单（按用户 id） */
 export function addContestModeUser(userId: number) {
-  return request.post<ContestModeUser>(`/admin/contest-mode/users/${userId}`)
+  return request.post<unknown, ContestModeUser>(`/admin/contest-mode/users/${userId}`)
 }
 
 /** 移出备赛名单 */
 export function removeContestModeUser(userId: number) {
-  return request.delete<{ ok: boolean }>(`/admin/contest-mode/users/${userId}`)
+  return request.delete<unknown, { ok: boolean }>(`/admin/contest-mode/users/${userId}`)
 }
 
 /** 批量加入备赛名单（按用户名） */
 export function batchAddContestModeUsers(usernames: string[]) {
-  return request.post<{ added: number }>('/admin/contest-mode/users/batch-add', { usernames })
+  return request.post<unknown, { added: number }>('/admin/contest-mode/users/batch-add', { usernames })
 }

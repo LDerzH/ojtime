@@ -143,6 +143,7 @@ declare module 'vue' {
     RLink: typeof import('./components/RLink.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    SettingNumber: typeof import('./components/admin/SettingNumber.vue')['default']
     ShopClassCatalogDialog: typeof import('./components/admin/ShopClassCatalogDialog.vue')['default']
     SiteSettingsSection: typeof import('./components/admin/SiteSettingsSection.vue')['default']
     SolutionBodyEditor: typeof import('./components/SolutionBodyEditor.vue')['default']

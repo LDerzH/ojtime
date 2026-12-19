@@ -33,7 +33,7 @@ export function listAvatars(params: {
   size?: number
   keyword?: string
 }) {
-  return request.get<AdminAvatarPage>('/admin/avatars', { params })
+  return request.get<unknown, AdminAvatarPage>('/admin/avatars', { params })
 }
 
 /** 下架头像 */

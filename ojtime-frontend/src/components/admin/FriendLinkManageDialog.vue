@@ -229,6 +229,7 @@ async function handleDelete(row: FriendLinkVO) {
       <el-table-column label="创建时间" width="160">
         <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
       </el-table-column>
+      <!-- @vue-generic {FriendLinkVO} -->
       <el-table-column label="操作" width="230" fixed="right">
         <template #default="{ row }">
           <el-button v-if="userStore.can('link.manage')" size="small" :icon="Edit" @click="openEdit(row)">编辑</el-button>

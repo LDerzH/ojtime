@@ -41,7 +41,7 @@ export function listPmReviews(params: {
   page?: number
   size?: number
 }) {
-  return request.get<PmReviewPage>('/admin/pm-reviews', { params })
+  return request.get<unknown, PmReviewPage>('/admin/pm-reviews', { params })
 }
 
 /** 通过：私信正常投递给收件人 */

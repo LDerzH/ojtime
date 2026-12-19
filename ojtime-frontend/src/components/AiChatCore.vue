@@ -4,7 +4,6 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { ChatDotRound, ChatLineRound, Delete, Plus, Promotion } from '@element-plus/icons-vue'
 import { aiChatStream } from '@/api/aiStream'
 import {
-  aiChat,
   deleteAiConversation,
   getAiConversation,
   getAiHistory,

@@ -156,6 +156,7 @@ onMounted(load)
         <el-table-column label="创建时间" width="160">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
+        <!-- @vue-generic {TrainingListItemVO} -->
         <el-table-column v-if="items.some(owns)" label="操作" width="126">
           <template #default="{ row }">
             <template v-if="owns(row)">

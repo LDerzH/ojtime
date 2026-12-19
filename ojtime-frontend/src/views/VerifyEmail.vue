@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { CircleCheckFilled, CircleCloseFilled } from '@element-plus/icons-vue'
 import { verifyEmailChange } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
@@ -15,7 +15,6 @@ import RLink from '@/components/RLink.vue'
  * 公开：用户可能未登录 / 在不同设备操作。
  */
 const route = useRoute()
-const router = useRouter()
 const userStore = useUserStore()
 const settingsStore = useSettingsStore()
 
@@ -50,13 +49,6 @@ onMounted(async () => {
   }
 })
 
-function goHome() {
-  router.push('/dashboard')
-}
-function goProfile() {
-  if (userStore.isLoggedIn) router.push('/settings/profile')
-  else router.push('/login')
-}
 </script>
 
 <template>

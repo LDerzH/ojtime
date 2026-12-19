@@ -439,6 +439,7 @@ watch(() => route.query, load, { deep: true })
         :row-class-name="rowClassName" @selection-change="handleSelectionChange"
       >
         <el-table-column type="selection" width="46" />
+        <!-- @vue-generic {AdminUserVO} -->
         <el-table-column label="用户名" min-width="120" show-overflow-tooltip>
           <template #default="{ row }">
             <a class="oj-num username-cell username-link" href="javascript:void(0)" @click="openUserDetail(row)">
@@ -528,6 +529,7 @@ watch(() => route.query, load, { deep: true })
         <el-table-column label="创建" width="104">
           <template #default="{ row }">{{ (row.createdAt || '').slice(0, 10) }}</template>
         </el-table-column>
+        <!-- @vue-generic {AdminUserVO} -->
         <el-table-column label="操作" width="210" fixed="right" class-name="row-op-cell">
           <template #default="{ row }">
             <template v-if="editingId === row.id">

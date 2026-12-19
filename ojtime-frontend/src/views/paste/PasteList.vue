@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { CopyDocument, Delete, Edit, Plus, Refresh, View } from '@element-plus/icons-vue'
 import { deletePaste, fullPasteUrl, listPastes } from '@/api/paste'
@@ -20,7 +20,6 @@ defineOptions({ name: 'PasteList' })
  */
 
 const route = useRoute()
-const router = useRouter()
 const loading = ref(false)
 const items = ref<PasteListItemVO[]>([])
 const total = ref(0)
@@ -125,6 +124,7 @@ onMounted(load)
         <el-table-column label="更新时间" width="180">
           <template #default="{ row }">{{ formatDateTime(row.updatedAt) }}</template>
         </el-table-column>
+        <!-- @vue-generic {PasteListItemVO} -->
         <el-table-column label="操作" width="260" fixed="right">
           <template #default="{ row }">
             <RLink :to="`/paste/${row.shortId}`" class="op-link">

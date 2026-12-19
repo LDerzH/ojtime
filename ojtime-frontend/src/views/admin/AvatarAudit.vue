@@ -171,6 +171,7 @@ onMounted(load)
           <span v-else class="muted">—</span>
         </template>
       </el-table-column>
+      <!-- @vue-generic {AdminAvatarItem} -->
       <el-table-column label="操作" width="130" align="center" fixed="right">
         <template #default="{ row }">
           <el-button

@@ -355,7 +355,6 @@ onMounted(() => {
         :interval="5000"
         :arrow="'hover'"
         trigger="click"
-        indicator-position="inside"
         height="100%"
       >
         <!-- 第 1 页：Hero 内容（与常驻 Hero 同款排版） -->

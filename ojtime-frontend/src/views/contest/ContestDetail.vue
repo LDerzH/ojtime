@@ -618,6 +618,7 @@ watchEffect(() => {
                 </template>
               </el-table-column>
               <el-table-column prop="submitCount" label="提交数" width="90" align="right" />
+              <!-- @vue-generic {ParticipantVO} -->
               <el-table-column v-if="!isHomework" label="计入榜单" width="120" align="center">
                 <template #default="{ row }">
                   <el-switch
@@ -629,6 +630,7 @@ watchEffect(() => {
                   />
                 </template>
               </el-table-column>
+              <!-- @vue-generic {ParticipantVO} -->
               <el-table-column label="操作" width="110" align="center">
                 <template #default="{ row }">
                   <el-button size="small" type="danger" text @click="handleKick(row)">踢出</el-button>

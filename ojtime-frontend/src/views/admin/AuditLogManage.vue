@@ -211,6 +211,7 @@ onMounted(() => {
         <el-table-column label="时间" width="170">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
+        <!-- @vue-generic {AuditLogVO} -->
         <el-table-column label="操作人" min-width="130">
           <template #default="{ row }">
             <router-link v-if="row.actorId" :to="`/user/${row.actorId}`" class="target-link">
@@ -233,6 +234,7 @@ onMounted(() => {
             <div v-if="row.reason || row.failure" class="audit-secondary">{{ row.reason || row.failure }}</div>
           </template>
         </el-table-column>
+        <!-- @vue-generic {AuditLogVO} -->
         <el-table-column label="目标" min-width="180">
           <template #default="{ row }">
             <router-link v-if="targetRoute(row)" :to="targetRoute(row)!" class="target-link">
@@ -254,6 +256,7 @@ onMounted(() => {
         <el-table-column label="IP" width="140">
           <template #default="{ row }">{{ row.ip || '-' }}</template>
         </el-table-column>
+        <!-- @vue-generic {AuditLogVO} -->
         <el-table-column label="操作" width="100" fixed="right">
           <template #default="{ row }">
             <el-button size="small" @click="openDetail(row)">详情</el-button>

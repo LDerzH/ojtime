@@ -270,6 +270,7 @@ onMounted(load)
             <span class="oj-num">{{ row.sort ?? 0 }}</span>
           </template>
         </el-table-column>
+        <!-- @vue-generic {BannerVO} -->
         <el-table-column label="状态" width="100" align="center">
           <template #default="{ row }">
             <el-tag size="small" :type="scheduleStatus(row).type" effect="plain">
@@ -292,6 +293,7 @@ onMounted(load)
         <el-table-column label="创建时间" width="170">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
+        <!-- @vue-generic {BannerVO} -->
         <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
             <el-button v-if="userStore.can('banner.manage')" size="small" :icon="Edit" @click="openEdit(row)">编辑</el-button>

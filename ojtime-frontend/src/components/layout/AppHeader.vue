@@ -191,11 +191,6 @@ function isNavActive(path: string) {
 const menuOpen = ref(false)
 // 「我的请假」弹窗（学生端：按时间请假 + 查看/撤回自己的请假申请）
 const leaveDialogOpen = ref(false)
-/** 抽屉内跳转：先关抽屉再路由（登录/注册等按钮也复用） */
-function drawerGo(path: string, query?: Record<string, string>) {
-  menuOpen.value = false
-  router.push(query ? { path, query } : path)
-}
 function openRenameFromMenu() {
   menuOpen.value = false
   openRenameDialog()
@@ -232,9 +227,6 @@ const displayName = computed(
 
 /** 当前登录用户 id（个人主页入口） */
 const myProfileId = computed(() => userStore.userInfo?.id)
-function goMyProfile() {
-  if (myProfileId.value) router.push(`/user/${myProfileId.value}`)
-}
 
 /** 实名认证入口提示：非豁免且未通过时显示小圆点 */
 const realnameUnfinished = computed(

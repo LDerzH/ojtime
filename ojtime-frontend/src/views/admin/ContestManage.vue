@@ -244,6 +244,7 @@ onMounted(async () => {
         </el-table-column>
         <el-table-column prop="problemCount" label="题数" width="70" align="right" />
         <el-table-column prop="participantCount" label="人数" width="70" align="right" />
+        <!-- @vue-generic {ContestListItemVO} -->
         <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
             <el-button v-if="canEditRow()" size="small" :icon="Edit" @click="openEdit(row)">编辑</el-button>

@@ -16,30 +16,30 @@ export function listAntiAiViolations(params: {
   status?: 'all' | 'active' | 'expired' | 'revoked'
   source?: 'all' | 'auto' | 'manual'
 }) {
-  return request.get<AntiAiViolationPageVO>('/admin/anti-ai/violations', { params })
+  return request.get<unknown, AntiAiViolationPageVO>('/admin/anti-ai/violations', { params })
 }
 
 /** 获取单条违规记录详情 */
 export function getAntiAiViolation(id: number) {
-  return request.get<AntiAiViolationVO>(`/admin/anti-ai/violations/${id}`)
+  return request.get<unknown, AntiAiViolationVO>(`/admin/anti-ai/violations/${id}`)
 }
 
 /** 撤销单条作弊处罚 */
 export function revokeAntiAiViolation(id: number, reason?: string) {
-  return request.post<void>(`/admin/anti-ai/violations/${id}/revoke`, { reason })
+  return request.post<unknown, void>(`/admin/anti-ai/violations/${id}/revoke`, { reason })
 }
 
 /** 恢复单条已撤销的作弊处罚 */
 export function restoreAntiAiViolation(id: number) {
-  return request.post<void>(`/admin/anti-ai/violations/${id}/restore`)
+  return request.post<unknown, void>(`/admin/anti-ai/violations/${id}/restore`)
 }
 
 /** 手动标记用户为作弊者 */
 export function markCheater(userId: number, reason?: string) {
-  return request.post<void>(`/admin/anti-ai/users/${userId}/mark`, { reason })
+  return request.post<unknown, void>(`/admin/anti-ai/users/${userId}/mark`, { reason })
 }
 
 /** 解除用户作弊者标记 */
 export function unmarkCheater(userId: number) {
-  return request.post<void>(`/admin/anti-ai/users/${userId}/unmark`)
+  return request.post<unknown, void>(`/admin/anti-ai/users/${userId}/unmark`)
 }

@@ -185,6 +185,7 @@ onMounted(load)
         </template>
       </el-table-column>
       <el-table-column label="排序" width="80" align="right" prop="sort" />
+      <!-- @vue-generic {SiteToolVO} -->
       <el-table-column label="状态" width="90" align="center">
         <template #default="{ row }">
           <el-tag
@@ -197,6 +198,7 @@ onMounted(load)
           </el-tag>
         </template>
       </el-table-column>
+      <!-- @vue-generic {SiteToolVO} -->
       <el-table-column label="操作" width="130" align="center">
         <template #default="{ row }">
           <el-button :icon="Edit" text size="small" @click="openEdit(row)">编辑</el-button>

@@ -126,18 +126,6 @@ function tierKeyOfFixed(d: number): string {
   }
 }
 
-function tierKeyOfPercentile(percentile: number): string {
-  try {
-    const arr = JSON.parse(form['rating.tier.percentiles'] || '[]') as { key: string; topPercent: number }[]
-    const p = Math.max(0, Math.min(100, percentile))
-    for (const t of arr) {
-      if (p <= t.topPercent) return t.key
-    }
-    return arr.length ? arr[arr.length - 1].key : ''
-  } catch {
-    return ''
-  }
-}
 
 const preview = computed(() => {
   const mode = (form['rating.display.mode'] || 'log').toLowerCase()

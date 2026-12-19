@@ -532,6 +532,7 @@ defineExpose({ open })
               <span v-else>{{ effectiveScores[$index] ?? 0 }}</span>
             </template>
           </el-table-column>
+          <!-- @vue-generic {DataCaseRow} -->
           <el-table-column v-if="canEditData" label="操作" width="84" align="center">
             <template #default="{ row }">
               <el-button size="small" type="danger" text :icon="Delete" @click="removeCase(row)">

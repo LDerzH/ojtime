@@ -52,8 +52,11 @@ const keyword = ref('')
 const searching = ref(false)
 const hits = ref<AdminTagHit[]>([])
 
-const treeFilter = (value: string, data: AdminTagNode) =>
-  !value || data.name.includes(value) || data.aliases.some((a) => a.includes(value))
+function treeFilter(value: unknown, data: Record<string, unknown>) {
+  if (typeof value !== 'string' || !value) return true
+  return (typeof data.name === 'string' && data.name.includes(value))
+    || (Array.isArray(data.aliases) && data.aliases.some(a => typeof a === 'string' && a.includes(value)))
+}
 
 async function loadTree(keepSelected = false) {
   treeLoading.value = true
@@ -606,6 +609,7 @@ onMounted(loadTree)
             <el-table-column prop="pid" label="题号" width="110" />
             <el-table-column prop="title" label="标题" show-overflow-tooltip />
             <el-table-column prop="difficulty" label="难度" width="70" />
+            <!-- @vue-generic {TaggedProblem} -->
             <el-table-column label="操作" width="90">
               <template #default="{ row }">
                 <el-button v-if="canManage" link type="danger" size="small" @click="doDetach(row)">摘除</el-button>
@@ -647,7 +651,7 @@ onMounted(loadTree)
           <el-input v-model="form.name" maxlength="64" show-word-limit placeholder="同维度内唯一" />
         </el-form-item>
         <el-form-item v-if="form.dimension === 'knowledge' && !form.parentId" label="层级">
-          <el-radio-group v-model="form.level">
+          <el-radio-group :model-value="form.level ?? undefined" @update:model-value="value => form.level = Number(value)">
             <el-radio-button :value="1">入门级·CSP-J</el-radio-button>
             <el-radio-button :value="2">提高级·CSP-S</el-radio-button>
             <el-radio-button :value="3">NOI级</el-radio-button>

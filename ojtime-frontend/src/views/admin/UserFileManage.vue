@@ -233,6 +233,7 @@ onMounted(load)
         <el-table-column label="文件名" min-width="240" show-overflow-tooltip>
           <template #default="{ row }">{{ row.fileName }}</template>
         </el-table-column>
+        <!-- @vue-generic {AdminUserFileVO} -->
         <el-table-column label="上传者" min-width="180">
           <template #default="{ row }">{{ ownerText(row) }}</template>
         </el-table-column>
@@ -252,6 +253,7 @@ onMounted(load)
             <span v-else class="cell-muted">0</span>
           </template>
         </el-table-column>
+        <!-- @vue-generic {AdminUserFileVO} -->
         <el-table-column label="操作" width="340" fixed="right">
           <template #default="{ row }">
             <el-button
@@ -319,6 +321,7 @@ onMounted(load)
             <span class="oj-num">{{ row.downloadCount }}</span>
           </template>
         </el-table-column>
+        <!-- @vue-generic {MyFileShareVO} -->
         <el-table-column label="状态" width="90" align="center">
           <template #default="{ row }">
             <el-tag size="small" :type="shareStatus(row).type" effect="plain">
@@ -326,6 +329,7 @@ onMounted(load)
             </el-tag>
           </template>
         </el-table-column>
+        <!-- @vue-generic {MyFileShareVO} -->
         <el-table-column label="" width="80" fixed="right">
           <template #default="{ row }">
             <el-button size="small" type="primary" link @click="copyShare(row)">复制</el-button>

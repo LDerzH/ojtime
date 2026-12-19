@@ -200,6 +200,7 @@ onMounted(() => {
             <span class="rank-num oj-num" :class="{ 'rank-top': row.rank <= 3 }">{{ row.rank }}</span>
           </template>
         </el-table-column>
+        <!-- @vue-generic {RankingEntryVO} -->
         <el-table-column label="用户" min-width="200">
           <template #default="{ row }">
             <div class="user-cell">
@@ -232,6 +233,7 @@ onMounted(() => {
             </template>
           </template>
         </el-table-column>
+        <!-- @vue-generic {RankingEntryVO} -->
         <el-table-column label="徽章" width="110" align="center">
           <template #default="{ row }">
             <el-button link type="primary" @click.stop="openUserBadges(row)">查看</el-button>

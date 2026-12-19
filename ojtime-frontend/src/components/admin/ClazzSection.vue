@@ -396,6 +396,7 @@ onMounted(() => {
         <el-table-column label="创建时间" width="160">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
+        <!-- @vue-generic {ClazzListItemVO} -->
         <el-table-column label="操作" width="340" fixed="right">
           <template #default="{ row }">
             <router-link :to="{ name: 'clazz-attendance', query: { clazz: row.id } }">
@@ -515,6 +516,7 @@ onMounted(() => {
             </el-tag>
           </template>
         </el-table-column>
+        <!-- @vue-generic {ClazzMemberVO} -->
         <el-table-column label="操作" width="90" align="center">
           <template #default="{ row }">
             <el-button

@@ -297,6 +297,7 @@ defineExpose({ open })
       <el-table-column label="下单时间" width="160">
         <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
       </el-table-column>
+      <!-- @vue-generic {AdminOrderVO} -->
       <el-table-column label="操作" width="150" fixed="right">
         <template #default="{ row }">
           <!-- 指定徽章：兑换即自动发放，无人工操作 -->

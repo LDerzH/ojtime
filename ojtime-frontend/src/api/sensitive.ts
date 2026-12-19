@@ -166,17 +166,17 @@ export function getRateLimitStats() {
 
 /** 当前处于敏感词冷却的用户（uid → 剩余秒数）。 */
 export function listSensitiveCooldown() {
-  return request.get<Record<string, number>>('/admin/rate/sensitive')
+  return request.get<unknown, Record<string, number>>('/admin/rate/sensitive')
 }
 
 /** 解除某用户的敏感词冷却。 */
 export function clearSensitiveCooldown(uid: number) {
-  return request.post<{ userId: number; clearedSeconds: number; cleared: boolean }>(
+  return request.post<unknown, { userId: number; clearedSeconds: number; cleared: boolean }>(
     `/admin/rate/sensitive/${uid}/clear`,
   )
 }
 
 /** 清空全部敏感词冷却。 */
 export function clearAllSensitiveCooldown() {
-  return request.post<{ clearedCount: number }>('/admin/rate/sensitive/clear-all')
+  return request.post<unknown, { clearedCount: number }>('/admin/rate/sensitive/clear-all')
 }

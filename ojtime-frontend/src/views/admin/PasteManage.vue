@@ -287,6 +287,7 @@ onMounted(refreshAll)
     >
       <el-table-column type="selection" width="46" />
       <el-table-column prop="id" label="ID" width="80" />
+      <!-- @vue-generic {AdminPasteListItemVO} -->
       <el-table-column label="短码" width="150">
         <template #default="{ row }">
           <el-tooltip content="点击复制完整链接" placement="top">
@@ -320,6 +321,7 @@ onMounted(refreshAll)
       <el-table-column label="更新时间" width="160">
         <template #default="{ row }">{{ formatDateTime(row.updatedAt) }}</template>
       </el-table-column>
+      <!-- @vue-generic {AdminPasteListItemVO} -->
       <el-table-column label="操作" width="190" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" :icon="View" @click="openView(row)">查看</el-button>

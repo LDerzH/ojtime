@@ -15,7 +15,6 @@ import type { AnnouncementVO } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
 import type { VersionSource } from '@/utils/contentVersion'
-import RLink from '@/components/RLink.vue'
 import { useGoBack } from '@/composables/useGoBack'
 
 const route = useRoute()

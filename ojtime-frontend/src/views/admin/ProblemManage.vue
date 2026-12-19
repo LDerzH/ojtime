@@ -403,6 +403,7 @@ onMounted(async () => {
         <el-table-column label="更新时间" width="160">
           <template #default="{ row }">{{ formatDateTime(row.updatedAt) }}</template>
         </el-table-column>
+        <!-- @vue-generic {ProblemListItemVO} -->
         <el-table-column label="操作" width="346" fixed="right">
           <template #default="{ row }">
             <el-button v-if="canEditRow(row)" size="small" :icon="Edit" @click="openEdit(row)">编辑</el-button>

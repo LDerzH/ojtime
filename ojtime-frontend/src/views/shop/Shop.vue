@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Goods, MagicStick, Refresh, Setting } from '@element-plus/icons-vue'
 import { exchangeGoods, listGoods, listMyCoupons, listOrders, cancelOrder, submitCustomStyle } from '@/api/shop'
@@ -14,7 +13,6 @@ import BadgeIcon from '@/components/BadgeIcon.vue'
 import { BADGE_ICON_OPTIONS } from '@/utils/badgeIcons'
 import RLink from '@/components/RLink.vue'
 
-const router = useRouter()
 const userStore = useUserStore()
 const featuresStore = useFeaturesStore()
 
@@ -115,8 +113,8 @@ async function handleCancel(o: OrderVO) {
 }
 
 async function handleExchange(g: GoodsVO) {
+  const free = couponCount(g.id) > 0
   try {
-    const free = couponCount(g.id) > 0
     await ElMessageBox.confirm(
       free
         ? `你有一张「${g.name}」的兑换券，本次将免费兑换（不扣哇点）。确定吗？`
@@ -130,7 +128,7 @@ async function handleExchange(g: GoodsVO) {
   exchanging.value = g.id
   try {
     const order = await exchangeGoods({ goodsId: g.id, quantity: 1 })
-    ElMessage.success(free ? `兑换成功（已使用免费兑换券），已获得「${g.name}」` : `兑换成功，已获得「${g.name}」`)
+    ElMessage.success(free && order.priceCost === 0 ? `兑换成功（已使用免费兑换券），已获得「${g.name}」` : `兑换成功，已获得「${g.name}」`)
     await Promise.all([loadGoods(), loadBalance(), loadOrders(), loadCoupons()])
     // 专属定制徽章：兑换后引导填写自定义内容
     if (g.grantType === 'badge_custom') {
@@ -339,6 +337,7 @@ onMounted(() => {
         <el-table-column label="商品" min-width="180">
           <template #default="{ row }">{{ row.goodsName }}</template>
         </el-table-column>
+        <!-- @vue-generic {OrderVO} -->
         <el-table-column label="定制 / 发放" min-width="220">
           <template #default="{ row }">
             <template v-if="row.grantType === 'badge_custom'">
@@ -395,6 +394,7 @@ onMounted(() => {
         <el-table-column label="时间" width="170">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
+        <!-- @vue-generic {OrderVO} -->
         <el-table-column label="操作" width="110" align="center">
           <template #default="{ row }">
             <el-button

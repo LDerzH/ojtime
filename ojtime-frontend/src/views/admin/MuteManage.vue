@@ -363,6 +363,7 @@ onMounted(load)
             <span v-if="row.realname" class="muted">· <UserName :user-id="row.userId" :name="row.realname" plain /></span>
           </template>
         </el-table-column>
+        <!-- @vue-generic {MuteUserRowVO} -->
         <el-table-column label="状态" min-width="170">
           <template #default="{ row }">
             <el-tag size="small" :type="statusOf(row).type" effect="plain">
@@ -399,6 +400,7 @@ onMounted(load)
             <span v-else class="muted">-</span>
           </template>
         </el-table-column>
+        <!-- @vue-generic {MuteUserRowVO} -->
         <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
             <el-button size="small" @click="openDetail(row)">详情</el-button>
@@ -595,6 +597,7 @@ onMounted(load)
             <span v-else>{{ formatDateTime(row.expiresAt) }}</span>
           </template>
         </el-table-column>
+        <!-- @vue-generic {MuteRowVO} -->
         <el-table-column label="状态" width="90" align="center">
           <template #default="{ row }">
             <el-tag size="small" :type="histStatus(row).type" effect="plain">

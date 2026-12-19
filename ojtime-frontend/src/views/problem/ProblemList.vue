@@ -397,6 +397,7 @@ onMounted(() => {
             <span v-else class="muted">-</span>
           </template>
         </el-table-column>
+        <!-- @vue-generic {ProblemListItemVO} -->
         <el-table-column label="AC / 尝试" width="170">
           <template #default="{ row }">
             <!-- 胶囊内含文字：底色按通过率填充，填充色随通过率变化 -->

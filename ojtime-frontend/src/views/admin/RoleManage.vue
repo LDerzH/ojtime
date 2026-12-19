@@ -263,6 +263,7 @@ onMounted(load)
             <span class="oj-num">{{ row.permissionCount }}</span>
           </template>
         </el-table-column>
+        <!-- @vue-generic {RoleVO} -->
         <el-table-column label="绑定用户" width="100" align="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openMembers(row)">{{ row.userCount }}</el-button>
@@ -273,6 +274,7 @@ onMounted(load)
             <span class="oj-num">{{ row.sort }}</span>
           </template>
         </el-table-column>
+        <!-- @vue-generic {RoleVO} -->
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
             <el-button v-if="userStore.can('role.manage')" size="small" :icon="Edit" @click="openEdit(row)">编辑</el-button>

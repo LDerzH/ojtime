@@ -385,6 +385,7 @@ onMounted(() => {
                 </template>
               </el-table-column>
               <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip />
+              <!-- @vue-generic {CheckinLuckBinding} -->
               <el-table-column label="操作" width="140" fixed="right">
                 <template #default="{ row }">
                   <el-button link type="primary" @click="openEdit(row)">编辑</el-button>

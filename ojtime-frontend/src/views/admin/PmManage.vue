@@ -448,6 +448,7 @@ onMounted(() => {
                   <el-table-column label="收件人" width="130" show-overflow-tooltip>
                     <template #default="{ row }"><UserName :user-id="row.toId" :name="row.toUsername" hide-badges /></template>
                   </el-table-column>
+                  <!-- @vue-generic {AdminPmMessageVO} -->
                   <el-table-column label="内容" min-width="240" show-overflow-tooltip>
                     <template #default="{ row }">
                       <span class="content-clickable" @click="openContent(row)">{{ row.content }}</span>
@@ -468,6 +469,7 @@ onMounted(() => {
                       <el-tag v-else size="small" type="success" effect="plain">正常</el-tag>
                     </template>
                   </el-table-column>
+                  <!-- @vue-generic {AdminPmMessageVO} -->
                   <el-table-column label="操作" width="90" fixed="right">
                     <template #default="{ row }">
                       <el-button
@@ -535,6 +537,7 @@ onMounted(() => {
             <el-table-column label="收件人" width="120" show-overflow-tooltip>
               <template #default="{ row }"><UserName :user-id="row.toId" :name="row.toUsername" hide-badges /></template>
             </el-table-column>
+            <!-- @vue-generic {AdminPmMessageVO} -->
             <el-table-column label="内容" min-width="240" show-overflow-tooltip>
               <template #default="{ row }">
                 <span class="content-clickable" @click="openContent(row)">{{ row.content }}</span>
@@ -548,6 +551,7 @@ onMounted(() => {
             <el-table-column label="删除时间" width="160">
               <template #default="{ row }">{{ formatDateTime(row.deletedAt) }}</template>
             </el-table-column>
+            <!-- @vue-generic {AdminPmMessageVO} -->
             <el-table-column label="操作" width="90" fixed="right">
               <template #default="{ row }">
                 <el-button

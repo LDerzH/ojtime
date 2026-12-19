@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UserName from '@/components/UserName.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ArrowLeft,
@@ -36,7 +36,6 @@ import {
 import { formatDateTime, formatMemoryKb, formatTimeMs } from '@/utils/format'
 
 const route = useRoute()
-const router = useRouter()
 const userStore = useUserStore()
 const idePref = useIdePrefStore()
 const { goBack } = useGoBack('/records')

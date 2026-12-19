@@ -6,7 +6,7 @@ import { getLadder, getLadderMe } from '@/api/ladder'
 import { useUserStore } from '@/stores/user'
 import UserName from '@/components/UserName.vue'
 import { rankDisplayName } from '@/utils/format'
-import type { LadderMeVO, LadderVO } from '@/types/api'
+import type { LadderMeVO, LadderVO, LadderRowVO } from '@/types/api'
 import { useListQuery } from '@/composables/useListQuery'
 
 /**
@@ -148,9 +148,10 @@ onMounted(() => {
             <span class="rank-num oj-num" :class="{ 'rank-top': row.rank <= 3 }">{{ row.rank }}</span>
           </template>
         </el-table-column>
+        <!-- @vue-generic {LadderRowVO} -->
         <el-table-column label="用户" min-width="180">
           <template #default="{ row }">
-            <UserName :user-id="row.userId" :name="rankDisplayName(row)" :flagged-cheater="row.flaggedCheater" />
+            <UserName :user-id="row.userId" :name="rankDisplayName(row)" />
           </template>
         </el-table-column>
         <el-table-column label="天梯分" width="110" align="center">

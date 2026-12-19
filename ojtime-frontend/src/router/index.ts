@@ -8,7 +8,7 @@ import { useFeaturesStore } from '@/stores/features'
 import { USER_DIRECTORY_PERMISSIONS, AI_MANAGEMENT_PERMISSIONS } from '@/constants/adminPermissions'
 
 function redirectAdminTab(destinations: Readonly<Record<string, string>>) {
-  return ({ query: { tab, ...query }, hash }: RouteLocationNormalized) => ({
+  return ({ query: { tab, ...query }, hash }: Pick<RouteLocationNormalized, 'query' | 'hash'>) => ({
     path: typeof tab === 'string' && Object.hasOwn(destinations, tab) ? destinations[tab] : '/admin',
     query,
     hash,
@@ -772,7 +772,7 @@ const router = createRouter({
         const el = document.querySelector<HTMLElement>('.layout-main')
         if (!el) {
           if (tries++ < 30) setTimeout(attempt, 50)
-          else resolve(true)
+          else resolve(false)
           return
         }
         const max = el.scrollHeight - el.clientHeight
@@ -781,12 +781,12 @@ const router = createRouter({
             setTimeout(attempt, 50)
           } else {
             el.scrollTop = Math.max(0, max)
-            resolve(true)
+            resolve(false)
           }
           return
         }
         el.scrollTop = target
-        resolve(true)
+        resolve(false)
       }
       requestAnimationFrame(attempt)
     })

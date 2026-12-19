@@ -350,6 +350,7 @@ onUnmounted(() => { ++generation; clearInterval(timer) })
         <p>首次分配后关卡配置锁定。重复分配会保留已有进度。</p>
         <div class="heading"><h2>学生进度</h2><el-input v-model="studentSearch" placeholder="筛选学生或班级" clearable /></div>
         <el-table :data="filteredStudents">
+          <!-- @vue-generic {Student} -->
           <el-table-column label="学生">
             <template #default="{ row }"><el-button link type="primary" @click="openStudent(row)">{{ row.name }}</el-button></template>
           </el-table-column>

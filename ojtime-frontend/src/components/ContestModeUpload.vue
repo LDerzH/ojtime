@@ -16,6 +16,8 @@ const emit = defineEmits<{
   submit: [file: File]
 }>()
 
+const folderInput = ref<HTMLInputElement | null>(null)
+const zipInput = ref<HTMLInputElement | null>(null)
 const userStore = useUserStore()
 const contestNo = computed(() => userStore.userInfo?.contestNo ?? '')
 const pid = computed(() => props.problem?.pid ?? '')
@@ -208,10 +210,10 @@ function clearFile() {
 
     <!-- 上传按钮区 -->
     <div class="upload-toolbar">
-      <el-button type="primary" :icon="FolderOpened" @click="$refs.folderInput?.click()">
+      <el-button type="primary" :icon="FolderOpened" @click="folderInput?.click()">
         选择文件夹
       </el-button>
-      <el-button :icon="UploadFilled" @click="$refs.zipInput?.click()">
+      <el-button :icon="UploadFilled" @click="zipInput?.click()">
         上传 zip 包
       </el-button>
       <input ref="folderInput" type="file" webkitdirectory multiple hidden @change="onFolderSelect" />

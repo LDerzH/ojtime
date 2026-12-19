@@ -42,7 +42,6 @@ const form = reactive<ChangelogUpsertForm>({
   note: '',
 })
 
-const formRef = ref()
 
 const dialogTitle = computed(() =>
   dialogMode.value === 'create' ? '新增更新日志' : '编辑更新日志',
@@ -157,6 +156,7 @@ onMounted(loadList)
         </template>
       </el-table-column>
       <el-table-column prop="createdByName" label="创建人" width="120" />
+      <!-- @vue-generic {ChangelogItem} -->
       <el-table-column label="操作" width="140" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
@@ -174,7 +174,7 @@ onMounted(loadList)
       destroy-on-close
       append-to-body
     >
-      <el-form ref="formRef" label-width="100px" label-position="top">
+      <el-form label-width="100px" label-position="top">
         <el-form-item label="版本号">
           <el-input v-model="form.version" placeholder="如 1.0.1" maxlength="32" />
         </el-form-item>

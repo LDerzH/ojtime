@@ -158,6 +158,7 @@ onMounted(async () => {
         <el-table-column label="发布时间" width="170">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
+        <!-- @vue-generic {AnnouncementVO} -->
         <el-table-column label="操作" width="260" fixed="right">
           <template #default="{ row }">
             <el-button

@@ -22,4 +22,5 @@ PY
 else
   npm ci
 fi
+"${NODE_BIN:-node}" node_modules/vue-tsc/bin/vue-tsc.js -b --force
 "${NODE_BIN:-node}" node_modules/vite/bin/vite.js build

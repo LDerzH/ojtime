@@ -290,6 +290,7 @@ onMounted(load)
     <!-- 列表 -->
     <el-table v-loading="loading" :data="items" stripe>
       <el-table-column prop="id" label="ID" width="70" />
+      <!-- @vue-generic {AntiAiViolationVO} -->
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
           <el-tag v-if="row.revoked" type="info" size="small">已撤销</el-tag>
@@ -337,6 +338,7 @@ onMounted(load)
         </template>
       </el-table-column>
       <el-table-column prop="actionTaken" label="执行处罚" min-width="200" show-overflow-tooltip />
+      <!-- @vue-generic {AntiAiViolationVO} -->
       <el-table-column label="代码片段" width="200">
         <template #default="{ row }">
           <div v-if="row.codeSnippet" class="code-cell">
@@ -366,6 +368,7 @@ onMounted(load)
           <span v-else class="muted">-</span>
         </template>
       </el-table-column>
+      <!-- @vue-generic {AntiAiViolationVO} -->
       <el-table-column v-if="canRevoke" label="操作" width="190" fixed="right">
         <template #default="{ row }">
           <template v-if="!row.revoked && !isCheaterExpired(row)">

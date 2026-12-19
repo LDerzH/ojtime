@@ -209,6 +209,7 @@ onMounted(load)
             <span class="oj-num">{{ formatSize(row.sizeBytes) }}</span>
           </template>
         </el-table-column>
+        <!-- @vue-generic {FileObjectAdminVO} -->
         <el-table-column label="尺寸" width="120">
           <template #default="{ row }">
             <span class="oj-num">{{ dimText(row) }}</span>
@@ -240,6 +241,7 @@ onMounted(load)
         <el-table-column label="上传时间" width="170">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
+        <!-- @vue-generic {FileObjectAdminVO} -->
         <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
             <el-button size="small" :icon="Link" @click="openRefs(row)">查看出处</el-button>

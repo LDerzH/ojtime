@@ -157,6 +157,7 @@ async function onDownload(row: ProblemAttachmentVO) {
           <span class="oj-num">{{ formatSize(row.sizeBytes) }}</span>
         </template>
       </el-table-column>
+      <!-- @vue-generic {ProblemAttachmentVO} -->
       <el-table-column label="操作" width="150" align="right">
         <template #default="{ row }">
           <el-button size="small" text type="primary" @click="onDownload(row)">下载</el-button>

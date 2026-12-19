@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SettingNumber from '@/components/admin/SettingNumber.vue'
 import UserName from '@/components/UserName.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -46,7 +47,6 @@ import type {
   SensitiveWordVO,
 } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
-import RLink from '@/components/RLink.vue'
 
 /**
  * 敏感词管理（权限点 system.sensitive）。
@@ -654,7 +654,7 @@ async function saveSettings() {
   }
 }
 
-function onTabChange(name: string) {
+function onTabChange(name: string | number) {
   if (name === 'words') {
     loadWordStats()
     if (wordsExpanded.value) loadWords()
@@ -810,6 +810,7 @@ onMounted(() => {
                 <el-tag :type="LEVEL_TAG[row.level ?? 2]">{{ LEVEL_LABEL[row.level ?? 2] }}</el-tag>
               </template>
             </el-table-column>
+            <!-- @vue-generic {SensitiveWordVO} -->
             <el-table-column label="启用" width="90">
               <template #default="{ row }">
                 <el-switch v-model="row.enabled" @change="toggleWordEnabled(row)" />
@@ -819,6 +820,7 @@ onMounted(() => {
             <el-table-column label="创建时间" width="170">
               <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
             </el-table-column>
+            <!-- @vue-generic {SensitiveWordVO} -->
             <el-table-column label="操作" width="230" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" :icon="Edit" @click="openEditWord(row)">编辑</el-button>
@@ -857,6 +859,7 @@ onMounted(() => {
           <el-table-column label="创建时间" width="170">
             <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
           </el-table-column>
+          <!-- @vue-generic {SensitiveAllowWordVO} -->
           <el-table-column label="操作" width="120" fixed="right">
             <template #default="{ row }">
               <el-button link type="danger" :icon="Delete" @click="removeAllow(row)">删除</el-button>
@@ -931,6 +934,7 @@ onMounted(() => {
               <span v-else>-</span>
             </template>
           </el-table-column>
+          <!-- @vue-generic {SensitiveHitLogVO} -->
           <el-table-column label="操作" width="140" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="quickAllow(row)">加入豁免词</el-button>
@@ -1069,14 +1073,14 @@ onMounted(() => {
               <div class="hint">仅作用于 level=2；level=3 硬拦始终拦截。</div>
             </el-form-item>
             <el-form-item label="渐进禁言阈值">
-              <el-input-number v-model="settings['sensitive.muteThreshold']" :min="1" :max="100000" /> 次
+              <SettingNumber v-model="settings['sensitive.muteThreshold']" :min="1" :max="100000" /> 次
               <div class="hint">level=2 在滑动窗口内累计命中达该次数才禁言；level=3 首次即禁。</div>
             </el-form-item>
             <el-form-item label="滑动窗口（分钟）">
-              <el-input-number v-model="settings['sensitive.muteWindowMinutes']" :min="1" :max="525600" />
+              <SettingNumber v-model="settings['sensitive.muteWindowMinutes']" :min="1" :max="525600" />
             </el-form-item>
             <el-form-item label="禁言时长（秒）">
-              <el-input-number v-model="settings['sensitive.muteDuration']" :min="0" :max="2592000" />
+              <SettingNumber v-model="settings['sensitive.muteDuration']" :min="0" :max="2592000" />
               <div class="hint">0 = 永久。</div>
             </el-form-item>
             <el-form-item label="禁言范围">
@@ -1101,13 +1105,13 @@ onMounted(() => {
               <div class="hint">只看「同一人 → 同一接收对象 → 时间窗口内 → 条数超阀值 → 重复内容占比超阀值」四条同时成立，不判断内容含义。分别发给不同的人、隔几分钟发一次、转发通知都不算刷屏。</div>
             </el-form-item>
             <el-form-item label="时间窗口（秒）">
-              <el-input-number v-model="settings['spam.windowSeconds']" :min="5" :max="3600" />
+              <SettingNumber v-model="settings['spam.windowSeconds']" :min="5" :max="3600" />
             </el-form-item>
             <el-form-item label="窗口内最多条数">
-              <el-input-number v-model="settings['spam.maxCount']" :min="2" :max="1000" /> 条
+              <SettingNumber v-model="settings['spam.maxCount']" :min="2" :max="1000" /> 条
             </el-form-item>
             <el-form-item label="重复内容阈值">
-              <el-input-number v-model="settings['spam.duplicateRatio']" :min="10" :max="100" /> %
+              <SettingNumber v-model="settings['spam.duplicateRatio']" :min="10" :max="100" /> %
               <div class="hint">窗口内内容相同的比例达到该值才判刷屏（默认 50%）。</div>
             </el-form-item>
             <el-form-item label="仅同一接收对象">
@@ -1118,11 +1122,11 @@ onMounted(() => {
               <el-switch v-model="settings['spam.limitEnabled']" active-value="true" inactive-value="false" />
             </el-form-item>
             <el-form-item label="累计几次后禁言">
-              <el-input-number v-model="settings['spam.muteThreshold']" :min="1" :max="1000" /> 次
+              <SettingNumber v-model="settings['spam.muteThreshold']" :min="1" :max="1000" /> 次
               <div class="hint">1 小时内累计刷屏次数达到该值就自动禁言。首次命中只拒绝发送，不禁言。</div>
             </el-form-item>
             <el-form-item label="禁言时长（秒）">
-              <el-input-number v-model="settings['spam.muteDuration']" :min="0" :max="2592000" />
+              <SettingNumber v-model="settings['spam.muteDuration']" :min="0" :max="2592000" />
               <div class="hint">默认 600 秒（10 分钟）。0 = 永久（不推荐）。</div>
             </el-form-item>
             <el-form-item label="豁免教师/管理员">
@@ -1170,7 +1174,7 @@ onMounted(() => {
               <div class="hint">已配置时显示打码值（如 ****1234）；留空或保持打码值 = 不修改。</div>
             </el-form-item>
             <el-form-item label="超时（毫秒）">
-              <el-input-number v-model="ocrSettings['sensitive.ocr.timeoutMs']" :min="500" :max="60000" :step="500" />
+              <SettingNumber v-model="ocrSettings['sensitive.ocr.timeoutMs']" :min="500" :max="60000" :step="500" />
               <div class="hint">超时按「未命中」放行，默认 5000ms。</div>
             </el-form-item>
             <el-form-item label="识别提示词">
@@ -1261,7 +1265,7 @@ onMounted(() => {
               <el-switch v-model="rate['rate.onSensitive.enabled']" active-value="true" inactive-value="false" />
             </el-form-item>
             <el-form-item label="冷却时长（分钟）">
-              <el-input-number v-model="rate['rate.onSensitive.durationMinutes']" :min="1" :max="525600" />
+              <SettingNumber v-model="rate['rate.onSensitive.durationMinutes']" :min="1" :max="525600" />
               <div class="hint">命中敏感词后（已达 / 未达禁言阈值均算）该用户在此分钟内受限。</div>
             </el-form-item>
             <el-form-item label="联动作用域">
@@ -1280,7 +1284,7 @@ onMounted(() => {
               </el-table-column>
               <el-table-column label="窗口（秒）">
                 <template #default="{ row }">
-                  <el-input-number
+                  <SettingNumber
                     v-model="rate[`rate.${row.value}.windowSeconds`]"
                     :min="1"
                     :max="86400"
@@ -1291,7 +1295,7 @@ onMounted(() => {
               </el-table-column>
               <el-table-column label="最大次数">
                 <template #default="{ row }">
-                  <el-input-number
+                  <SettingNumber
                     v-model="rate[`rate.${row.value}.max`]"
                     :min="1"
                     :max="100000"

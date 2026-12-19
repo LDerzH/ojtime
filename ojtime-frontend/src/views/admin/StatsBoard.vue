@@ -381,6 +381,7 @@ function refresh() {
                 </div>
               </template>
             </el-table-column>
+            <!-- @vue-generic {MatrixRow} -->
             <el-table-column
               v-for="p in matrix?.problems ?? []"
               :key="p.id"

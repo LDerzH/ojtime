@@ -345,6 +345,7 @@ onMounted(load)
         <el-table-column label="上传时间" width="180">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
+        <!-- @vue-generic {MyFileVO} -->
         <el-table-column label="操作" width="440" fixed="right">
           <template #default="{ row }">
             <el-button
@@ -441,6 +442,7 @@ onMounted(load)
               <span class="oj-num">{{ row.downloadCount }}</span>
             </template>
           </el-table-column>
+          <!-- @vue-generic {MyFileShareVO} -->
           <el-table-column label="状态" width="90" align="center">
             <template #default="{ row }">
               <el-tag size="small" :type="shareStateText(row) === '有效' ? 'success' : 'info'">
@@ -448,6 +450,7 @@ onMounted(load)
               </el-tag>
             </template>
           </el-table-column>
+          <!-- @vue-generic {MyFileShareVO} -->
           <el-table-column label="操作" width="100" fixed="right">
             <template #default="{ row }">
               <el-button
