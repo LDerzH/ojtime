@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { RefreshLeft, View } from '@element-plus/icons-vue'
 import type { ContentVersionVO } from '@/types/api'
@@ -10,7 +10,7 @@ import { formatDateTime } from '@/utils/format'
  * 内容历史版本弹窗（公告 / 讨论帖 / 讨论回复 / 题解 通用）。
  *
  * 用法：父组件准备一个 source（含 list / one / rollback 三个取数函数），
- * `versionDialogRef.value.open(source)` 打开即可。
+ * 写入 source 后调用 `versionDialogRef.value.open()`。
  *
  * - 版本列表：版本号 / 动作 / 操作人 / 时间
  * - 查看某版正文
@@ -23,41 +23,64 @@ const emit = defineEmits<{ (e: 'rolled-back'): void }>()
 
 const visible = ref(false)
 const loading = ref(false)
+const loadError = ref(false)
 const versions = ref<ContentVersionVO[]>([])
 const selected = ref<ContentVersionVO | null>(null)
 const detailLoading = ref(false)
 const tab = ref<'content' | 'diff'>('content')
 const rollingBack = ref(false)
 
-function open() {
+let listRequest = 0
+let detailRequest = 0
+
+async function open() {
+  const request = ++listRequest
+  detailRequest++
+  versions.value = []
   selected.value = null
+  detailLoading.value = false
+  loadError.value = false
+  loading.value = true
   tab.value = 'content'
   visible.value = true
-  load()
+  // The parent sets source and calls open in the same click handler.
+  await nextTick()
+  if (request === listRequest && visible.value) await load()
 }
 
 async function load() {
-  if (!props.source) return
+  const request = ++listRequest
+  const source = props.source
   loading.value = true
+  loadError.value = false
   try {
-    versions.value = (await props.source.list()) ?? []
+    if (!source) throw new Error('Missing version source')
+    const rows = await source.list()
+    if (request === listRequest && visible.value) versions.value = rows ?? []
   } catch {
-    versions.value = []
+    if (request === listRequest && visible.value) {
+      versions.value = []
+      loadError.value = true
+    }
   } finally {
-    loading.value = false
+    if (request === listRequest) loading.value = false
   }
 }
 
 async function view(row: ContentVersionVO) {
-  if (!props.source) return
+  const source = props.source
+  if (!source) return
+  const request = ++detailRequest
   detailLoading.value = true
   try {
-    selected.value = await props.source.one(row.versionNo)
+    const version = await source.one(row.versionNo)
+    if (request !== detailRequest || !visible.value) return
+    selected.value = version
     tab.value = 'content'
   } catch {
-    selected.value = null
+    if (request === detailRequest) selected.value = null
   } finally {
-    detailLoading.value = false
+    if (request === detailRequest) detailLoading.value = false
   }
 }
 
@@ -160,7 +183,7 @@ defineExpose({ open })
       stripe
       size="small"
       highlight-current-row
-      @current-change="(row: ContentVersionVO | null) => row && view(row)"
+      @current-change="row => row && view(row as ContentVersionVO)"
     >
       <el-table-column label="版本" width="90" align="center">
         <template #default="{ row }">
@@ -185,7 +208,7 @@ defineExpose({ open })
       </el-table-column>
       <el-table-column label="操作" width="150" align="center">
         <template #default="{ row }">
-          <el-button size="small" text :icon="View" @click.stop="view(row)">查看</el-button>
+          <el-button size="small" text :icon="View" @click.stop="view(row as ContentVersionVO)">查看</el-button>
           <el-button
             v-if="props.source?.canRollback && props.source?.rollback"
             size="small"
@@ -193,14 +216,17 @@ defineExpose({ open })
             type="warning"
             :icon="RefreshLeft"
             :loading="rollingBack"
-            @click.stop="doRollback(row)"
+            @click.stop="doRollback(row as ContentVersionVO)"
           >回滚</el-button>
         </template>
       </el-table-column>
     </el-table>
 
+    <el-alert v-if="loadError" title="历史版本加载失败" type="error" :closable="false">
+      <el-button link type="primary" @click="load">重试</el-button>
+    </el-alert>
     <el-empty
-      v-if="!loading && versions.length === 0"
+      v-else-if="!loading && versions.length === 0"
       description="暂无历史版本（首次编辑/删除后才会留档）"
       :image-size="80"
     />
