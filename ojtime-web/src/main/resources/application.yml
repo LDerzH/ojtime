@@ -6,6 +6,13 @@ server:
 spring:
   application:
     name: ojtime-web
+  flyway:
+    default-schema: public
+    baseline-on-migrate: true
+    baseline-version: 1
+    clean-disabled: true
+    validate-migration-naming: true
+
   datasource:
     url: jdbc:postgresql://127.0.0.1:5432/ojtime
     username: ojtime

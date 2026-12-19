@@ -28,7 +28,7 @@ mvn -DskipTests package
 java -jar ojtime-web/target/ojtime-web-0.1.0.jar
 ```
 
-数据库需事先准备与当前版本匹配的结构。现有 SQL 包含基础表和多批历史变更，目前没有统一的空库初始化命令。`tests/schema.sql` 用于集成测试。配置项可查阅 [application.yml](ojtime-web/src/main/resources/application.yml)。开发数据和密钥请留在本机。
+数据库迁移由 Spring Boot 启动时的 Flyway 执行，应用账号需能在目标数据库的 public 模式中建表和更改表结构。首次启动空库时会应用 [V1 基线](ojtime-web/src/main/resources/db/migration/V1__initial_schema.sql) 并顺序执行后续版本。空库只初始化表结构与基础角色，账号由部署方单独配置，默认关闭公开注册。已有 v1.1.0 数据库通过基线检查后从第 1 版登记，已有角色与设置沿用原值。`tests/schema.sql` 用于集成测试。配置项可查阅 [application.yml](ojtime-web/src/main/resources/application.yml)。开发数据和密钥请留在本机。
 
 另开一个终端启动前端：
 
@@ -98,6 +98,6 @@ sudo python3 /etc/ojtime/release-runner/weekly-release.py --check
 
 定时发布只使用已登记、校验和一致的候选包。准备后生产版本发生变化、主工作区混入改动或发布时段有课程、比赛、签到、排队评测或集中访问，任务会保留候选并跳过该次发布。完成部署、公告和 GitHub 同步后，计划会归档为 `/etc/ojtime/weekly-release-<提交前12位>.done.json`，执行结果可在 `ojtime-weekly-release.service` 日志查看。
 
-GitHub `main` 同步和生产发布是两个操作。发布脚本只处理应用文件。涉及数据库变更时，应按当前数据库版本核对 SQL，在测试库验证后单独安排备份、迁移和回退。近期变更可参考 [班级分组](ojtime-web/src/main/resources/schema-clazz-group.sql)、[判题轮次](ojtime-web/src/main/resources/schema-judge-attempt.sql) 和 [对战](ojtime-web/src/main/resources/schema-duel-match.sql)。
+GitHub `main` 同步和生产发布是两个操作。发布脚本只处理应用文件。新增迁移放在 `ojtime-web/src/main/resources/db/migration/V序号__描述.sql`，已应用的迁移保持校验和稳定。发布前先在空库和旧版数据库副本上运行回归，确认备份可用。优先采用能兼容旧应用的增量迁移，回退时恢复原应用并保留兼容字段。涉及不可逆变更时须单独安排停写和恢复演练。近期变更可参考 [班级分组](ojtime-web/src/main/resources/schema-clazz-group.sql)、[判题轮次](ojtime-web/src/main/resources/schema-judge-attempt.sql) 和 [对战](ojtime-web/src/main/resources/schema-duel-match.sql)。
 
 班级考勤首次发布前，在目标数据库执行 [考勤迁移](ojtime-web/src/main/resources/schema-clazz-attendance.sql)。签到 IP 默认取后端连接的对端地址。若由单个反向代理直连后端，可将 `OJTIME_ATTENDANCE_TRUSTED_PROXY` 设为该代理的对端地址，并确保代理用它实际看到的客户端地址覆盖 `X-Real-IP`。例如 Nginx 可设置 `proxy_set_header X-Real-IP $remote_addr;`。当机房与代理之间存在 NAT 时，代理看到的是 NAT 出口地址。
