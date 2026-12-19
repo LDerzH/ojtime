@@ -13,7 +13,7 @@ export function listAntiAiViolations(params: {
   size?: number
   userId?: number
   problemId?: number
-  status?: 'all' | 'active' | 'revoked'
+  status?: 'all' | 'active' | 'expired' | 'revoked'
   source?: 'all' | 'auto' | 'manual'
 }) {
   return request.get<AntiAiViolationPageVO>('/admin/anti-ai/violations', { params })
@@ -27,6 +27,11 @@ export function getAntiAiViolation(id: number) {
 /** 撤销单条作弊处罚 */
 export function revokeAntiAiViolation(id: number, reason?: string) {
   return request.post<void>(`/admin/anti-ai/violations/${id}/revoke`, { reason })
+}
+
+/** 恢复单条已撤销的作弊处罚 */
+export function restoreAntiAiViolation(id: number) {
+  return request.post<void>(`/admin/anti-ai/violations/${id}/restore`)
 }
 
 /** 手动标记用户为作弊者 */

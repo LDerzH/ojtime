@@ -6,16 +6,26 @@ import { useUserStore } from '@/stores/user'
 import UserName from '@/components/UserName.vue'
 import RLink from '@/components/RLink.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
-import { Search, Refresh, Plus, View, Close, CircleCheck } from '@element-plus/icons-vue'
+import { Search, Refresh, Plus, View, Close, CircleCheck, RefreshLeft } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   listAntiAiViolations,
   revokeAntiAiViolation,
+  restoreAntiAiViolation,
   markCheater,
   unmarkCheater,
 } from '@/api/adminAntiAi'
 import type { AntiAiViolationVO } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
+
+/** 作弊标记有效期 7 天（与后端 cheaterUntil 的 168 小时一致） */
+const CHEATER_MARK_MS = 168 * 60 * 60 * 1000
+function isCheaterExpired(row: AntiAiViolationVO) {
+  return Date.parse(row.createdAt) + CHEATER_MARK_MS < Date.now()
+}
+
+/** 后端 AntiAiService.WEEKLY_MARK 的取值：「标记作弊者一周」 */
+const WEEKLY_MARK_TEXT = '标记作弊者一周'
 
 const permissions = useUserStore()
 const canMark = computed(() => permissions.can('antiai.mark'))
@@ -30,7 +40,7 @@ const query = reactive({
   size: 20,
   userId: '' as string,
   problemId: '' as string,
-  status: 'all' as 'all' | 'active' | 'revoked',
+  status: 'all' as 'all' | 'active' | 'expired' | 'revoked',
   source: 'all' as 'all' | 'auto' | 'manual',
 })
 
@@ -100,6 +110,46 @@ async function handleRevoke(row: AntiAiViolationVO) {
     load()
   } catch {
     // 用户取消或失败
+  }
+}
+
+// 恢复已撤销的处罚（撤销的逆操作）
+async function handleRestore(row: AntiAiViolationVO) {
+  try {
+    await ElMessageBox.confirm(
+      `确定恢复「${row.username || '#' + row.userId}」这条已撤销的作弊处罚吗？将按原有效期重新计算状态。`,
+      '恢复处罚',
+      { confirmButtonText: '确认恢复', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await restoreAntiAiViolation(row.id)
+    ElMessage.success('已恢复处罚')
+    load()
+  } catch {
+    // 错误由拦截器统一提示
+  }
+}
+
+// 已过期记录重新标记 7 天（新建一条手动标记）
+async function handleRemark(row: AntiAiViolationVO) {
+  try {
+    await ElMessageBox.confirm(
+      `确定对「${row.username || '#' + row.userId}」重新标记作弊者 7 天吗？将新建一条手动标记记录。`,
+      '重新标记作弊者',
+      { confirmButtonText: '确认标记', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await markCheater(row.userId, '过期后重新标记')
+    ElMessage.success('已重新标记为作弊者')
+    load()
+  } catch {
+    // 错误由拦截器统一提示
   }
 }
 
@@ -220,6 +270,7 @@ onMounted(load)
         <el-select v-model="query.status" style="width: 120px" @change="onSearch">
           <el-option label="全部状态" value="all" />
           <el-option label="生效中" value="active" />
+          <el-option label="已过期" value="expired" />
           <el-option label="已撤销" value="revoked" />
         </el-select>
         <el-select v-model="query.source" style="width: 120px" @change="onSearch">
@@ -242,6 +293,7 @@ onMounted(load)
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
           <el-tag v-if="row.revoked" type="info" size="small">已撤销</el-tag>
+          <el-tag v-else-if="isCheaterExpired(row)" type="info" size="small">已过期</el-tag>
           <el-tag v-else type="danger" size="small">生效中</el-tag>
         </template>
       </el-table-column>
@@ -316,26 +368,47 @@ onMounted(load)
       </el-table-column>
       <el-table-column v-if="canRevoke" label="操作" width="190" fixed="right">
         <template #default="{ row }">
+          <template v-if="!row.revoked && !isCheaterExpired(row)">
+            <el-button
+              type="warning"
+              link
+              size="small"
+              :icon="Close"
+              @click="handleRevoke(row)"
+            >
+              撤销处罚
+            </el-button>
+            <el-button
+              type="success"
+              link
+              size="small"
+              :icon="CircleCheck"
+              @click="handleUnmarkUser(row.userId)"
+            >
+              解除标记
+            </el-button>
+          </template>
           <el-button
-            v-if="!row.revoked"
-            type="warning"
+            v-else-if="row.revoked && row.actionTaken === WEEKLY_MARK_TEXT"
+            type="primary"
             link
             size="small"
-            :icon="Close"
-            @click="handleRevoke(row)"
+            :icon="RefreshLeft"
+            @click="handleRestore(row)"
           >
-            撤销处罚
+            恢复处罚
           </el-button>
           <el-button
-            type="success"
+            v-else-if="!row.revoked"
+            type="danger"
             link
             size="small"
-            :icon="CircleCheck"
-            @click="handleUnmarkUser(row.userId)"
+            :icon="Plus"
+            @click="handleRemark(row)"
           >
-            解除标记
+            重新标记
           </el-button>
-          <span v-if="row.revoked" class="muted">已撤销</span>
+          <span v-else class="muted">已撤销</span>
         </template>
       </el-table-column>
     </el-table>

@@ -29,7 +29,7 @@ public class AdminAntiAiController {
      * @param size      每页大小
      * @param userId    按用户筛选（可选）
      * @param problemId 按题目筛选（可选）
-     * @param status    状态：all / active / revoked（默认 all）
+     * @param status    状态：all / active / expired / revoked（默认 all）
      * @param source    来源：all / auto / manual（默认 all）
      */
     @GetMapping("/violations")
@@ -60,6 +60,16 @@ public class AdminAntiAiController {
         Long adminId = AuthUtils.requireUser().id();
         String reason = (req != null) ? req.getReason() : null;
         antiAiService.revokeViolation(id, adminId, reason);
+        return ApiResult.ok(null);
+    }
+
+    /**
+     * 恢复单条已撤销的作弊处罚（撤销的逆操作）。
+     */
+    @PostMapping("/violations/{id}/restore")
+    public ApiResult<Void> restoreViolation(@PathVariable Long id) {
+        Long adminId = AuthUtils.requireUser().id();
+        antiAiService.restoreViolation(id, adminId);
         return ApiResult.ok(null);
     }
 

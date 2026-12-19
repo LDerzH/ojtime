@@ -192,7 +192,7 @@ public class AntiAiService {
     /**
      * 分页查询 AI 作弊违规记录（仅管理员）。
      *
-     * @param status  all / active / revoked（全部/生效中/已撤销）
+     * @param status  all / active / expired / revoked（全部/生效中/已过期/已撤销）
      * @param source  all / auto / manual（全部/自动/手动）
      */
     public AntiAiViolationPageVO listViolations(long page, long size, Long userId,
@@ -210,8 +210,13 @@ public class AntiAiService {
             qw.eq(AntiAiViolation::getProblemId, problemId);
         }
         if (status != null && !status.isBlank() && !"all".equalsIgnoreCase(status)) {
+            OffsetDateTime expireBefore = OffsetDateTime.now().minusHours(168);
             if ("active".equalsIgnoreCase(status)) {
-                qw.and(w -> w.eq(AntiAiViolation::getRevoked, false).or().isNull(AntiAiViolation::getRevoked));
+                qw.and(w -> w.eq(AntiAiViolation::getRevoked, false).or().isNull(AntiAiViolation::getRevoked))
+                        .ge(AntiAiViolation::getCreatedAt, expireBefore);
+            } else if ("expired".equalsIgnoreCase(status)) {
+                qw.and(w -> w.eq(AntiAiViolation::getRevoked, false).or().isNull(AntiAiViolation::getRevoked))
+                        .lt(AntiAiViolation::getCreatedAt, expireBefore);
             } else if ("revoked".equalsIgnoreCase(status)) {
                 qw.eq(AntiAiViolation::getRevoked, true);
             }
@@ -413,6 +418,51 @@ public class AntiAiService {
         }
 
         log.info("AI作弊处罚已撤销：violation={} user={} admin={}", id, userId, adminId);
+    }
+
+    /**
+     * 恢复一条已撤销的作弊处罚（撤销的逆操作，用于纠正误操作）。
+     *
+     * <p>仅支持「标记作弊者一周」类处罚；恢复后按所有未撤销违规重算作弊标记与到期时间，
+     * 若该记录已超过 7 天有效期，恢复后状态为「已过期」。</p>
+     */
+    @Transactional
+    public void restoreViolation(Long id, Long adminId) {
+        PermissionService.require(PermKeys.ANTI_AI_REVOKE);
+
+        AntiAiViolation v = violationMapper.selectById(id);
+        if (v == null) {
+            throw new com.ojtime.web.common.ResourceNotFoundException("违规记录不存在: id=" + id);
+        }
+        // 幂等：未撤销的记录无需恢复
+        if (!Boolean.TRUE.equals(v.getRevoked())) {
+            return;
+        }
+        if (!WEEKLY_MARK.equals(v.getActionTaken())) {
+            throw new IllegalArgumentException("仅支持恢复「标记作弊者一周」类处罚");
+        }
+
+        violationMapper.update(null, new LambdaUpdateWrapper<AntiAiViolation>()
+                .eq(AntiAiViolation::getId, id)
+                .set(AntiAiViolation::getRevoked, false)
+                .set(AntiAiViolation::getRevokedAt, null)
+                .set(AntiAiViolation::getRevokedBy, null)
+                .set(AntiAiViolation::getRevokeReason, null));
+
+        // 重算作弊标记：取所有未撤销记录里最晚的到期时间
+        AntiAiViolation latest = violationMapper.selectOne(new LambdaQueryWrapper<AntiAiViolation>()
+                .eq(AntiAiViolation::getUserId, v.getUserId())
+                .and(w -> w.eq(AntiAiViolation::getRevoked, false).or().isNull(AntiAiViolation::getRevoked))
+                .orderByDesc(AntiAiViolation::getCreatedAt)
+                .last("LIMIT 1"));
+        if (latest != null) {
+            userMapper.update(null, new LambdaUpdateWrapper<User>()
+                    .eq(User::getId, v.getUserId())
+                    .set(User::getFlaggedCheater, true)
+                    .set(User::getCheaterUntil, latest.getCreatedAt().plusHours(168)));
+        }
+
+        log.info("AI作弊处罚已恢复：violation={} user={} admin={}", id, v.getUserId(), adminId);
     }
 
     // ------------------------------------------------------------------
