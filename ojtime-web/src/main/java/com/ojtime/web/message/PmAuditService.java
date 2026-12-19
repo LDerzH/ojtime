@@ -1,5 +1,7 @@
 package com.ojtime.web.message;
 
+import com.ojtime.web.live.LiveUpdates;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -55,11 +57,13 @@ public class PmAuditService {
     private final MessageMapper messageMapper;
     private final UserMapper userMapper;
     private final CloudAuditSettings settings;
+    private final LiveUpdates live;
 
-    public PmAuditService(MessageMapper messageMapper, UserMapper userMapper, CloudAuditSettings settings) {
+    public PmAuditService(MessageMapper messageMapper, UserMapper userMapper, CloudAuditSettings settings, LiveUpdates live) {
         this.messageMapper = messageMapper;
         this.userMapper = userMapper;
         this.settings = settings;
+        this.live = live;
     }
 
     /**
@@ -141,6 +145,8 @@ public class PmAuditService {
                 .set(Message::getReviewLabel, label)
                 .set(Message::getReviewEngine, engine)
                 .set(Message::getReviewedAt, OffsetDateTime.now()));
+        var message = messageMapper.selectById(messageId);
+        if (message != null && message.getToId() != null) live.changed(LiveUpdates.MESSAGES, List.of(message.getToId()));
     }
 
     // ------------------------------------------------------------------
@@ -226,6 +232,7 @@ public class PmAuditService {
                 .set(Message::getReviewedAt, OffsetDateTime.now()));
         log.info("私信审核通过: id={}", messageId);
         if (!"approved".equals(m.getReviewStatus())) {
+            if (m.getToId() != null) live.changed(LiveUpdates.MESSAGES, List.of(m.getToId()));
             notifyAuthor(m, true);
         }
     }
@@ -268,6 +275,7 @@ public class PmAuditService {
                 return;
             }
             messageMapper.insert(sys);
+            live.changed(LiveUpdates.MESSAGES, List.of(sys.getToId()));
         } catch (Exception e) {
             log.warn("私信审核结果通知发送失败: {}", e.toString());
         }

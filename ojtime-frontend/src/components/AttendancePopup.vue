@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { activeAttendance, attendanceApi, type ActiveAttendance } from '@/api/attendance'
 import { useUserStore } from '@/stores/user'
+import { subscribeLive } from '@/composables/liveUpdates'
 import { playSound } from '@/composables/usePmNotifier'
 
 /**
@@ -13,11 +14,7 @@ import { playSound } from '@/composables/usePmNotifier'
  * - 点击「请假」可就本次点名提交请假申请（原因必填），提交后由任课教师审批，
  *   批准后点名记为「已请假」、不计旷课；被驳回会重新弹出提醒签到；
  * - 已签到、已批准请假、或签到截止后自动消失；
- * - 轮询间隔 5 秒，页面不可见时降为 30 秒。
  */
-const POLL_MS = 5000
-const POLL_MS_HIDDEN = 30000
-
 const userStore = useUserStore()
 const active = ref<ActiveAttendance[]>([])
 const busy = ref(false)
@@ -28,20 +25,30 @@ const leaveReason = ref('')
 const leaving = ref(false)
 const clock = ref(Date.now())
 const clockOffset = ref(0)
-let timer: number | null = null
+let unsubscribe: (() => void) | undefined
 let ticker: number | null = null
 let lastSessionId: number | null = null
+let activeRequest = 0
 
-const pending = computed(() => active.value.filter(item => item.status === 'WAITING'))
+const pending = computed(() => active.value.filter(item =>
+  item.status === 'WAITING' && Date.parse(item.deadline) > clock.value + clockOffset.value,
+))
 const current = computed<ActiveAttendance | null>(() => pending.value[0] ?? null)
-const visible = computed(() => !!current.value)
 
 const remaining = computed(() => {
   const item = current.value
   if (!item) return 0
   return Math.max(0, Math.ceil((Date.parse(item.deadline) - clock.value - clockOffset.value) / 1000))
 })
+const visible = computed(() => !!current.value && remaining.value > 0)
 const countdown = computed(() => `${Math.floor(remaining.value / 60)}:${String(remaining.value % 60).padStart(2, '0')}`)
+
+watch(visible, showing => {
+  if (!showing && ticker !== null) {
+    window.clearInterval(ticker)
+    ticker = null
+  }
+})
 
 watch(
   () => current.value?.sessionId,
@@ -65,8 +72,10 @@ watch(
 
 async function fetchActive() {
   if (!userStore.isLoggedIn) return
+  const requestId = ++activeRequest
   try {
     const list = await activeAttendance()
+    if (requestId !== activeRequest) return
     const now = Date.now()
     const items = Array.isArray(list) ? list : []
     if (items.length > 0) {
@@ -74,21 +83,13 @@ async function fetchActive() {
       clock.value = now
     }
     active.value = items
+    if (items.some(item => item.status === 'WAITING') && ticker === null) {
+      ticker = window.setInterval(() => { clock.value = Date.now() }, 250)
+    }
     if (items.length === 0) lastSessionId = null
   } catch {
     // 静默失败：下一轮继续尝试
   }
-}
-
-function schedule() {
-  if (timer !== null) window.clearInterval(timer)
-  const ms = document.hidden ? POLL_MS_HIDDEN : POLL_MS
-  timer = window.setInterval(fetchActive, ms)
-}
-
-function onVisibility() {
-  schedule()
-  if (!document.hidden) void fetchActive()
 }
 
 async function submit() {
@@ -150,16 +151,14 @@ async function submitLeave() {
 
 onMounted(() => {
   if (!userStore.isLoggedIn) return
-  ticker = window.setInterval(() => { clock.value = Date.now() }, 250)
   void fetchActive()
-  schedule()
-  document.addEventListener('visibilitychange', onVisibility)
+  unsubscribe = subscribeLive('attendance', fetchActive)
 })
 
 onBeforeUnmount(() => {
-  if (timer !== null) window.clearInterval(timer)
+  activeRequest++
+  unsubscribe?.()
   if (ticker !== null) window.clearInterval(ticker)
-  document.removeEventListener('visibilitychange', onVisibility)
 })
 </script>
 

@@ -1,6 +1,8 @@
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, effectScope, onMounted, onUnmounted, ref, watch, type EffectScope } from 'vue'
 import { listThreads } from '@/api/message'
+import { subscribeLive } from '@/composables/liveUpdates'
 import { TOKEN_KEY } from '@/api/request'
+import { useUserStore } from '@/stores/user'
 import { notifyNewPm } from '@/composables/usePmNotifier'
 import type { ThreadVO } from '@/types/api'
 
@@ -8,20 +10,19 @@ import type { ThreadVO } from '@/types/api'
  * 私信未读的**全局共享**数据源（阶段：私信未读提醒 UI）。
  *
  * 站点里同时有两处要展示未读：顶栏用户名旁的小气泡（AppHeader）与
- * 左下角新消息悬浮窗（PmToast）。为避免两处各自轮询，这里用一个模块级单例：
- * 首个消费者挂载时启动轮询、最后一个卸载时停止轮询；所有消费者共享同一份
+ * 左下角新消息悬浮窗（PmToast）。首个消费者挂载时订阅消息更新，
+ * 最后一个卸载时取消订阅，所有消费者共享同一份
  * `threads` 响应式数据。
  *
  * 数据取自 `GET /api/messages/threads`（ThreadVO[]，含每个对端的 `unread`）。
  * 未登录（无 token）时不发请求；请求失败（401/403/网络）静默，不打扰用户。
  */
 
-/** 轮询间隔：新消息更及时，又不过密 */
-const POLL_MS = 15000
-
 const threads = ref<ThreadVO[]>([])
-let timer: number | null = null
+let unsubscribe: (() => void) | undefined
+let userScope: EffectScope | undefined
 let consumers = 0
+let refreshId = 0
 
 /**
  * 上一次的快照：用来判断**是否真的有新消息到达**。
@@ -80,8 +81,11 @@ export async function refreshPmUnread(): Promise<void> {
     threads.value = []
     return
   }
+  const id = ++refreshId
+  const token = localStorage.getItem(TOKEN_KEY)
   try {
-    threads.value = await listThreads()
+    const data = await listThreads()
+    if (id === refreshId && token === localStorage.getItem(TOKEN_KEY)) threads.value = data
   } catch {
     // 静默：403（未实名）、401、网络错误都不打扰用户
     return
@@ -195,52 +199,6 @@ function summarize(raw: string): string {
   return s.length > 60 ? `${s.slice(0, 60)}…` : s
 }
 
-let pageHidden = false
-
-/** 后台时的低频轮询间隔：保证切到后台也能收到新消息并弹系统通知 */
-const POLL_MS_HIDDEN = 30000
-
-/** 当前生效的轮询间隔 */
-let currentInterval = POLL_MS
-
-/** 按可见性选择轮询间隔（前台 15s 更及时；后台 30s 省资源但不停） */
-function restartTimer(): void {
-  if (timer !== null) {
-    window.clearInterval(timer)
-    timer = null
-  }
-  if (consumers <= 0) return
-  currentInterval = pageHidden ? POLL_MS_HIDDEN : POLL_MS
-  timer = window.setInterval(pollAndNotify, currentInterval)
-}
-
-function handleVisibility(): void {
-  pageHidden = document.hidden
-  if (consumers <= 0) return
-  // 可见性变化：立即刷新一次（拿最新数据）+ 切到对应频率继续轮询
-  void pollAndNotify()
-  restartTimer()
-}
-
-// 全局只监听一次（模块级）
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', handleVisibility)
-}
-
-function ensurePolling(): void {
-  if (timer !== null) return
-  // 注意：后台也要轮询（否则切到后台收不到新消息，无法弹系统通知）
-  void pollAndNotify()
-  restartTimer()
-}
-
-function stopPolling(): void {
-  if (timer !== null) {
-    window.clearInterval(timer)
-    timer = null
-  }
-}
-
 /** 未读会话（unread>0），按最后消息时间倒序（最近的在最前） */
 const unreadThreads = computed<ThreadVO[]>(() =>
   threads.value
@@ -260,13 +218,34 @@ const latestUnread = computed<ThreadVO | null>(() => unreadThreads.value[0] ?? n
  * 返回的 `threads` 是模块级共享 ref，多个组件读同一份。
  */
 export function usePmUnread() {
+  const user = useUserStore()
   onMounted(() => {
     consumers += 1
-    ensurePolling()
+    if (consumers === 1) {
+      void pollAndNotify()
+      unsubscribe = subscribeLive('messages', pollAndNotify)
+      userScope = effectScope(true)
+      userScope.run(() => watch(() => user.token, () => {
+        threads.value = []
+        lastTotalUnread = null
+        lastThreadStamp = ''
+        notifiedKeys.clear()
+        clearTimeout(flushTimer ?? undefined)
+        flushTimer = null
+        pendingCount = 0
+        lastNotifyAt = 0
+        void pollAndNotify()
+      }))
+    }
   })
   onUnmounted(() => {
     consumers = Math.max(0, consumers - 1)
-    if (consumers === 0) stopPolling()
+    if (consumers === 0) {
+      unsubscribe?.()
+      unsubscribe = undefined
+      userScope?.stop()
+      userScope = undefined
+    }
   })
 
   return {

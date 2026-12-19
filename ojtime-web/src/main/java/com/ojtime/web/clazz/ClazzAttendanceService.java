@@ -6,6 +6,7 @@ import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.role.UserRoleService;
+import com.ojtime.web.live.LiveUpdates;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -57,11 +58,13 @@ public class ClazzAttendanceService {
     private final JdbcTemplate jdbc;
     private final UserRoleService roles;
     private final String trustedProxy;
+    private final LiveUpdates live;
 
-    public ClazzAttendanceService(JdbcTemplate jdbc, UserRoleService roles,
+    public ClazzAttendanceService(JdbcTemplate jdbc, UserRoleService roles, LiveUpdates live,
             @Value("${OJTIME_ATTENDANCE_TRUSTED_PROXY:}") String trustedProxy) {
         this.jdbc = jdbc;
         this.roles = roles;
+        this.live = live;
         this.trustedProxy = trustedProxy;
     }
 
@@ -241,6 +244,7 @@ public class ClazzAttendanceService {
         jdbc.batchUpdate("""
                 INSERT INTO clazz_attendance_student (session_id, user_id, username, realname) VALUES (?, ?, ?, ?)
                 """, roster);
+        live.changed(LiveUpdates.ATTENDANCE, roster.stream().map(row -> (Long) row[1]).toList());
         return id;
     }
 
@@ -253,6 +257,8 @@ public class ClazzAttendanceService {
         if (!now.isBefore(session.deadline())) throw new IllegalArgumentException("签到已结束");
         jdbc.update("UPDATE clazz_attendance SET deadline = ? WHERE id = ?",
                 close ? now : session.deadline().plusMinutes(duration(minutes)), id);
+        live.changed(LiveUpdates.ATTENDANCE, jdbc.queryForList(
+                "SELECT user_id FROM clazz_attendance_student WHERE session_id = ?", Long.class, id));
     }
 
     @Transactional
@@ -287,6 +293,7 @@ public class ClazzAttendanceService {
             jdbc.update("UPDATE clazz_attendance_student SET seat = ? WHERE session_id = ? AND user_id = ?", seat, id, userId);
         }
         change(id, userId, userId, "SEAT", previous.seat(), seat, null);
+        live.changed(LiveUpdates.ATTENDANCE, List.of(userId));
     }
 
     private record StudentSign(String seat, OffsetDateTime signedAt, String realname, String reportedName) {}
@@ -319,10 +326,12 @@ public class ClazzAttendanceService {
                 """, Boolean.class, clazzId, access.userId(), sessionId, beginsAt, endsAt))) {
             throw new IllegalArgumentException("已有相同的请假申请");
         }
-        return jdbc.queryForObject("""
+        long leaveId = jdbc.queryForObject("""
                 INSERT INTO clazz_attendance_leave (clazz_id, user_id, session_id, begins_at, ends_at, reason)
                 VALUES (?, ?, ?, ?, ?, ?) RETURNING id
                 """, Long.class, clazzId, access.userId(), sessionId, beginsAt, endsAt, reason);
+        live.changed(LiveUpdates.ATTENDANCE, List.of(access.userId()));
+        return leaveId;
     }
 
     /** 学生端「我的请假」：跨班级列出本人的全部请假申请（待审批优先，其次按提交时间倒序）。 */
@@ -351,16 +360,18 @@ public class ClazzAttendanceService {
                 """, leaveId, user.id()) == 0) {
             throw new IllegalArgumentException("请假申请不存在或已审批，无法撤回");
         }
+        live.changed(LiveUpdates.ATTENDANCE, List.of(user.id()));
     }
 
     public void review(long clazzId, long leaveId, boolean approved) {
         Access access = requireManager(clazzId);
-        if (jdbc.update("""
+        List<Long> users = jdbc.queryForList("""
                 UPDATE clazz_attendance_leave SET status = ?, reviewed_by = ?, reviewed_at = clock_timestamp()
                 WHERE clazz_id = ? AND id = ? AND status = 'PENDING'
-                """, approved ? "APPROVED" : "REJECTED", access.userId(), clazzId, leaveId) == 0) {
-            throw new IllegalArgumentException("请假申请不存在或已处理");
-        }
+                RETURNING user_id
+                """, Long.class, approved ? "APPROVED" : "REJECTED", access.userId(), clazzId, leaveId);
+        if (users.isEmpty()) throw new IllegalArgumentException("请假申请不存在或已处理");
+        live.changed(LiveUpdates.ATTENDANCE, users);
     }
 
     @Transactional
@@ -379,6 +390,7 @@ public class ClazzAttendanceService {
         jdbc.update("UPDATE clazz_attendance_student SET correction = ? WHERE session_id = ? AND user_id = ?",
                 value, id, studentId);
         change(id, studentId, access.userId(), "CORRECTION", previous.getFirst(), value, reason);
+        live.changed(LiveUpdates.ATTENDANCE, List.of(studentId));
     }
 
     public List<Change> changes(long clazzId, long id, long studentId) {

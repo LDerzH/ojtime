@@ -1,5 +1,7 @@
 package com.ojtime.web.forcenotice;
 
+import com.ojtime.web.live.LiveUpdates;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -62,17 +64,19 @@ public class ForceNoticeService {
     private final ObjectMapper objectMapper;
     private final JdbcTemplate jdbcTemplate;
     private final TeachingScope teachingScope;
+    private final LiveUpdates live;
 
     public ForceNoticeService(ForceNoticeMapper noticeMapper,
                               ForceNoticeReadMapper readMapper,
                               ObjectMapper objectMapper,
                               JdbcTemplate jdbcTemplate,
-                              TeachingScope teachingScope) {
+                              TeachingScope teachingScope, LiveUpdates live) {
         this.noticeMapper = noticeMapper;
         this.readMapper = readMapper;
         this.objectMapper = objectMapper;
         this.jdbcTemplate = jdbcTemplate;
         this.teachingScope = teachingScope;
+        this.live = live;
     }
 
     // ------------------------------------------------------------------
@@ -140,6 +144,7 @@ public class ForceNoticeService {
         n.setContestId(req.getContestId());
         n.setCreatedAt(OffsetDateTime.now());
         noticeMapper.insert(n);
+        publishNotice(targetType, targetIds);
 
         return toVO(n, Collections.emptySet());
     }
@@ -186,7 +191,14 @@ public class ForceNoticeService {
         n.setContestId(req.getContestId());
         n.setCreatedAt(OffsetDateTime.now());
         noticeMapper.insert(n);
+        publishNotice(targetType, targetIds);
         return toVO(n, Collections.emptySet());
+    }
+
+    private void publishNotice(String targetType, List<Long> targetIds) {
+        if (T_ALL.equals(targetType)) live.everyone(LiveUpdates.NOTICES);
+        else live.changed(LiveUpdates.NOTICES, T_CLAZZ.equals(targetType)
+                ? clazzMemberUserIds(Set.copyOf(targetIds)) : targetIds);
     }
 
     public record TargetClass(Long id, String name) {}
@@ -291,6 +303,7 @@ public class ForceNoticeService {
         r.setReadAt(OffsetDateTime.now());
         try {
             readMapper.insert(r);
+            live.changed(LiveUpdates.NOTICES, List.of(me.id()));
         } catch (Exception ignore) {
             // 并发重复插入：主键冲突视为已确认
         }

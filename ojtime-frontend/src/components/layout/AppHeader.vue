@@ -35,6 +35,7 @@ import { getMyLeaderStatus, getMyLedClazzGroups } from '@/api/clazz'
 import type { LedClazzGroup } from '@/api/clazz'
 import ClazzLedGroupsDialog from '@/components/ClazzLedGroupsDialog.vue'
 import LeaveCenterDialog from '@/components/LeaveCenterDialog.vue'
+import { subscribeLive } from '@/composables/liveUpdates'
 import { formatUnread, usePmUnread } from '@/composables/usePmUnread'
 
 /**
@@ -266,31 +267,17 @@ onMounted(async () => {
     } catch {
       // 拉取失败不阻塞页面
     }
-    // 未读红点由 usePmUnread 在挂载时自动拉取并每 15s 轮询（见 composable）
+    // 未读红点由 usePmUnread 共享数据。
   }
 })
 
-function refreshDuelAvailability() {
-  if (userStore.isLoggedIn && !document.hidden) void settingsStore.refreshDuelAvailability()
-}
+watch(() => userStore.isLoggedIn, (loggedIn, _, onCleanup) => {
+  if (loggedIn) onCleanup(subscribeLive('settings', () => void settingsStore.refreshDuelAvailability()))
+}, { immediate: true })
 
-let duelAvailabilityTimer = 0
-onMounted(() => {
-  duelAvailabilityTimer = window.setInterval(refreshDuelAvailability, 30000)
-  window.addEventListener('focus', refreshDuelAvailability)
+watch(() => route.path, (next, previous) => {
+  if (next === '/messages' || previous === '/messages') void refreshUnread()
 })
-onUnmounted(() => {
-  window.clearInterval(duelAvailabilityTimer)
-  window.removeEventListener('focus', refreshDuelAvailability)
-})
-
-// 路由切换（如读完私信离开消息页）时刷新未读
-watch(
-  () => route.path,
-  () => {
-    refreshUnread()
-  },
-)
 
 async function handleLogout() {
   try {

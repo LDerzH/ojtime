@@ -5,6 +5,7 @@ import { ackForceNotice, listPendingForceNotices, type ForceNoticeVO } from '@/a
 import MarkdownView from '@/components/MarkdownView.vue'
 import { useUserStore } from '@/stores/user'
 import { useBadgeStore } from '@/stores/badges'
+import { subscribeLive } from '@/composables/liveUpdates'
 import { playSound } from '@/composables/usePmNotifier'
 
 /**
@@ -15,12 +16,7 @@ import { playSound } from '@/composables/usePmNotifier'
  * - 用于赛时修正说明、教师/管理员重要群发通知；
  * - 多条排队依次弹出（先发的先弹）；
  * - 出现时响提示音（复用站内信提示音）。
- *
- * 轮询间隔 20 秒；页面不可见时降到 60 秒（保证切回来能收到）。
  */
-const POLL_MS = 20000
-const POLL_MS_HIDDEN = 60000
-
 const userStore = useUserStore()
 const route = useRoute()
 const badges = useBadgeStore()
@@ -47,7 +43,8 @@ const current = computed<ForceNoticeVO | null>(() => queue.value[0] ?? null)
 const visible = computed(() => !!current.value)
 const acking = ref(false)
 
-let timer: number | null = null
+let unsubscribe: (() => void) | undefined
+let pendingRequest = 0
 
 /**
  * 该通知在当前页面是否应该弹出。
@@ -62,11 +59,13 @@ function shouldShowHere(n: ForceNoticeVO): boolean {
 
 async function fetchPending() {
   if (!userStore.isLoggedIn) return
+  const requestId = ++pendingRequest
   try {
     const list = await listPendingForceNotices()
+    if (requestId !== pendingRequest || !Array.isArray(list)) return
     // 清掉当前页不该展示的（例如已离开比赛页），只保留本页应弹的
-    queue.value = queue.value.filter(shouldShowHere)
-    if (!list || list.length === 0) return
+    const pendingIds = new Set(list.map(notice => notice.id))
+    queue.value = queue.value.filter(notice => pendingIds.has(notice.id) && shouldShowHere(notice))
     // 合并：只加入尚未在队列中、且本页应弹的
     const known = new Set(queue.value.map((n) => n.id))
     const fresh = list.filter((n) => !known.has(n.id) && shouldShowHere(n))
@@ -95,17 +94,6 @@ watch(
   },
 )
 
-function schedule() {
-  if (timer !== null) window.clearInterval(timer)
-  const ms = document.hidden ? POLL_MS_HIDDEN : POLL_MS
-  timer = window.setInterval(fetchPending, ms)
-}
-
-function onVisibility() {
-  schedule()
-  if (!document.hidden) void fetchPending()
-}
-
 async function ack() {
   const n = current.value
   if (!n || acking.value) return
@@ -123,16 +111,13 @@ async function ack() {
 
 onMounted(() => {
   if (!userStore.isLoggedIn) return
-  setTimeout(fetchPending, 1200)
-  schedule()
-  document.addEventListener('visibilitychange', onVisibility)
-  window.addEventListener('oj:submission-created', fetchPending)
+  void fetchPending()
+  unsubscribe = subscribeLive('notices', fetchPending)
 })
 
 onBeforeUnmount(() => {
-  if (timer !== null) window.clearInterval(timer)
-  document.removeEventListener('visibilitychange', onVisibility)
-  window.removeEventListener('oj:submission-created', fetchPending)
+  pendingRequest++
+  unsubscribe?.()
 })
 
 /** 阻止 ESC 关闭（el-dialog 的 close-on-press-escape 已关，这里再兜一层） */

@@ -1,5 +1,7 @@
 package com.ojtime.web.message;
 
+import com.ojtime.web.live.LiveUpdates;
+
 import com.ojtime.web.limit.ContentLimitService;
 import com.ojtime.web.limit.LimitSettings;
 import com.ojtime.web.sensitive.SensitiveGuard;
@@ -71,6 +73,7 @@ public class MessageService {
     private final PmAuditService pmAuditService;
 
     private final PmConversationService pmConversationService;
+    private final LiveUpdates live;
 
     public MessageService(
                       RealnameMasker realnameMasker,
@@ -80,7 +83,7 @@ public class MessageService {
                           UserFileMapper userFileMapper,
                           PmForwardService pmForwardService,
                           PmAuditService pmAuditService,
-                          PmConversationService pmConversationService) {
+                          PmConversationService pmConversationService, LiveUpdates live) {
         this.pmAuditService = pmAuditService;
 
         this.realnameMasker = realnameMasker;
@@ -90,6 +93,7 @@ public class MessageService {
         this.userFileMapper = userFileMapper;
         this.pmForwardService = pmForwardService;
         this.pmConversationService = pmConversationService;
+        this.live = live;
     }
 
     // ------------------------------------------------------------------
@@ -123,7 +127,7 @@ public class MessageService {
         long s = Math.min(Math.max(1, size), 200);
 
         // 先标记已读（该对端 → 我 的未读）
-        messageMapper.update(null, new LambdaUpdateWrapper<Message>()
+        int read = messageMapper.update(null, new LambdaUpdateWrapper<Message>()
                 .eq(Message::getFromId, userId)
                 .eq(Message::getToId, me)
                 .isNull(Message::getReadAt)
@@ -132,6 +136,7 @@ public class MessageService {
                 .set(Message::getReadAt, OffsetDateTime.now()));
         // 同步会话成员的 last_read_at（会话列表群/单聊统一未读口径）；无会话则不创建
         pmConversationService.markDirectReadIfExists(me, userId);
+        if (read > 0) live.changed(LiveUpdates.MESSAGES, List.of(me));
 
         LambdaQueryWrapper<Message> qw = new LambdaQueryWrapper<>();
         qw.isNull(Message::getDeletedAt);
@@ -268,6 +273,7 @@ public class MessageService {
 
         Message saved = messageMapper.selectById(m.getId());
         pmConversationService.touch(conversationId, saved.getCreatedAt());
+        live.changed(LiveUpdates.MESSAGES, pendingReview ? List.of(cu.id()) : List.of(cu.id(), toId));
 
         // 命中审核：异步 AI 语义复审，认为没问题就自动放出并补发站内信→QQ 转发
         if (pendingReview) {
@@ -370,6 +376,7 @@ public class MessageService {
         }
         messageMapper.insert(m);
         pmConversationService.touch(conversationId, m.getCreatedAt());
+        live.changed(LiveUpdates.MESSAGES, List.of(fromId, toUserId));
         return m.getId();
     }
 
