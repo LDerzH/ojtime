@@ -410,6 +410,14 @@ public class ClazzAttendanceService {
                 """, id, studentId, actorId, action, previous, value, reason);
     }
 
+    /** 考勤页与首页待审提示共用同一授权规则。 */
+    public static boolean canManage(CurrentUser user, boolean owner, boolean member) {
+        return PermissionService.has(user, PermKeys.CLAZZ_MEMBER)
+                && (PermissionService.has(user, PermKeys.CLAZZ_EDIT_ANY)
+                || (owner && PermissionService.has(user, PermKeys.CLAZZ_EDIT_OWN))
+                || (member && user.hasPermission(PermKeys.IDENTITY_TEACHER)));
+    }
+
     private Access access(long clazzId) {
         CurrentUser user = AuthUtils.requireUser();
         return jdbc.query("""
@@ -418,11 +426,7 @@ public class ClazzAttendanceService {
                 """, (rs, row) -> {
             boolean member = rs.getBoolean("member");
             boolean owner = rs.getLong("owner_id") == user.id();
-            boolean manager = PermissionService.has(user, PermKeys.CLAZZ_MEMBER)
-                    && (PermissionService.has(user, PermKeys.CLAZZ_EDIT_ANY)
-                    || (owner && PermissionService.has(user, PermKeys.CLAZZ_EDIT_OWN))
-                    || (member && user.hasPermission(PermKeys.IDENTITY_TEACHER)));
-            return new Access(user.id(), manager, member);
+            return new Access(user.id(), canManage(user, owner, member), member);
         }, user.id(), clazzId).stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("班级不存在"));
     }
 

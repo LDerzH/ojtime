@@ -21,6 +21,8 @@ for sql in "$base/tests/schema.sql" BOOT-INF/classes/schema-clazz-group.sql BOOT
 done
 agent="$repo/net/bytebuddy/byte-buddy-agent/1.14.19/byte-buddy-agent-1.14.19.jar"
 deps="$repo/org/mockito/mockito-core/5.11.0/*:$repo/net/bytebuddy/byte-buddy/1.14.19/*:$agent:$repo/org/objenesis/objenesis/3.3/*"
+psql -X -v ON_ERROR_STOP=1 -d oj_empty -f "$base/tests/dashboard.sql" >/dev/null
+java -javaagent:"$agent" -cp "BOOT-INF/classes:BOOT-INF/lib/*:$deps" "$base/tests/DashboardCheck.java"
 java -javaagent:"$agent" -cp "BOOT-INF/classes:BOOT-INF/lib/*:$deps" "$base/tests/GroupSmoke.java"
 java -cp 'BOOT-INF/classes:BOOT-INF/lib/*' "$base/tests/JudgeRoundCheck.java" BOOT-INF/classes/schema-judge-attempt.sql
 createdb oj_duel_round
