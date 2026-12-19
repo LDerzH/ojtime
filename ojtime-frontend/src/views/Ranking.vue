@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import CompactRankingRows from '@/components/ranking/CompactRankingRows.vue'
+import { useCompactLayout } from '@/composables/useCompactLayout'
 import { rankDisplayName } from '@/utils/format'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -12,6 +14,7 @@ import UserName from '@/components/UserName.vue'
 import { ratingTierColor } from '@/utils/ratingTier'
 import type { BadgeVO, ClazzListItemVO, RankingEntryVO, RankingType } from '@/types/api'
 
+const compact = useCompactLayout()
 const router = useRouter()
 
 /** 榜单 Tab：key=type，label=标签，valueLabel=数值列名，unit=单位 */
@@ -188,7 +191,17 @@ onMounted(() => {
         <el-button :icon="Refresh" size="small" @click="onPageChange(page)">刷新</el-button>
       </div>
 
-      <el-table
+      <CompactRankingRows v-if="compact" v-loading="loading" :rows="rows" rank-label="排名" show-account>
+        <template #result="{ row }">
+          <strong :style="activeType === 'oj' ? { color: ratingTierColor(row.tier) } : {}">{{ row.value }}</strong>
+          <span class="unit">{{ currentTab().unit }}</span>
+          <small v-if="activeType === 'oj'">窗口 {{ row.windowProblemCount ?? '—' }} 题</small>
+        </template>
+        <template #detail="{ row }">
+          <el-button class="compact-badges" link type="primary" @click="openUserBadges(row)">查看徽章</el-button>
+        </template>
+      </CompactRankingRows>
+      <el-table v-else
         v-loading="loading"
         :data="rows"
         stripe
@@ -253,7 +266,8 @@ onMounted(() => {
           :current-page="page"
           :page-size="PAGE_SIZE"
           :total="totalPages * PAGE_SIZE"
-          layout="prev, pager, next, jumper"
+          :layout="compact ? 'prev, pager, next' : 'prev, pager, next, jumper'"
+          :pager-count="compact ? 5 : 7" :size="compact ? 'small' : 'default'"
           background
           hide-on-single-page
           @current-change="onPageChange"
@@ -461,5 +475,13 @@ onMounted(() => {
 .badge-desc {
   font-size: 12px;
   color: var(--oj-text-muted);
+}
+@media (max-width: 820px) {
+  .table-card :deep(.el-card__body) { padding: 14px; }
+  .table-actions { justify-content: flex-start; margin-bottom: 18px; }
+  .scope-hint { flex-basis: 100%; overflow-wrap: anywhere; }
+  .clazz-select { flex: 1; min-width: 0; }
+  .compact-badges { margin: 4px 0 0 3.2em; font-size: 12px; padding: 3px 0; }
+  .rank-pager :deep(.el-pagination) { flex-wrap: wrap; justify-content: center; }
 }
 </style>

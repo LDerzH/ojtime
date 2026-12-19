@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Search, Refresh, Setting, Plus } from '@element-plus/icons-vue'
+import { Search, Refresh, Setting, Plus, Filter } from '@element-plus/icons-vue'
 import { listProblems, listTags } from '@/api/problem'
 import type { ProblemListItemVO, ProblemTag } from '@/types/api'
 import { useUserStore } from '@/stores/user'
@@ -10,6 +10,8 @@ import ProblemEditDialog from '@/components/admin/ProblemEditDialog.vue'
 import MyStatusTag from '@/components/MyStatusTag.vue'
 import RLink from '@/components/RLink.vue'
 import { useListQuery } from '@/composables/useListQuery'
+import { useCompactLayout } from '@/composables/useCompactLayout'
+import CompactProblemList from '@/components/problem/CompactProblemList.vue'
 
 defineOptions({ name: 'ProblemList' })
 
@@ -24,6 +26,9 @@ const canViewStaff = computed(() => userStore.can('problem.view.staff'))
 const loading = ref(false)
 const items = ref<ProblemListItemVO[]>([])
 const total = ref(0)
+const compact = useCompactLayout(960)
+const filtersOpen = ref(false)
+const filterCount = computed(() => state.diff.length + state.tag.length + Number(!!state.sort) + Number(!!state.hs))
 
 // 列表状态：全部进 URL query
 // URL 字段短名：page, size, kw(关键字), diff(难度数组), tag(标签数组), tm(标签匹配OR/AND), sort(排序), hs(隐藏状态)
@@ -105,8 +110,13 @@ function clearTags() {
  * 注：知识点维度选中父节点时，后端会自动命中其后代叶子题（见 ProblemService）。
  */
 
-/** 加载题库列表 */
-async function load() {
+let requestNumber = 0
+let lastQuery = ''
+async function load(force = false) {
+  const key = JSON.stringify(state)
+  if (key === lastQuery && !force) return
+  const request = ++requestNumber
+  lastQuery = key
   loading.value = true
   try {
     const data = await listProblems({
@@ -117,26 +127,29 @@ async function load() {
       tagIds: state.tag.length ? state.tag : undefined,
       tagMatch: state.tag.length ? state.tm : undefined,
       sort: state.sort || undefined,
-      isPublic: canViewStaff && state.hs === 'hidden' ? false : canViewStaff && state.hs === 'visible' ? true : undefined,
+      isPublic: canViewStaff.value && state.hs === 'hidden' ? false : canViewStaff.value && state.hs === 'visible' ? true : undefined,
     })
+    if (request !== requestNumber) return
     items.value = data.items
     total.value = data.total
   } catch {
-    // 错误提示由 request 拦截器统一弹出
+    if (request === requestNumber) lastQuery = ''
   } finally {
-    loading.value = false
+    if (request === requestNumber) loading.value = false
   }
 }
 
 /** 搜索：回到第一页再查询（state 变化会自动同步 URL 并触发加载） */
 function handleSearch() {
   state.page = 1
-  load()
+  filtersOpen.value = false
+  void load()
 }
 
 /** 重置筛选 */
 function handleReset() {
   resetQuery()
+  filtersOpen.value = false
   tagCategory.value = undefined
 }
 
@@ -223,7 +236,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="problem-list">
+  <div class="problem-list" :class="{ compact }">
     <div class="page-head">
       <div class="oj-eyebrow">problems.bank</div>
       <div class="head-row">
@@ -252,14 +265,22 @@ onMounted(() => {
     <el-card shadow="never">
       <div class="filter-bar">
         <!-- 第一行：搜索 / 难度 / 分类 / 标签 / 排序 / 隐藏状态 / 操作 -->
-        <div class="filter-row">
+        <div class="filter-row" :class="{ folded: compact && !filtersOpen }">
           <el-input
             v-model="state.kw"
-            placeholder="搜索标题 / 编号"
+            :placeholder="compact ? '题号或题名' : '搜索标题 / 编号'" aria-label="题号或题名"
             clearable
             class="filter-keyword"
             @keyup.enter="handleSearch"
-          />
+          >
+            <template v-if="compact && !filtersOpen" #append>
+              <el-button :icon="Search" aria-label="搜索题目" @click="handleSearch" />
+            </template>
+          </el-input>
+          <el-button v-if="compact" :icon="Filter" :aria-expanded="filtersOpen" class="filter-toggle"
+            :type="filterCount ? 'primary' : 'default'" plain @click="filtersOpen = !filtersOpen">
+            {{ filtersOpen ? '收起' : '筛选' }}{{ filterCount ? ' · ' + filterCount : '' }}
+          </el-button>
           <el-select
             v-model="state.diff"
             multiple
@@ -351,7 +372,8 @@ onMounted(() => {
         </div>
       </div>
 
-      <el-table
+      <CompactProblemList v-if="compact" :staff="canViewStaff" :items="items" :total="total" :loading="loading" />
+      <el-table v-else
         v-loading="loading"
         :data="items"
         stripe
@@ -427,15 +449,16 @@ onMounted(() => {
           v-model:page-size="state.size"
           :total="total"
           :page-sizes="[10, 20, 50, 100]"
-          layout="total, sizes, prev, pager, next, jumper"
-          @current-change="load"
+          :layout="compact ? 'prev, pager, next, sizes' : 'total, sizes, prev, pager, next, jumper'"
+          :pager-count="compact ? 5 : 7"
+          :size="compact ? 'small' : 'default'"
           @size-change="handleSearch"
         />
       </div>
     </el-card>
 
     <!-- 就地创建题目（复用题目管理页弹窗） -->
-    <ProblemEditDialog ref="editDialogRef" :tag-options="tagOptions" @saved="load" />
+    <ProblemEditDialog ref="editDialogRef" :tag-options="tagOptions" @saved="load(true)" />
   </div>
 </template>
 
@@ -607,4 +630,23 @@ onMounted(() => {
 :deep(.el-table__row) {
   cursor: pointer;
 }
+.compact :deep(.el-card__body) { padding: 14px; }
+.compact .head-row { flex-wrap: wrap; gap: 10px; }
+.compact .head-actions { flex-wrap: wrap; gap: 8px; }
+.compact .page-title { margin-top: 4px; font-size: 26px; }
+.compact .filter-bar { margin-bottom: 13px; }
+.compact .filter-row { gap: 9px; }
+.compact .filter-row:first-child { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.compact .filter-row:first-child:not(.folded) { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.compact .filter-keyword { width: 100%; min-width: 0; }
+.compact .filter-toggle { margin-left: 0; padding: 0 11px; }
+.compact .filter-row:not(.folded) .filter-toggle { margin-right: 1px; }
+.compact .filter-select { width: 100%; min-width: 0; }
+.compact .filter-actions { grid-column: 1 / -1; margin: 0; }
+.compact .filter-actions .el-button { flex: 1; margin: 0; }
+.compact .folded .filter-select, .compact .folded .filter-actions { display: none; }
+.compact .pager { justify-content: center; }
+.compact .pager :deep(.el-pagination) { flex-wrap: wrap; justify-content: center; gap: 6px 0; max-width: 100%; }
+.compact .pager :deep(.el-pagination__sizes) { margin: 0 5px; }
+.compact .pager :deep(.el-pager li) { margin: 0; }
 </style>

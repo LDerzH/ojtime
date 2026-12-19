@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { listClazz } from '@/api/clazz'
+import { useCompactLayout } from '@/composables/useCompactLayout'
 import { applyLeave, cancelLeave, myLeaves, type MyLeave } from '@/api/attendance'
 import type { ClazzListItemVO } from '@/types/api'
 
@@ -20,7 +21,30 @@ const loading = ref(true)
 const failed = ref(false)
 const busy = ref(false)
 const clazzId = ref<number>()
+const compact = useCompactLayout(720)
 const range = ref<Date[] | null>(null)
+const desktopRange = computed({
+  get: () => range.value?.[0] && range.value[1] ? range.value : null,
+  set: (dates: Date[] | null) => { range.value = dates },
+})
+function localTime(index: number) {
+  return computed({
+    get() {
+      const date = range.value?.[index]
+      if (!date) return ''
+      return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,16)
+    },
+    set(value: string) {
+      const updated = [...(range.value ?? [])]
+      if (!value || !Number.isFinite(Date.parse(value))) delete updated[index]
+      else updated[index] = new Date(value)
+      range.value = updated
+    },
+  })
+}
+const start = localTime(0)
+const end = localTime(1)
+const invalidPeriod = computed(() => !!range.value?.[0] && !!range.value[1] && range.value[0] >= range.value[1])
 const reason = ref('')
 
 const leaveLabels: Record<MyLeave['status'], string> = { PENDING: '待审批', APPROVED: '已批准', REJECTED: '已驳回' }
@@ -31,7 +55,7 @@ const leaveTagTypes: Record<MyLeave['status'], 'warning' | 'success' | 'danger'>
 }
 
 const canSubmit = computed(() =>
-  !!clazzId.value && !!range.value?.[0] && !!range.value?.[1] && !!reason.value.trim(),
+  !!clazzId.value && !!range.value?.[0] && !!range.value?.[1] && !!reason.value.trim() && !invalidPeriod.value,
 )
 
 function dateText(value: string | null | undefined) {
@@ -134,8 +158,13 @@ onMounted(load)
               </el-select>
             </el-form-item>
             <el-form-item label="请假时间" class="leave-range">
-              <el-date-picker v-model="range" type="datetimerange" start-placeholder="开始时间"
+              <div v-if="compact" class="compact-dates">
+                <label>开始<input v-model="start" type="datetime-local" aria-label="开始时间" /></label>
+                <label>结束<input v-model="end" type="datetime-local" aria-label="结束时间" /></label>
+              </div>
+              <el-date-picker v-else v-model="desktopRange" type="datetimerange" start-placeholder="开始时间"
                 end-placeholder="结束时间" class="leave-field" />
+              <small v-if="invalidPeriod" role="alert" class="date-error">结束时间必须晚于开始时间</small>
             </el-form-item>
           </div>
           <el-form-item label="请假原因">
@@ -151,7 +180,20 @@ onMounted(load)
 
       <section class="leave-list">
         <h3 class="leave-heading">我的请假记录</h3>
-        <el-table :data="leaves" row-key="id" empty-text="暂无请假记录" size="small">
+        <div v-if="compact" class="leave-records">
+          <p v-if="!leaves.length">暂无请假记录</p>
+          <article v-for="item in leaves" :key="item.id">
+            <div>
+              <strong>{{ item.clazzName }}</strong>
+              <el-tag size="small" :type="leaveTagTypes[item.status]">{{ leaveLabels[item.status] }}</el-tag>
+              <el-button v-if="item.status === 'PENDING'" link type="danger" :disabled="busy"
+                @click="withdraw(item)">撤回</el-button>
+            </div>
+            <small>{{ leaveTime(item) }}</small>
+            <p>{{ item.reason }}</p>
+          </article>
+        </div>
+        <el-table v-else :data="leaves" row-key="id" empty-text="暂无请假记录" size="small">
           <el-table-column prop="clazzName" label="班级" min-width="110" show-overflow-tooltip />
           <el-table-column label="请假时间" min-width="205">
             <template #default="{ row }">{{ leaveTime(row as MyLeave) }}</template>
@@ -208,5 +250,18 @@ onMounted(load)
   font-size: 12px;
   line-height: 1.6;
   color: var(--oj-text-secondary);
+}
+.date-error { color: var(--oj-danger); }
+@media (max-width: 720px) {
+  .leave-row { display: block; }
+  .leave-class, .leave-range { width: 100%; min-width: 0; }
+  .compact-dates { display: grid; width: 100%; gap: 8px; }
+  .compact-dates label { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 12px; }
+  .compact-dates input { font: inherit; color: var(--oj-text); border: 1px solid var(--oj-border); border-radius: 5px; background: var(--el-bg-color); min-width: 0; padding: 4px 9px; }
+  .leave-records article { padding: 12px 0; border-top: 1px solid var(--oj-border); overflow-wrap: anywhere; }
+  .leave-records article div { display: flex; align-items: center; gap: 8px; }
+  .leave-records button { margin-left: auto; }
+  .leave-records small { display: block; margin-top: 6px; color: var(--oj-text-secondary); }
+  .leave-records p { margin: 7px 0 0; }
 }
 </style>

@@ -126,6 +126,11 @@ const filteredStudents = computed(() => students.value.filter(item =>
 let generation = 0
 let refreshing = false
 
+function stageHeading(index: number, name: string) {
+  const label = name.trim()
+  return /^第\s*\d+\s*关/.test(label) ? label : `第 ${index + 1} 关 · ${label}`
+}
+
 function addStage() {
   draft.value.stages.push({ key: ++stageKey, title: '', description: '', requiredAc: 1, pids: [], initialProblems: [] })
 }
@@ -312,7 +317,7 @@ onUnmounted(() => { ++generation })
       </div>
       <el-card v-for="(view, index) in stageViews" :key="view.stage.id" class="stage" shadow="never">
         <template #header>
-          <strong>第 {{ index + 1 }} 关 · {{ view.stage.title }}</strong>
+          <strong>{{ stageHeading(index, view.stage.title) }}</strong>
           <el-tag v-if="!manage" class="status" :type="view.state === 'passed' ? 'success' : view.state === 'locked' ? 'info' : 'primary'">
             {{ view.state === 'passed' ? '已通关 · 可复练' : view.state === 'locked' ? '未解锁' : '已开放' }}
           </el-tag>

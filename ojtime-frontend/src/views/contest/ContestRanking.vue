@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import CompactRankingRows from '@/components/ranking/CompactRankingRows.vue'
+import { useCompactLayout } from '@/composables/useCompactLayout'
 import UserName from '@/components/UserName.vue'
 import ContestSubmissionsDialog from '@/components/contest/ContestSubmissionsDialog.vue'
 import { ElMessage } from 'element-plus'
@@ -6,7 +8,6 @@ import { computed, ref, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Download, Refresh, Timer, Loading, Setting } from '@element-plus/icons-vue'
-import * as XLSX from 'xlsx'
 import { getContestRanking, getContestAiAnalysisList, generateContestAiAnalysis, getContestAiAnalysisTask, getContestAiAnalysisDetail } from '@/api/contest'
 import type { RankingCellVO, RankingRowVO, RankingVO, ContestAiAnalysisListItemVO, ContestAiAnalysisDetailVO, ContestAiAnalysisTaskVO } from '@/types/api'
 import { rankDisplayName, formatDateTime, contestRuleLabel } from '@/utils/format'
@@ -15,6 +16,7 @@ import { useGoBack } from '@/composables/useGoBack'
 import { useSettingsStore } from '@/stores/settings'
 
 const route = useRoute()
+const compact = useCompactLayout()
 const router = useRouter()
 const { goBack } = useGoBack(`/contests/${route.params.id}`)
 const settingsStore = useSettingsStore()
@@ -311,7 +313,7 @@ const selectedProblemLabel = computed(() => {
 // ---------------------------------------------------------------------------
 // 导出 Excel（总榜当前数据，前端 xlsx 生成 .xlsx）
 // ---------------------------------------------------------------------------
-function exportExcel() {
+async function exportExcel() {
   const rk = ranking.value
   if (!rk) return
   const acm = rk.rule === 'ACM' && rk.kind !== 'homework'
@@ -350,6 +352,7 @@ function exportExcel() {
     aoa.push(line)
   }
 
+  const XLSX = await import('xlsx')
   const ws = XLSX.utils.aoa_to_sheet(aoa)
   ws['!cols'] = headers.map((h) => ({ wch: h.length > 8 ? 16 : 10 }))
   const wb = XLSX.utils.book_new()
@@ -691,7 +694,32 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
 
       <!-- 总榜 -->
       <el-card v-else-if="viewMode === 'total'" shadow="never" class="table-card">
-        <el-table class="ranking-total-table" :empty-text="ranking.rows.length ? '当前筛选下没有上榜记录' : '暂无上榜记录'" :data="filteredRows" stripe border size="small" :cell-class-name="tableCellClassName">
+        <template v-if="compact">
+          <p v-if="!filteredRows.length" class="empty-line">{{ ranking.rows.length ? '当前筛选下没有上榜记录' : '暂无上榜记录' }}</p>
+          <CompactRankingRows v-else :rows="filteredRows" rank-label="全榜名次">
+            <template #result="{ row }">
+              <strong v-if="!isAcm()">{{ row.totalScore }} 分</strong>
+              <template v-else><strong>通过 {{ row.solvedCount }} 题</strong><small>罚时 {{ row.penalty }}</small></template>
+            </template>
+            <template #detail="{ row }">
+              <div v-if="ranking.problems.length" class="compact-scores">
+                <div v-for="(p, idx) in ranking.problems" :key="p.problemId" class="compact-score"
+                  :class="row.cells[idx] ? cellClass(row.cells[idx], row, idx) : 'cell-none'">
+                  <RLink :to="`/problems/${p.pid}?contestId=${route.params.id}`" class="score-problem"
+                    :aria-label="p.pid + ' ' + p.title" :title="p.title">{{ String.fromCharCode(65 + idx) }}</RLink>
+                  <template v-if="row.cells[idx]">
+                    <RLink v-if="cellLinkId(row.cells[idx])" :to="`/records/${cellLinkId(row.cells[idx])}`"
+                      class="cell-score" :title="cellTitle(row.cells[idx])">{{ cellBigScore(row.cells[idx]) }}</RLink>
+                    <span v-else class="cell-score" :title="cellTitle(row.cells[idx])">{{ cellBigScore(row.cells[idx]) }}</span>
+                    <span v-if="cellTime(row.cells[idx])" class="cell-time">{{ cellTime(row.cells[idx]) }}</span>
+                  </template>
+                  <span v-else class="cell-score">—</span>
+                </div>
+              </div>
+            </template>
+          </CompactRankingRows>
+        </template>
+        <el-table v-else class="ranking-total-table" :empty-text="ranking.rows.length ? '当前筛选下没有上榜记录' : '暂无上榜记录'" :data="filteredRows" stripe border size="small" :cell-class-name="tableCellClassName">
           <el-table-column prop="rank" label="全榜名次" width="90" align="center" fixed="left" />
           <!-- @vue-generic {RankingRowVO} -->
           <el-table-column label="用户" min-width="120" fixed="left" show-overflow-tooltip>
@@ -757,7 +785,18 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
       <!-- 单题榜 -->
       <el-card v-else shadow="never" class="table-card">
         <div class="single-title">{{ selectedProblemLabel }}</div>
-        <el-table :data="singleRows" stripe border size="small" :cell-class-name="singleCellClassName">
+        <CompactRankingRows v-if="compact" :rows="singleRows" :rank-label="clazzFilter ? '筛选内单题名次' : '单题名次'">
+          <template #result="{ row }">
+            <div :class="singleResultClass(row)">
+              <RLink v-if="cellLinkId(row.cell)" :to="`/records/${cellLinkId(row.cell)}`" class="cell-score">
+                {{ singleResult(row) }}{{ isAcm() ? '' : ' 分' }}
+              </RLink>
+              <strong v-else class="cell-score">{{ singleResult(row) }}{{ isAcm() ? '' : ' 分' }}</strong>
+            </div>
+            <small>提交 {{ row.cell.attempts }} 次 · {{ singleMinutes(row) }}</small>
+          </template>
+        </CompactRankingRows>
+        <el-table v-else :data="singleRows" stripe border size="small" :cell-class-name="singleCellClassName">
           <el-table-column prop="rank" :label="clazzFilter ? '筛选内单题名次' : '单题名次'" width="125" align="center" />
           <!-- @vue-generic {SingleRow} -->
           <el-table-column label="用户" min-width="160">
@@ -1510,5 +1549,22 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
   font-size: 12px;
   color: var(--oj-text-muted);
   text-align: right;
+}
+.compact-scores { display: grid; grid-template-columns: repeat(auto-fill, minmax(61px, 1fr)); gap: 6px; margin-top: 12px; }
+.compact-score { padding: 4px 1px 7px; display: flex; flex-direction: column; align-items: center; background: var(--el-fill-color-light); border-radius: 6px; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
+.compact-score.cell-first-ac { background: color-mix(in srgb, var(--oj-success) 13%, var(--el-bg-color)); }
+.compact-score .cell-score { font-size: 13px; padding: 3px 0; }
+.compact-score a { width: 100%; text-align: center; }
+.score-problem { font-size: 12px; color: var(--oj-text-secondary); padding: 3px 0; }
+@media (max-width: 820px) {
+  .contest-ranking :deep(.el-card__body) { padding: 14px; }
+  .ranking-header, .ranking-title-row, .ranking-actions { flex-wrap: wrap; gap: 8px; }
+  .ranking-actions .el-button { margin: 0; }
+  .ranking-actions { justify-content: flex-start; }
+  .ranking-title-row .generated-at { font-size: 12px; }
+  .clazz-filter { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .clazz-select, .group-select, .problem-select { width: 100%; min-width: 0; }
+  .clazz-filter-count { grid-column: 1 / -1; }
+  .single-title { overflow-wrap: anywhere; }
 }
 </style>
