@@ -21,6 +21,7 @@ import com.ojtime.web.limit.LimitSettings;
 import com.ojtime.web.objective.service.ObjectiveDraftService;
 import com.ojtime.web.problem.entity.Problem;
 import com.ojtime.web.problem.mapper.ProblemMapper;
+import com.ojtime.web.problem.ProblemDataStorageService;
 import com.ojtime.web.record.dto.AnswerFileDto;
 import com.ojtime.web.record.dto.RecordCaseVO;
 import com.ojtime.web.record.dto.RecordDetailVO;
@@ -78,6 +79,7 @@ public class RecordService {
     private final RecordMapper recordMapper;
     private final RecordCaseMapper recordCaseMapper;
     private final ProblemMapper problemMapper;
+    private final ProblemDataStorageService problemData;
     private final UserMapper userMapper;
     private final RealnameMasker realnameMasker;
     private final StorageProperties storage;
@@ -94,6 +96,7 @@ public class RecordService {
     public RecordService(RecordMapper recordMapper,
                          RecordCaseMapper recordCaseMapper,
                          ProblemMapper problemMapper,
+                         ProblemDataStorageService problemData,
                          UserMapper userMapper,
                          RealnameMasker realnameMasker,
                          StorageProperties storage,
@@ -108,6 +111,7 @@ public class RecordService {
         this.recordMapper = recordMapper;
         this.recordCaseMapper = recordCaseMapper;
         this.problemMapper = problemMapper;
+        this.problemData = problemData;
         this.userMapper = userMapper;
         this.realnameMasker = realnameMasker;
         this.storage = storage;
@@ -195,6 +199,7 @@ public class RecordService {
                 }
             }
         }
+        problemData.requireReady(problem);
         record.setUserId(user.getId());
         record.setLanguage(language);
         // C++ 编译参数（仅对 cpp 生效，其他语言忽略）：标准白名单校验 + 默认值兜底

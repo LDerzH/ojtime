@@ -17,6 +17,8 @@ import com.ojtime.web.coin.CoinService;
 import com.ojtime.web.config.StorageProperties;
 import com.ojtime.web.problem.entity.Problem;
 import com.ojtime.web.problem.entity.ProblemData;
+import com.ojtime.web.problem.ProblemDataStorageService;
+import com.ojtime.judge.sandbox.TestCaseFiles;
 import com.ojtime.web.problem.mapper.ProblemDataMapper;
 import com.ojtime.web.problem.mapper.ProblemMapper;
 import com.ojtime.web.problem.SubtaskSupport;
@@ -381,6 +383,15 @@ public class JudgeDispatcher {
         if (data == null) {
             markSystemError(record, "系统错误: 题目测试数据不存在 problemId=" + record.getProblemId());
             return;
+        }
+
+        if (ProblemDataStorageService.usesTextPairs(problem, data)) {
+            String issue = data.getStoragePath() == null ? "未上传测试数据"
+                    : TestCaseFiles.scan(storage.resolve(data.getStoragePath())).checkCount(data.getCaseCount());
+            if (issue != null) {
+                markSystemError(record, "系统错误: 测试数据不完整，请联系老师");
+                return;
+            }
         }
 
         // 比赛模式（备赛状态）提交：重测时也重新跑一遍 freopen 校验，

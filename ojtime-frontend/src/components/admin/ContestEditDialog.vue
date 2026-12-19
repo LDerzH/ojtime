@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Delete, WarningFilled } from '@element-plus/icons-v
 import { createContest, getContest, updateContest } from '@/api/contest'
 import { listClazz } from '@/api/clazz'
 import { listProblems } from '@/api/problem'
+import { problemOptionLabel, type ProblemOption } from '@/utils/problemOption'
 import type { ClazzListItemVO } from '@/types/api'
 import { limitOf } from '@/composables/useContentLimits'
 import { uploadFile } from '@/api/file'
@@ -138,7 +139,7 @@ async function loadClazzOptions() {
 }
 
 // 题目选择器
-const problemOptions = ref<{ id: number; pid: string; title: string }[]>([])
+const problemOptions = ref<(ProblemOption & { id: number })[]>([])
 const problemSearchLoading = ref(false)
 
 async function searchProblems(kw: string) {
@@ -149,7 +150,7 @@ async function searchProblems(kw: string) {
   problemSearchLoading.value = true
   try {
     const data = await listProblems({ keyword: kw, size: 20 })
-    problemOptions.value = data.items.map((i) => ({ id: i.id, pid: i.pid, title: i.title }))
+    problemOptions.value = data.items
   } catch {
     problemOptions.value = []
   } finally {
@@ -536,7 +537,8 @@ defineExpose({ openCreate, openEdit })
           <el-option
             v-for="p in problemOptions"
             :key="p.id"
-            :label="`${p.pid} · ${p.title}`"
+            :label="problemOptionLabel(p)"
+            :disabled="!!p.dataIssue"
             :value="p.id"
           />
         </el-select>

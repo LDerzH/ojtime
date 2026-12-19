@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Delete } from '@element-plus/icons-vue'
 import { createTraining, getTraining, updateTraining } from '@/api/training'
 import { listClazz } from '@/api/clazz'
 import { listProblems } from '@/api/problem'
+import { problemOptionLabel, type ProblemOption } from '@/utils/problemOption'
 import type { ClazzListItemVO, TrainingVisibility } from '@/types/api'
 import { limitOf } from '@/composables/useContentLimits'
 import { useDialogDraft } from '@/composables/useDialogDraft'
@@ -77,7 +78,7 @@ async function loadClazzOptions() {
   }
 }
 
-const problemOptions = ref<{ id: number; pid: string; title: string }[]>([])
+const problemOptions = ref<(ProblemOption & { id: number })[]>([])
 const problemSearchLoading = ref(false)
 
 async function searchProblems(kw: string) {
@@ -88,7 +89,7 @@ async function searchProblems(kw: string) {
   problemSearchLoading.value = true
   try {
     const data = await listProblems({ keyword: kw, size: 20, isPublic: user.can('problem.view.staff') ? undefined : true })
-    problemOptions.value = data.items.map((i) => ({ id: i.id, pid: i.pid, title: i.title }))
+    problemOptions.value = data.items
   } catch {
     problemOptions.value = []
   } finally {
@@ -263,7 +264,8 @@ defineExpose({ openCreate, openEdit })
           <el-option
             v-for="p in problemOptions"
             :key="p.id"
-            :label="`${p.pid} · ${p.title}`"
+            :label="problemOptionLabel(p)"
+            :disabled="!!p.dataIssue"
             :value="p.id"
           />
         </el-select>

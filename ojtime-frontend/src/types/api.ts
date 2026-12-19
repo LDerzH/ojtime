@@ -221,6 +221,7 @@ export interface RegisterRequest {
 
 /** 题目列表项（ProblemListItemVO） */
 export interface ProblemListItemVO {
+  dataIssue?: string | null
   id: number
   pid: string
   title: string
