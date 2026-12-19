@@ -41,6 +41,33 @@ watch(visibleQueues, refresh, { immediate: true })
       <h1>管理首页</h1>
     </header>
 
+    <section v-if="user.userInfo?.isOwner || user.can('system.setting')"
+      class="review-workspace release-workspace" aria-labelledby="release-heading">
+      <div class="workspace-section-head">
+        <h2 id="release-heading">网站修改与发布约定</h2>
+      </div>
+      <ol>
+        <li>网站功能改动先在独立分支提交并验证，再把该分支同步到 GitHub。记录分支、提交号和验证结果，登记进入待发布清单。</li>
+        <li>常规发布窗口为每周一 <strong>10:00–10:30（北京时间）</strong>。通过验收的改动一起发布，遇到比赛、签到或集中使用时顺延。</li>
+        <li>通过浏览器协助修改、且无法访问仓库时，请整理改动方案和验收条件，交给有仓库权限的维护者处理。</li>
+      </ol>
+      <details class="release-commands">
+        <summary>服务器 Git 与 GitHub 操作</summary>
+        <p>有 OJTime 服务器终端权限时，进入仓库并为任务建立独立工作区。下方分支名、目录和文件名请替换成当前任务的实际值。</p>
+        <pre><code>cd /home/LDerzH/ojtime
+git status --short
+git worktree add -b fix/task-name /tmp/ojtime-task-name main
+cd /tmp/ojtime-task-name</code></pre>
+        <p>修改并验证后，提交本次文件，再同步到 GitHub 的同名分支。</p>
+        <pre><code>git add -- path/to/changed-file
+git commit -m "Describe the change"
+bash scripts/sync-github-branch.sh</code></pre>
+        <p>服务器脚本使用已经配置的 GitHub SSH 授权。只有网页权限的 Agent 需要交接给有服务器或仓库权限的维护者。常规发布合入 <code>main</code> 后，才使用服务器已有的同步脚本更新 GitHub 主分支。</p>
+        <pre><code>/home/LDerzH/ojtime-github/sync-source.sh</code></pre>
+      </details>
+      <p>公告、题库等日常内容操作按站长授权处理。紧急修复或提前上线由站长明确安排。</p>
+    </section>
+
     <section class="review-workspace" aria-labelledby="review-heading">
       <div class="workspace-section-head">
         <h2 id="review-heading">审核待办</h2>
@@ -68,6 +95,12 @@ watch(visibleQueues, refresh, { immediate: true })
 .review-workspace { padding: 18px 20px; border: 1px solid var(--el-border-color); border-radius: 13px; background: var(--el-bg-color); }
 .workspace-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .workspace-section-head h2 { margin: 0; font-size: 18px; }
+.release-workspace ol { margin: 0; padding-left: 22px; line-height: 1.7; }
+.release-workspace li + li { margin-top: 4px; }
+.release-workspace p { margin: 10px 0 0; color: var(--oj-text-secondary); font-size: 13px; }
+.release-commands { margin-top: 12px; }
+.release-commands summary { cursor: pointer; color: var(--el-color-primary); }
+.release-commands pre { overflow-x: auto; padding: 10px; border-radius: 6px; background: var(--el-fill-color-light); }
 .queue-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 152px), 1fr)); }
 .queue-card {
   display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; min-height: 84px;
