@@ -2,7 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=${MAVEN_REPO:-$HOME/.m2/repository}
-mvn "$@" -Dmaven.repo.local="$repo" -Dtest=ProblemDataRevisionTest,RejudgePlanTest,ProblemDataInventoryTest,JudgeDispatcherTest,JudgeCompletionListenerTest,AuditLinkPolicyTest,ReportTargetContentTest,AiContestGuardTest,AntiAiExemptionTest -Dsurefire.failIfNoSpecifiedTests=false "-DargLine=-javaagent:$repo/net/bytebuddy/byte-buddy-agent/1.14.19/byte-buddy-agent-1.14.19.jar" clean package
+# 真实 isolate 集成测试在具备判题环境的主机上另跑。其余 Java 测试全部纳入构建。
+mvn "$@" -Dmaven.repo.local="$repo" '-Dtest=!**/sandbox/*IntegrationTest' -Dsurefire.failIfNoSpecifiedTests=false "-DargLine=-javaagent:$repo/net/bytebuddy/byte-buddy-agent/1.14.19/byte-buddy-agent-1.14.19.jar" clean package
 cd ojtime-frontend
 if [[ -n "${OJTIME_NODE_MODULES:-}" ]]; then
   python3 - "$OJTIME_NODE_MODULES" <<'PY'

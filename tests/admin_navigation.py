@@ -10,10 +10,12 @@ owner_permissions = [
     'discuss.moderate', 'content.moderate', 'user.view', 'realname.review', 'solution.moderate',
     'stats.view', 'system.setting', 'system.sensitive', 'system.monitor', 'system.audit',
     'system.backup', 'pm.view', 'mute.view', 'ai.manage', 'paste.manage',
-    'problem.create', 'problem.view.staff', 'problem.tag', 'training.create', 'identity.teacher',
+    'problem.create', 'problem.view.staff', 'judge.rejudge', 'problem.tag', 'training.create', 'identity.teacher',
     'announcement.manage', 'force.notice.send', 'banner.manage',
 ]
 limited_requests = []
+previews = []
+confirmations = []
 
 def serve(route):
     uri = urlparse(route.request.url)
@@ -27,7 +29,22 @@ def serve(route):
             data = dict(id=99, username='fixture', permissions=['content.moderate'] if limited else owner_permissions,
                         realnameStatus=2, isOwner=not limited)
         elif path == '/api/problems':
-            data = dict(items=[], total=0, page=1, size=20)
+            problem = dict(id=14, pid='QA14', title='示例练习', type='normal', difficulty=2, isPublic=True,
+                           timeMs=1000, memoryKb=262144, tags=[], ownerId=99)
+            invalid = dict(problem, id=15, pid='QA15', title='不可重测', dataIssue='测试数据不完整')
+            items = [invalid] if parse_qs(uri.query).get('dataIssues') else [problem, invalid]
+            data = dict(items=items, total=len(items), page=1, size=20)
+        elif path == '/api/problems/14/rejudge/preview':
+            previews.append(route.request.post_data_json)
+            version = previews[-1].get('dataVersion')
+            data = dict(currentVersion=2, versions=[0,1,2], affected={None:5,0:0,1:2}[version],
+                        skipped=3, accepted=0 if version==0 else 1, previewToken=f'preview-{len(previews)}')
+        elif path == '/api/problems/14/rejudge':
+            confirmations.append(route.request.post_data_json)
+            if len(confirmations)==1:
+                route.fulfill(json=dict(code=409, message='请重新预览后确认'))
+                return
+            data = dict(affected=2)
         elif path in ('/api/settings', '/api/admin/settings'):
             data = {}
         elif path == '/api/admin/reply-reviews':
@@ -125,6 +142,35 @@ with sync_playwright() as pw:
     problem_tabs = page.get_by_role('navigation', name='题库管理')
     expect(problem_tabs.get_by_role('link', name='题目')).to_have_attribute('aria-current', 'page')
     expect(problem_tabs.get_by_role('link', name='标签')).to_have_attribute('href', '/admin/tags')
+    # 只预览不入队。选中空范围、取消、预览过期都不能静默发起重测。
+    buttons = page.get_by_role('button', name='重测', exact=True)
+    expect(buttons).to_have_count(2)
+    expect(buttons.last).to_be_disabled()
+    buttons.first.click()
+    preview = page.get_by_role('dialog', name='选择重测范围')
+    expect(preview).to_contain_text('将重测 5 条，含 1 条已通过')
+    expect(preview).to_contain_text('跳过 3 条')
+    preview.locator('.el-select').click()
+    page.get_by_role('option', name='未记录版本').click()
+    expect(preview.get_by_role('button', name='重测 0 条')).to_be_disabled()
+    preview.locator('.el-select').click()
+    page.get_by_role('option', name='v1', exact=True).click()
+    execute = preview.get_by_role('button', name='重测 2 条')
+    expect(execute).to_be_enabled()
+    execute.click()
+    page.get_by_role('button', name='返回检查').click()
+    assert not confirmations
+    for attempt in (1,2):
+        with page.expect_response(lambda response: urlparse(response.url).path == '/api/problems/14/rejudge'):
+            execute.click()
+            page.get_by_role('button', name='确认重测').click()
+        if attempt==1:
+            expect(preview).to_be_visible()
+            expect(execute).to_be_enabled()
+            assert len(confirmations)==1
+    expect(preview).not_to_be_visible()
+    assert previews==[{}, {'dataVersion':0}, {'dataVersion':1}, {'dataVersion':1}], previews
+    assert confirmations==[{'dataVersion':1,'previewToken':f'preview-{n}'} for n in (3,4)], confirmations
     with page.expect_request(lambda req: parse_qs(urlparse(req.url).query).get('dataIssues') == ['true']):
         page.get_by_text('仅显示测试数据异常', exact=True).click()
     page.goto('http://ojtime.test/admin/specialty-training/123')

@@ -44,15 +44,23 @@ npm run dev
 
 | 命令 | 覆盖范围 |
 | --- | --- |
-| `mvn test` | Java 模块单元测试 |
-| `scripts/build.sh` | 清理并打包 Java 模块，执行脚本指定的后端单测，构建 Vite 前端 |
-| `scripts/test-postgres.sh` | 使用已构建的后端 JAR，在临时 PostgreSQL 中检查班级分组权限、判题轮次和对战 |
-| `cd ojtime-frontend && npm run build` | 运行 `vue-tsc` 全量类型检查并构建前端，当前仍可能遇到历史类型报错 |
+| `mvn test` | 全量 Java 测试，含需要本机 isolate 与对应语言工具链的判题集成测试 |
+| `scripts/build.sh` | 运行除真实 isolate 集成以外的 Java 测试，打包后端并检查 Vue 类型、构建前端 |
+| `scripts/test-postgres.sh` | 使用已构建的后端 JAR，在临时 PostgreSQL 中检查数据库迁移、师生首页的数据范围、分组权限、判题事务与对战 |
+| `cd ojtime-frontend && npm run build` | 运行 `vue-tsc` 全量类型检查并构建前端 |
 | `scripts/package.sh` | 导出当前 Git 提交、构建前后端，并运行数据库与 Chromium 页面回归 |
 
 完整打包需要 Python 3、Playwright、Chromium、PostgreSQL 客户端和服务端工具以及 `unzip`。本机有多套工具时，可用 `PG_BIN` 指定 PostgreSQL 服务端工具目录，用 `CHROMIUM_PATH` 指定浏览器。数据库回归默认使用端口 `19436`，可以通过 `TEST_PG_PORT` 覆盖。
 
 离线构建可通过 `MAVEN_REPO`、`NODE_BIN` 和 `OJTIME_NODE_MODULES` 指定现有缓存、Node.js 和依赖目录，并对构建或打包脚本传入 `-o`。复用的前端依赖会按 `package-lock.json` 核对版本。
+
+## 判题数据与重测
+
+普通 diff 题根据题目登记的测试点数校验输入输出配对。上传前还需用参照程序验证答案，文件检查无法判断答案本身是否正确。老师可在「管理 → 题库 → 题目」勾选「仅显示测试数据异常」排查。
+
+编辑测试文件、测试点分值或子任务配置时会保存新版本。重测会使用 worker 实际开始判题时读取的最新数据，历史评测保留当时记录的数据版本。原先没有版本信息的成绩显示为「未记录版本」。版本不包含独立上传的外部检查器源码。
+
+有重测权限的管理员在题目列表点「重测」，按上次使用的数据版本或提交时间缩小范围。开始时间包含在内，结束时间不包含在内。先核对将受影响的提交数、已通过数和跳过数。确认前如果范围、成绩或测试数据发生变化，需刷新预览后再次确认。已作废或正在排队、评测的提交会跳过。
 
 ## 发布与回退
 
