@@ -95,13 +95,6 @@ function openLeaveReview() {
   leaveReviewOpen.value = true
 }
 
-// 首页的请假入口只在目标班级及管理权限均已核实后打开一次。
-watch([overview, () => route.query.review], ([data, action]) => {
-  if (!data || action !== 'pending') return
-  if (data.manager && route.query.clazz === String(classId.value)) openLeaveReview()
-  void router.replace({ query: { ...route.query, review: undefined } })
-})
-
 function leaveSessionLabel(id: number) {
   const startedAt = sessionDates.value.get(id)
   return startedAt ? dateText(startedAt) : `点名场次 #${id}`
