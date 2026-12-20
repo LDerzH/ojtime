@@ -39,7 +39,7 @@ class RankingMapperSqlTest {
             + "JOIN role r ON r.id = ur.role_id "
             + "WHERE jsonb_exists_any(r.permissions::jsonb, array['identity.teacher','identity.admin']) ) "
             + "OR u.show_in_ranking = true ) "
-            + "GROUP BY u.id, u.username, u.realname ORDER BY \"value\" DESC, u.id ASC LIMIT #{limit}";
+            + "GROUP BY u.id, u.username, u.realname ORDER BY \"value\" DESC, u.id ASC LIMIT #{limit} OFFSET #{offset}";
 
     private static final String ORIG_ACTIVE = "WITH first_ac AS ( SELECT r.user_id, r.problem_id, min(r.created_at) AS first_at "
             + "FROM record r JOIN problem p ON p.id = r.problem_id AND p.deleted = false WHERE r.status = 'AC' "
@@ -52,7 +52,7 @@ class RankingMapperSqlTest {
             + "JOIN role r ON r.id = ur.role_id "
             + "WHERE jsonb_exists_any(r.permissions::jsonb, array['identity.teacher','identity.admin']) ) "
             + "OR u.show_in_ranking = true ) "
-            + "GROUP BY u.id, u.username, u.realname ORDER BY \"value\" DESC, u.id ASC LIMIT #{limit}";
+            + "GROUP BY u.id, u.username, u.realname ORDER BY \"value\" DESC, u.id ASC LIMIT #{limit} OFFSET #{offset}";
 
     private static final String ORIG_COIN = "SELECT u.id AS user_id, u.username AS username, u.realname AS realname, "
             + "u.coin_total AS \"value\" FROM users u WHERE u.coin_total > 0 "
@@ -61,30 +61,23 @@ class RankingMapperSqlTest {
             + "JOIN role r ON r.id = ur.role_id "
             + "WHERE jsonb_exists_any(r.permissions::jsonb, array['identity.teacher','identity.admin']) ) "
             + "OR u.show_in_ranking = true ) "
-            + "ORDER BY u.coin_total DESC, u.id ASC LIMIT #{limit}";
+            + "ORDER BY u.coin_total DESC, u.id ASC LIMIT #{limit} OFFSET #{offset}";
 
     // ------------------------------------------------------------------
     // 反射取注解 SQL
     // ------------------------------------------------------------------
 
     private static String sqlOf(String method) throws Exception {
-        Method m = RankingMapper.class.getMethod(method, int.class, Long.class);
+        Method m = RankingMapper.class.getMethod(method, int.class, int.class, Long.class);
         Select select = m.getAnnotation(Select.class);
         assertNotNull(select, method + " 应带 @Select");
         return String.join("\n", select.value());
     }
 
-    private static void assertHasClazzParam(String method) throws Exception {
-        Method m = RankingMapper.class.getMethod(method, int.class, Long.class);
-        boolean hasClazzId = false;
-        for (int i = 0; i < m.getParameterAnnotations().length; i++) {
-            for (java.lang.annotation.Annotation a : m.getParameterAnnotations()[i]) {
-                if (a instanceof Param p && "clazzId".equals(p.value())) {
-                    hasClazzId = true;
-                }
-            }
-        }
-        assertTrue(hasClazzId, method + " 应有 @Param(\"clazzId\")");
+    private static void assertPagingAndClazzParams(String method) throws Exception {
+        Method m = RankingMapper.class.getMethod(method, int.class, int.class, Long.class);
+        assertEquals(java.util.List.of("limit", "offset", "clazzId"),
+                Arrays.stream(m.getParameters()).map(p -> p.getAnnotation(Param.class).value()).toList());
     }
 
     /** 去掉 {@code <script>} 包装与动态 {@code <if>} 块，并归一化空白。 */
@@ -122,7 +115,7 @@ class RankingMapperSqlTest {
             String ifBlock = ifBlockOf(sql);
             assertTrue(ifBlock.contains("SELECT DISTINCT cm.user_id FROM clazz_member cm"),
                     method + " 应用 DISTINCT 子查询做半连接（防重复计数）");
-            assertHasClazzParam(method);
+            assertPagingAndClazzParams(method);
         }
     }
 
