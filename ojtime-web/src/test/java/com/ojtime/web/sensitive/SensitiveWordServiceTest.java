@@ -249,6 +249,20 @@ class SensitiveWordServiceTest {
     }
 
     @Test
+    void pinyinMatchesWholeWordsAndCompleteSyllablesOnly() {
+        when(settings.load()).thenReturn(cfgV(true, true, true, true, true));
+        when(wordMapper.selectList(any())).thenReturn(List.of(word("西安", 2), word("台独", 2), word("草泥马", 2)));
+        for (String allowed : List.of("题号种类太多了", "先做下一题", "xiande", "xicaonimaz", "ét a i d u", "taiduan")) {
+            assertThat(service.checkOrThrow(5L, "post", allowed)).isEqualTo(allowed);
+        }
+        verify(enforcer, never()).recordAndEnforce(any(), any(), any(), any(), any(), anyBoolean(), anyBoolean());
+        assertThatThrownBy(() -> service.checkOrThrow(5L, "post", "请勿发操你妈这样的内容"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("草泥马");
+        assertThatThrownBy(() -> service.checkOrThrow(5L, "post", "请勿发caonima这样的内容"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("草泥马");
+    }
+
+    @Test
     void symbolVariantBlocked() {
         when(settings.load()).thenReturn(cfgV(true, true, true, true, true));
         when(wordMapper.selectList(any())).thenReturn(List.of(word("草泥马", 2)));
