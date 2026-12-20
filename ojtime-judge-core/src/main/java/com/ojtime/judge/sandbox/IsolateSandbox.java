@@ -176,13 +176,20 @@ public class IsolateSandbox {
 
     /** 输出比对器（默认 trim 模式 diff） */
     private final DiffChecker checker;
+    private final int slotOffset;
 
     public IsolateSandbox() {
         this(new DiffChecker());
     }
 
     public IsolateSandbox(DiffChecker checker) {
+        this(checker, 0);
+    }
+
+    /** 同机集成测试使用独立槽位，避免清理正在判题或自测的运行箱。 */
+    IsolateSandbox(DiffChecker checker, int slotOffset) {
         this.checker = checker;
+        this.slotOffset = slotOffset;
     }
 
     /**
@@ -203,6 +210,7 @@ public class IsolateSandbox {
      * @return 判题结果（任何异常都汇总为 SE，绝不抛出）
      */
     public JudgeResult judge(JudgeRequest req, int boxId) {
+        boxId += slotOffset;
         // 同步可配置的全局参数（热加载：每次判题取最新值）
         if (req != null && req.getExecOutputLimitBytes() > 0) {
             this.execOutputLimitBytes = req.getExecOutputLimitBytes();
@@ -369,6 +377,7 @@ public class IsolateSandbox {
      * @return 运行结果（任何异常都汇总为 SE，绝不抛出）
      */
     public RunResult run(RunRequest req, int boxId) {
+        boxId += slotOffset;
         Path metaDir = null;
         int compileBox = boxId * 4;
         int runBox = boxId * 4 + 1;
@@ -1426,12 +1435,13 @@ public class IsolateSandbox {
      * @return null 表示编译通过，否则返回编译错误信息
      */
     public String verifyCheckerCompile(String sourceCode) {
+        int verifyBox = CHECKER_VERIFY_BOX + 4 * slotOffset;
         Path metaDir = null;
         boolean inited = false;
         try {
             metaDir = Files.createTempDirectory("ojtime-check-");
-            Path boxDir = Path.of(BOX_ROOT, String.valueOf(CHECKER_VERIFY_BOX), "box");
-            init(CHECKER_VERIFY_BOX);
+            Path boxDir = Path.of(BOX_ROOT, String.valueOf(verifyBox), "box");
+            init(verifyBox);
             inited = true;
             writeSourceFile(sourceCode, metaDir, boxDir, "checker.cpp");
             // testlib 风格 checker：连 vendored testlib.h 一起拷入再编译
@@ -1442,7 +1452,7 @@ public class IsolateSandbox {
                 }
                 writeSourceFile(tl, metaDir, boxDir, "testlib.h");
             }
-            MetaResult m = compile(CPP, CHECKER_VERIFY_BOX, metaDir.resolve("checker-compile.meta"),
+            MetaResult m = compile(CPP, verifyBox, metaDir.resolve("checker-compile.meta"),
                     "checker.cpp", "checker");
             if (m.getStatus().isEmpty() && m.getExitCode() == 0) {
                 return null;
@@ -1457,7 +1467,7 @@ public class IsolateSandbox {
             return "checker 编译验证异常: " + e.getMessage();
         } finally {
             if (inited) {
-                cleanup(CHECKER_VERIFY_BOX);
+                cleanup(verifyBox);
             }
             if (metaDir != null) {
                 deleteQuietly(metaDir);

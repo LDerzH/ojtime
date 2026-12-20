@@ -65,7 +65,7 @@ class LanguageTest {
         assertEquals("src.cpp", l.sourceFileName());
         assertTrue(l.needsCompile());
         assertEquals("src", l.compileProductName());
-        assertEquals(List.of("/usr/bin/g++", "src.cpp", "-o", "src", "-O2"),
+        assertEquals(List.of("/usr/bin/g++", "src.cpp", "-o", "src", "-O2", "-static-libstdc++"),
                 l.compileCommand("src.cpp", "src"));
         assertEquals(List.of("./src"), l.runCommand("src"));
     }
@@ -74,16 +74,16 @@ class LanguageTest {
     void cpp编译选项组装正确() {
         Language l = new CppLanguage();
         // 指定标准 + 开 O2
-        assertEquals(List.of("/usr/bin/g++", "src.cpp", "-o", "src", "-O2", "-std=c++17"),
+        assertEquals(List.of("/usr/bin/g++", "src.cpp", "-o", "src", "-O2", "-std=c++17", "-static-libstdc++"),
                 l.compileCommand("src.cpp", "src", new CompileOptions("c++17", true)));
         // 指定标准 + 关 O2
-        assertEquals(List.of("/usr/bin/g++", "src.cpp", "-o", "src", "-std=c++14"),
+        assertEquals(List.of("/usr/bin/g++", "src.cpp", "-o", "src", "-std=c++14", "-static-libstdc++"),
                 l.compileCommand("src.cpp", "src", new CompileOptions("c++14", false)));
         // 不指定标准（null）→ 不传 -std，默认开 O2
-        assertEquals(List.of("/usr/bin/g++", "src.cpp", "-o", "src", "-O2"),
+        assertEquals(List.of("/usr/bin/g++", "src.cpp", "-o", "src", "-O2", "-static-libstdc++"),
                 l.compileCommand("src.cpp", "src", new CompileOptions(null, null)));
         // 空串标准归一为不传
-        assertEquals(List.of("/usr/bin/g++", "src.cpp", "-o", "src", "-std=c++20"),
+        assertEquals(List.of("/usr/bin/g++", "src.cpp", "-o", "src", "-std=c++20", "-static-libstdc++"),
                 l.compileCommand("src.cpp", "src", new CompileOptions("  c++20  ", false)));
         // options=null 等价旧行为
         assertEquals(l.compileCommand("src.cpp", "src"),
@@ -98,7 +98,8 @@ class LanguageTest {
         // 默认接口实现委托旧方法，行为不变
         assertEquals(java.compileCommand("Main.java", "Main.class"),
                 java.compileCommand("Main.java", "Main.class", new CompileOptions("c++17", false)));
-        assertEquals(List.of("/usr/bin/javac", "Main.java"),
+        assertEquals(List.of("/usr/lib/jvm/java-21-openjdk-amd64/bin/javac", "-J-Xmx256m",
+                        "-J-XX:ActiveProcessorCount=2", "-J-XX:+UseSerialGC", "Main.java"),
                 java.compileCommand("Main.java", "Main.class", new CompileOptions("c++17", false)));
         // python 无编译命令，仅确认工厂/接口默认不受影响
         assertEquals("src.py", py.sourceFileName());
@@ -124,11 +125,12 @@ class LanguageTest {
         assertTrue(l.needsCompile());
         assertEquals("Main.class", l.compileProductName());
         assertEquals(".class", l.compileProductSuffix());
-        assertEquals(List.of("/usr/bin/javac", "Main.java"),
+        assertEquals(List.of("/usr/lib/jvm/java-21-openjdk-amd64/bin/javac", "-J-Xmx256m",
+                        "-J-XX:ActiveProcessorCount=2", "-J-XX:+UseSerialGC", "Main.java"),
                 l.compileCommand("Main.java", "Main.class"));
-        assertEquals(List.of("/usr/bin/java", "Main"), l.runCommand("Main.class"));
+        assertEquals(List.of("/usr/lib/jvm/java-21-openjdk-amd64/bin/java", "Main"), l.runCommand("Main.class"));
         // 感知内存限制：注入 -Xmx = 题面内存限制 + 非堆开销余量(128MB)，保证超限由 cgroup 报 MLE
-        assertEquals(List.of("/usr/bin/java", "-Xmx393216k", "Main"),
+        assertEquals(List.of("/usr/lib/jvm/java-21-openjdk-amd64/bin/java", "-Xmx393216k", "Main"),
                 l.runCommand("Main.class", 262144));
     }
 

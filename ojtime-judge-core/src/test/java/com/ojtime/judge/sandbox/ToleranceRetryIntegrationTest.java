@@ -10,6 +10,11 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -17,23 +22,31 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 抗抖动集成测试：时限宽容系数 + TLE/MLE 智能重试（真实调用 isolate）。
  *
- * <p>重试语义：每测试点首次 TLE/MLE 时重跑该点（重建运行箱 → 计时/cgroup 归零）。</p>
+ * <p>重试语义：CPU 配额耗尽直接结束，墙钟超时最多重试一次，MLE 按配置重试。</p>
  */
 @Timeout(180)
 class ToleranceRetryIntegrationTest {
 
-    private final IsolateSandbox sandbox = new IsolateSandbox();
+    private final IsolateSandbox sandbox = IntegrationSandbox.create();
 
     @TempDir
     Path tmp;
 
     /**
-     * 宽容系数：一个耗时约 1.5s 的程序，题面时限 1000ms。
+     * 宽容系数：一个耗时约 1.25s 的程序，题面时限 1000ms。
      * 系数 1.0 → TLE；系数 1.5 → AC（实际时限 1500ms）。
      */
     @Test
     void 宽容系数放大后应过() throws Exception {
-        String src = busyProgram(1300L * 1000 * 1000); // 约 1.3e9 次依赖链，实测约 1.3s
+        // 使用进程的 CPU 时间，避免把特定机器的指令吞吐量当作固定值。
+        String src = """
+                #include <cstdio>
+                #include <ctime>
+                int main() {
+                    while (std::clock() < 1.25 * CLOCKS_PER_SEC) {}
+                    std::puts("7");
+                }
+                """;
         Path data = oneCase("3 4\n", "7\n");
 
         // 系数 1.0：应 TLE（retryCount=0 保证只跑一次，时限严格）
@@ -53,51 +66,43 @@ class ToleranceRetryIntegrationTest {
                 "实际耗时应 > 1000ms（超出原时限），实际 " + r2.getCases().get(0).getTimeMs() + "ms");
     }
 
-    /**
-     * TLE 重试：一个必然 TLE 的死循环程序（时限 700ms）。
-     * retryCount=0 → 跑 1 次；retryCount=2 → 跑 3 次。用整题耗时区分（约 0.7s vs 约 2.1s）。
-     */
-    @Test
-    void TLE且retryCount大于0会重跑() throws Exception {
-        String src = "#include <cstdio>\n"
-                + "int main(){int a,b;scanf(\"%d%d\",&a,&b);volatile long long x=0;"
-                + "while(true){x=x+1;}return 0;}\n";
-        Path data = oneCase("3 4\n", "7\n");
-
-        JudgeRequest noRetry = base(src, data, 700, 262144);
-        noRetry.setRetryCount(0);
-        long t0 = System.currentTimeMillis();
-        JudgeResult r0 = sandbox.judge(noRetry);
-        long d0 = System.currentTimeMillis() - t0;
-        assertEquals(JudgeStatus.TLE, r0.getStatus());
-
-        JudgeRequest retry = base(src, data, 700, 262144);
-        retry.setRetryCount(2);
-        long t1 = System.currentTimeMillis();
-        JudgeResult r2 = sandbox.judge(retry);
-        long d2 = System.currentTimeMillis() - t1;
-        assertEquals(JudgeStatus.TLE, r2.getStatus(), "重试耗尽仍应记TLE");
-
-        // 重试 2 次 = 最多跑 3 次，整题耗时应显著大于不重试（约 3 倍）
-        assertTrue(d2 > d0 * 2, "重试后耗时(" + d2 + "ms)应 > 不重试(" + d0 + "ms)的 2 倍");
-        assertTrue(d2 >= 2000, "retryCount=2、每次700ms，总耗时约2.1s，实际 " + d2 + "ms");
+    /** 检查实际执行次数，避免用不稳定的整题耗时（含排队和编译）推算是否重试。 */
+    private List<Integer> attempts(JudgeRequest req, JudgeStatus expected) {
+        req.setRecordId(-180L);
+        List<Integer> attempts = new ArrayList<>();
+        Logger logger = Logger.getLogger(IsolateSandbox.class.getName());
+        Handler handler = new Handler() {
+            @Override public void publish(LogRecord entry) {
+                Object[] params = entry.getParameters();
+                if (params != null && params.length == 7 && "-180".equals(params[0])) {
+                    attempts.add((Integer) params[2]);
+                }
+            }
+            @Override public void flush() {}
+            @Override public void close() {}
+        };
+        logger.addHandler(handler);
+        try {
+            assertEquals(expected, sandbox.judge(req).getStatus());
+            return attempts;
+        } finally {
+            logger.removeHandler(handler);
+        }
     }
 
-    /**
-     * AC 不触发重试：一个耗时约 300ms 的 AC 程序，retryCount=5。
-     * 若 AC 被错误重试会耗时约 1.8s；断言整题耗时 < 1.2s 证明确实只跑 1 次。
-     */
+    @Test
+    void CPU配额耗尽即使开启重试也只运行一次() throws Exception {
+        String src = "int main() { volatile unsigned x=0; while(true) ++x; }";
+        JudgeRequest req = base(src, oneCase("", "7\n"), 700, 262144);
+        req.setRetryCount(2);
+        assertEquals(List.of(1), attempts(req, JudgeStatus.TLE));
+    }
+
     @Test
     void AC不触发重试() throws Exception {
-        String src = busyProgram(300L * 1000 * 1000); // 约 300ms
-        Path data = oneCase("3 4\n", "7\n");
-        JudgeRequest req = base(src, data, 5000, 262144);
+        JudgeRequest req = base("#include <cstdio>\nint main(){puts(\"7\");}", oneCase("", "7\n"), 5000, 262144);
         req.setRetryCount(5);
-        long t0 = System.currentTimeMillis();
-        JudgeResult r = sandbox.judge(req);
-        long d = System.currentTimeMillis() - t0;
-        assertEquals(JudgeStatus.AC, r.getStatus(), "实际=" + r.getStatus());
-        assertTrue(d < 1200, "AC 不应重试（耗时 " + d + "ms 偏大，疑似被重试）");
+        assertEquals(List.of(1), attempts(req, JudgeStatus.AC));
     }
 
     /** WA 不触发重试：结果稳定 WA。 */
@@ -126,20 +131,10 @@ class ToleranceRetryIntegrationTest {
         Path data = oneCase("3 4\n", "7\n");
         JudgeRequest req = base(src, data, 2000, 131072);
         req.setRetryCount(2);
-        JudgeResult r = sandbox.judge(req);
-        assertEquals(JudgeStatus.MLE, r.getStatus(), "实际=" + r.getStatus());
+        assertEquals(List.of(1, 2, 3), attempts(req, JudgeStatus.MLE));
     }
 
     // ---- 辅助 ----
-
-    /** 生成一个「读取两数、忙等 count 次（依赖链，约 1 次/ns）、输出和」的 C++ 程序。 */
-    private static String busyProgram(long count) {
-        return "#include <cstdio>\n"
-                + "int main(){int a,b;scanf(\"%d%d\",&a,&b);volatile unsigned long long x=12345;"
-                + "for(long long i=0;i<" + count + "LL;i++)"
-                + "{x=x*6364136223846793005ULL+1442695040888963407ULL;}"
-                + "printf(\"%d\\n\",a+b);return 0;}\n";
-    }
 
     private JudgeRequest base(String src, Path data, int timeMs, int memKb) {
         return new JudgeRequest("cpp", src, data, timeMs, memKb, "diff");

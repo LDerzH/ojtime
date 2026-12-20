@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Timeout(180)
 class GraderJudgeIntegrationTest {
 
-    private final IsolateSandbox sandbox = new IsolateSandbox();
+    private final IsolateSandbox sandbox = IntegrationSandbox.create();
 
     @TempDir
     Path tmp;

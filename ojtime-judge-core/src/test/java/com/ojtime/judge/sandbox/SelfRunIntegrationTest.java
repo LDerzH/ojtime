@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Timeout(180)
 class SelfRunIntegrationTest {
 
-    private final IsolateSandbox sandbox = new IsolateSandbox();
+    private final IsolateSandbox sandbox = IntegrationSandbox.create();
 
     /** 与生产一致：自测使用 1000 起的槽位（isolate box 4000/4001），与判题 box 0 错开。 */
     private static final int BOX = 1000;

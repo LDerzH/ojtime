@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Timeout(400)
 class ConcurrentJudgeIntegrationTest {
 
-    private final IsolateSandbox sandbox = new IsolateSandbox();
+    private final IsolateSandbox sandbox = IntegrationSandbox.create();
 
     /** 每个 worker 线程用一个独立 boxId 并发判多条任务，全 AC 且不串题。 */
     @Test

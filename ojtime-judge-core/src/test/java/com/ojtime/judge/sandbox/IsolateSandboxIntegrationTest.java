@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Timeout(120)
 class IsolateSandboxIntegrationTest {
 
-    private final IsolateSandbox sandbox = new IsolateSandbox();
+    private final IsolateSandbox sandbox = IntegrationSandbox.create();
 
     @TempDir
     Path tmp;
@@ -117,8 +117,7 @@ class IsolateSandboxIntegrationTest {
                 caseData("", "0\n"),
                 1000, 262144);
         assertEquals(JudgeStatus.RE, r.getStatus());
-        assertTrue(r.getCases().get(0).getMessage().contains("运行时错误（退出码 1）"),
-                r.getCases().get(0).getMessage());
+        assertEquals("RuntimeError: 运行时错误", r.getCases().get(0).getMessage());
     }
 
     @Test
@@ -128,8 +127,7 @@ class IsolateSandboxIntegrationTest {
                 caseData("", "0\n"),
                 1000, 262144);
         assertEquals(JudgeStatus.RE, r.getStatus());
-        assertTrue(r.getCases().get(0).getMessage().contains("段错误"),
-                r.getCases().get(0).getMessage());
+        assertEquals("RuntimeError: 运行时错误", r.getCases().get(0).getMessage());
     }
 
     @Test
