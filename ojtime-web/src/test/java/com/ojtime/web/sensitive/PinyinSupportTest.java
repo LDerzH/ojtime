@@ -2,6 +2,7 @@ package com.ojtime.web.sensitive;
 
 import org.junit.jupiter.api.Test;
 
+import static com.ojtime.web.sensitive.PinyinSupport.SEP;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -16,15 +17,15 @@ class PinyinSupportTest {
 
     @Test
     void convertsChineseToPinyin() {
-        assertThat(PinyinSupport.toPinyin("草泥马")).isEqualTo("caonima");
-        assertThat(PinyinSupport.toPinyin("操你妈")).isEqualTo("caonima");
-        assertThat(PinyinSupport.toPinyin("测试")).isEqualTo("ceshi");
+        assertThat(PinyinSupport.toPinyin("草泥马")).isEqualTo("cao" + SEP + "ni" + SEP + "ma" + SEP);
+        assertThat(PinyinSupport.toPinyin("操你妈")).isEqualTo("cao" + SEP + "ni" + SEP + "ma" + SEP);
+        assertThat(PinyinSupport.toPinyin("测试")).isEqualTo("ce" + SEP + "shi" + SEP);
     }
 
     @Test
     void keepsNonChineseAsIs() {
         assertThat(PinyinSupport.toPinyin("hello")).isEqualTo("hello");
-        assertThat(PinyinSupport.toPinyin("abc草")).isEqualTo("abccao");
+        assertThat(PinyinSupport.toPinyin("abc草")).isEqualTo("abc" + SEP + "cao" + SEP);
     }
 
     @Test

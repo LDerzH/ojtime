@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntUnaryOperator;
+import java.util.regex.Pattern;
 
 /**
  * 敏感词核心服务（阶段「敏感词过滤 + 自动禁言」）。
@@ -109,6 +110,7 @@ public class SensitiveWordService {
                             SensitiveMatcher pinyinMatcher,
                             List<String> pinyinRawWords,
                             int[] pinyinLevels,
+                            Map<String, Integer> literalPinyin,
                             List<String> allowPatterns,
                             long builtAt) {
 
@@ -316,23 +318,13 @@ public class SensitiveWordService {
                 h3 = true;
             }
         }
-        // 拼音/谐音形态（附加匹配键）：仅当开关开启、存在拼音模式时做一次
-        // （无中文时 toPinyin 原样返回，故用户直接输入的拼音串也能命中）
         boolean pyL2 = false;
         if (usePinyin && snap.hasPinyin()) {
-            String py = PinyinSupport.toPinyin(normText);
-            for (SensitiveMatcher.Match m : snap.pinyinMatcher().matchAll(py)) {
-                int pid = m.patternIndex();
+            for (int pid : pinyinMatches(snap, normText)) {
                 int lv = snap.pinyinLevels()[pid];
                 String raw = snap.pinyinRawWords().get(pid);
                 if (cnKeys.contains(lv + "|" + raw)) {
                     continue; // 同一词已由中文形态命中，不重复计数
-                }
-                // 边界校验（2026-10-22 误判修复）：
-                // 拼音模式形如 "\1tai\1du\1"，要求命中区间两端是分隔符或字符串边界，
-                // 避免 "tai|duo" 中 "tai"+"du" 跨字拼接误命中 "taidu"。
-                if (!pinyinBoundaryOk(py, m.start(), m.end())) {
-                    continue;
                 }
                 hs.add(new SensitiveEnforcer.Hit(raw, lv));
                 // 拼音形态无法回写替换（定位/长度不对应原文），替换模式下按拦截处理
@@ -522,44 +514,40 @@ public class SensitiveWordService {
         for (int i = 0; i < pyl.length; i++) {
             pyl[i] = pyLevels.get(i);
         }
+        // 相同拼写可能来自不同的音节划分，按规则中更高的级别处理。
+        Map<String, Integer> literal = new LinkedHashMap<>();
+        for (int i = 0; i < pyPatterns.size(); i++) {
+            String key = pyPatterns.get(i).replace(String.valueOf(PinyinSupport.SEP), "");
+            literal.merge(key, i, (a, b) -> pyl[b] > pyl[a] ? b : a);
+        }
         SensitiveMatcher pyMatcher = pyPatterns.isEmpty() ? null : SensitiveMatcher.build(pyPatterns);
         log.debug("敏感词库已加载: {} 条（拼音形态 {} 条）/ 豁免词 {} 条",
                 patterns.size(), pyPatterns.size(), allowPatterns.size());
-        return new Snapshot(patterns, raws, lv, matcher, pyMatcher, pyRaws, pyl,
+        return new Snapshot(patterns, raws, lv, matcher, pyMatcher, pyRaws, pyl, Map.copyOf(literal),
                 allowPatterns, System.currentTimeMillis());
     }
 
-    /**
-     * 拼音形态命中的边界校验。
-     *
-     * <p>拼音模式已用 {@link PinyinSupport#SEP} 把字隔开（如 {@code taidu} → {@code \1tai\1du\1}），
-     * 但用户直接输入的连续英文（如 {@code taidu}）没有分隔符。此时要求：</p>
-     * <ul>
-     *   <li>命中区间两端处于「分隔符或串边界」，或</li>
-     *   <li>命中区间两端相邻字符<b>不是字母</b>（避免 {@code taiduan} 命中 {@code taidu}）。</li>
-     * </ul>
-     *
-     * <p>例子：{@code tihaozhongleitaiduole} 中 {@code taidu} 两端都是字母 → 不命中（误判修复）；
-     * {@code taidu} 整体输入 → 命中。</p>
-     */
-    private static boolean pinyinBoundaryOk(String py, int start, int end) {
-        if (py == null || start < 0 || end > py.length() || start >= end) {
-            return false;
+    private static final Pattern LATIN_WORD = Pattern.compile("\\p{IsLatin}+");
+
+    private static Set<Integer> pinyinMatches(Snapshot snap, String normalized) {
+        Set<Integer> matches = new LinkedHashSet<>();
+        // 连写拼音只在用户实际输入的完整字母段上查表。不能把汉字转成连写拼音，
+        // 否则“太多”的第二个音节会被截短，也会把“先”错误识别成“西安”。
+        var words = LATIN_WORD.matcher(normalized);
+        while (words.find()) {
+            Integer id = snap.literalPinyin().get(words.group());
+            if (id != null) matches.add(id);
         }
-        boolean leftOk;
-        if (start == 0 || py.charAt(start - 1) == PinyinSupport.SEP) {
-            leftOk = true;
-        } else {
-            // 两端需同时处于字边界；单纯「前一个不是字母」不够（如 t ai du）
-            leftOk = !Character.isLetter(py.charAt(start - 1));
+        // 汉字拼音有逐字分隔符，模式包含末尾的分隔符，只需校验开头不在字内。
+        if (PinyinSupport.hasChinese(normalized)) {
+            String py = PinyinSupport.toPinyin(normalized);
+            for (var m : snap.pinyinMatcher().matchAll(py)) {
+                if (m.start() == 0 || py.charAt(m.start() - 1) == PinyinSupport.SEP) {
+                    matches.add(m.patternIndex());
+                }
+            }
         }
-        boolean rightOk;
-        if (end == py.length() || py.charAt(end) == PinyinSupport.SEP) {
-            rightOk = true;
-        } else {
-            rightOk = !Character.isLetter(py.charAt(end));
-        }
-        return leftOk && rightOk;
+        return matches;
     }
 
     public void invalidate() {
