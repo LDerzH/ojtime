@@ -110,6 +110,15 @@ public final class PermCatalog {
                 new PermItem(PermKeys.TRAIN_AI_GRANT, "授权教师使用站点 AI")
         )));
 
+        groups.add(new PermGroup("学习规划", List.of(
+                new PermItem(PermKeys.PLAN_USE, "查看个人学习规划"),
+                new PermItem(PermKeys.PLAN_KP_MANAGE, "维护知识点与导入标签"),
+                new PermItem(PermKeys.PLAN_LABEL_MANAGE, "标注题目知识点和难度"),
+                new PermItem(PermKeys.PLAN_TEACH_MANAGE, "管理课堂教学进度"),
+                new PermItem(PermKeys.PLAN_BOARD_VIEW, "查看学习看板和学生明细"),
+                new PermItem(PermKeys.PLAN_STATE_MANAGE, "修改学习状态和批量设置起点")
+        )));
+
         groups.add(new PermGroup("班级", List.of(
                 new PermItem(PermKeys.CLAZZ_CREATE, "创建班级"),
                 new PermItem(PermKeys.CLAZZ_EDIT_OWN, "编辑自己的班级"),
@@ -186,6 +195,7 @@ public final class PermCatalog {
                 new PermItem(PermKeys.SYSTEM_AUDIT, "审计日志"),
                 new PermItem(PermKeys.SYSTEM_CHANGELOG, "更新日志管理"),
                 new PermItem(PermKeys.SYSTEM_BACKUP, "数据库备份 / 恢复"),
+                new PermItem(PermKeys.TOOL_MANAGE, "管理首页工具"),
                 new PermItem(PermKeys.SYSTEM_MONITOR, "运行监控面板"),
                 new PermItem(PermKeys.SENSITIVE_MANAGE, "敏感词管理"),
                 new PermItem(PermKeys.JUDGE_REJUDGE, "重判"),
