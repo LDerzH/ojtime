@@ -59,23 +59,6 @@ class OwnerRegistryTest {
     @Test
     void 所有者权限等于管理员全集() {
         assertEquals(RolePermissions.of(100), OwnerRegistry.fullPermissions());
-        // 阶段49：管理员全集新增 realname.review / grade.manage → 52
-        // 阶段55：新增 identity.teacher / identity.admin → 54
-        // Slice0 训练：新增 plan.create / plan.view.staff → 56
-        // 135 文件/图床：新增 file.upload / file.manage → 58
-        // 阶段99：新增 pm.view / pm.delete / pm.restore / mute.apply / mute.lift → 61
-        // 注：plan.create / plan.view.staff 已随 plan 模块移除（−2），故原值 = 63 − 2 = 61。
-        // 阶段100：「便于网站管理」新增 system.backup / system.monitor → 61 + 2 = 63
-        // 阶段157/163/194/206 等：新增 paste.manage / ai.manage / system.changelog /
-        //   train.manage / train.view.staff / train.ai.grant / coin.batch / coin.overview /
-        //   coin.manage / badge.manage / clazz.*（6）/ contest.*（2）/ training.*（3）/
-        //   problem.*（5）/ record.view.staff / solution.moderate / discuss.moderate /
-        //   content.moderate / banner.manage / announcement.manage / link.manage /
-        //   user.view / user.role.assign / user.group / judge.rejudge /
-        //   problem.submit / record.view.self / me.profile / me.files / coin.view /
-        //   coin.exchange / checkin.use / realname.submit / password.change /
-        //   content.report / contest.participate.student / training.learn / clazz.self
-        //   → 学生档从 5 扩至 28，管理员档扩至 96
-        assertEquals(96, OwnerRegistry.fullPermissions().size());
+        assertEquals(com.ojtime.web.auth.perm.PermCatalog.allKeys(), OwnerRegistry.fullPermissions());
     }
 }
