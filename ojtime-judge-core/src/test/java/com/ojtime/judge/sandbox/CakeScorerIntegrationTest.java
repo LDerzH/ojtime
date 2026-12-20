@@ -30,7 +30,7 @@ class CakeScorerIntegrationTest {
 
     private static final String CAKE_DIR = "/tmp/cake_real/cake";
 
-    private final IsolateSandbox sandbox = new IsolateSandbox();
+    private final IsolateSandbox sandbox = IntegrationSandbox.create();
 
     @TempDir
     Path tmp;

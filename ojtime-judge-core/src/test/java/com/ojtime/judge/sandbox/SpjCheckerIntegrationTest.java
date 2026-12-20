@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Timeout(120)
 class SpjCheckerIntegrationTest {
 
-    private final IsolateSandbox sandbox = new IsolateSandbox();
+    private final IsolateSandbox sandbox = IntegrationSandbox.create();
 
     @TempDir
     Path tmp;

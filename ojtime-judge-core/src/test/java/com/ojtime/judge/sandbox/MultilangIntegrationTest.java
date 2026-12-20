@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 @Timeout(120)
 class MultilangIntegrationTest {
 
-    private final IsolateSandbox sandbox = new IsolateSandbox();
+    private final IsolateSandbox sandbox = IntegrationSandbox.create();
 
     @TempDir
     Path tmp;

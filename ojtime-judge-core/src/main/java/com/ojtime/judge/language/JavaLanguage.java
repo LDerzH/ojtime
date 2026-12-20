@@ -46,7 +46,9 @@ public final class JavaLanguage implements Language {
     @Override
     public List<String> compileCommand(String sourceFileName, String productName) {
         // javac 无 -o 参数，产物名固定为 Main.class（约定 public class Main）
-        return List.of(JAVAC, sourceFileName);
+        // 宿主机的核数和内存与沙箱配额无关。为编译器的类空间和原生内存预留余量，
+        // 避免 javac 启动时耗尽 4 GiB 地址空间或 32 个进程/线程名额。
+        return List.of(JAVAC, "-J-Xmx256m", "-J-XX:ActiveProcessorCount=2", "-J-XX:+UseSerialGC", sourceFileName);
     }
 
     @Override
