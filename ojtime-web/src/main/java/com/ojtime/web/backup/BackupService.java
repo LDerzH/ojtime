@@ -89,9 +89,6 @@ public class BackupService {
     /** 子进程输出保留的最大长度（防极端情况撑爆内存）。 */
     private static final int MAX_PROC_OUTPUT = 8000;
 
-    /** 默认保留备份份数（轮转）。 */
-    public static final int DEFAULT_KEEP = 7;
-
     /** 文件备份默认包含的目录（相对于 storage root）。 */
     private static final String[] DEFAULT_FILE_DIRS =
             {"problem", "upload", "myfiles", "attachments"};
@@ -126,7 +123,7 @@ public class BackupService {
     // ------------------------------------------------------------------
     // 数据库备份 / 恢复
     // ------------------------------------------------------------------
-    // 写：一键备份 / 删除 / 恢复 / 轮转
+    // 写：一键备份 / 删除 / 恢复
 
     /** 一键备份（{@code system.backup}）：{@code pg_dump -Fc} 到备份目录。 */
     @Audit(action = "system.backup.create", targetType = "backup")
@@ -205,33 +202,6 @@ public class BackupService {
         log.warn("数据库已从备份恢复: {}", name);
 
         return toResult(safety, safetyName);
-    }
-
-    /**
-     * 轮转清理：仅保留最近 {@code keep} 份，其余删除（供定时任务调用，无权限校验）。
-     *
-     * @return 删除的文件数
-     */
-    @Audit(action = "system.backup.prune", targetType = "backup")
-    public int pruneOld(int keep) {
-        int k = keep <= 0 ? DEFAULT_KEEP : keep;
-        List<Path> files = listDbFiles();
-        if (files.size() <= k) {
-            return 0;
-        }
-        int deleted = 0;
-        for (int i = k; i < files.size(); i++) {
-            try {
-                Files.delete(files.get(i));
-                deleted++;
-            } catch (IOException e) {
-                log.warn("轮转删除备份失败: {} ({})", files.get(i).getFileName(), e.toString());
-            }
-        }
-        if (deleted > 0) {
-            log.info("备份轮转: 保留 {} 份，删除 {} 份", k, deleted);
-        }
-        return deleted;
     }
 
     // ------------------------------------------------------------------
