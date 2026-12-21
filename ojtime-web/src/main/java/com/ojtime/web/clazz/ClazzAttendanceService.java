@@ -47,6 +47,9 @@ public class ClazzAttendanceService {
                           OffsetDateTime createdAt) {}
     public record Overview(boolean manager, Long activeId, List<Session> sessions, List<Leave> leaves) {}
     public record Detail(Session session, boolean open, OffsetDateTime serverNow, List<Student> students) {}
+    public record SeatLayout(String room, int rows, int columns, String axis, boolean serpentine, String corner) {}
+    public record SeatLayouts(SeatLayout session, List<SeatLayout> rooms) {}
+    private record CorrectionValues(String status, String seat, boolean signed) {}
     record ExportData(String clazzName, List<Detail> sessions) {}
     public record ActiveAttendance(long clazzId, String clazzName, long sessionId, OffsetDateTime startedAt,
                                    OffsetDateTime deadline, OffsetDateTime serverNow, String seat, String realname,
@@ -278,12 +281,12 @@ public class ClazzAttendanceService {
         if (rows.isEmpty()) throw denied();
         StudentSign previous = rows.getFirst();
         if (previous.signedAt() != null && received.isBefore(previous.signedAt())) return;
-        if (seat.equals(previous.seat())) return;
+        if (previous.signedAt() != null && seat.equals(previous.seat())) return;
         String reportedName = previous.reportedName();
-        if (previous.seat() == null && (previous.realname() == null || previous.realname().isBlank())) {
+        if (previous.signedAt() == null && (previous.realname() == null || previous.realname().isBlank())) {
             reportedName = required(rawName, 60, "姓名");
         }
-        if (previous.seat() == null) {
+        if (previous.signedAt() == null) {
             jdbc.update("""
                     UPDATE clazz_attendance_student SET seat = ?, signed_at = ?, ip = CAST(? AS inet), reported_name = ?,
                         login_at = (SELECT last_login_at FROM users WHERE id = ?), device_id = ?
@@ -292,7 +295,7 @@ public class ClazzAttendanceService {
         } else {
             jdbc.update("UPDATE clazz_attendance_student SET seat = ? WHERE session_id = ? AND user_id = ?", seat, id, userId);
         }
-        change(id, userId, userId, "SEAT", previous.seat(), seat, null);
+        if (!seat.equals(previous.seat())) change(id, userId, userId, "SEAT", previous.seat(), seat, null);
         live.changed(LiveUpdates.ATTENDANCE, List.of(userId));
     }
 
@@ -374,22 +377,95 @@ public class ClazzAttendanceService {
         live.changed(LiveUpdates.ATTENDANCE, users);
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public SeatLayouts seatLayouts(long clazzId, long id) {
+        requireManager(clazzId);
+        findSession(clazzId, id, false, true);
+        var saved = jdbc.query("""
+                SELECT fields.* FROM clazz_attendance a CROSS JOIN LATERAL jsonb_to_record(a.seat_layout)
+                  AS fields(room text, rows integer, columns integer, axis text, serpentine boolean, corner text)
+                WHERE a.clazz_id = ? AND a.id = ? AND a.seat_layout IS NOT NULL
+                """, (rs, row) -> seatLayout(rs), clazzId, id);
+        var rooms = jdbc.query("""
+                SELECT fields.* FROM clazz_attendance_room_layout l CROSS JOIN LATERAL jsonb_to_record(l.layout)
+                  AS fields(room text, rows integer, columns integer, axis text, serpentine boolean, corner text)
+                WHERE l.clazz_id = ? ORDER BY l.room
+                """, (rs, row) -> seatLayout(rs), clazzId);
+        return new SeatLayouts(saved.stream().findFirst().orElse(null), rooms);
+    }
+
     @Transactional
-    public void correct(long clazzId, long id, long studentId, String status, String rawReason) {
+    public SeatLayout saveSeatLayout(long clazzId, long id, SeatLayout layout, boolean rememberRoom) {
+        requireManager(clazzId);
+        findSession(clazzId, id, true, true);
+        if (layout == null || layout.rows() < 1 || layout.rows() > 30 || layout.columns() < 1
+                || layout.columns() > 24 || layout.rows() * layout.columns() > 300) {
+            throw new IllegalArgumentException("座次表最多 30 排、24 列，且总座位数不超过 300");
+        }
+        if (!"ROW".equals(layout.axis()) && !"COLUMN".equals(layout.axis())) {
+            throw new IllegalArgumentException("座位编号方向无效");
+        }
+        if (layout.corner() == null || !List.of("FRONT_LEFT", "FRONT_RIGHT", "BACK_LEFT", "BACK_RIGHT").contains(layout.corner())) {
+            throw new IllegalArgumentException("1 号座位起始角无效");
+        }
+        String room = required(layout.room(), 64, "机房名称");
+        if (room.codePoints().anyMatch(Character::isISOControl)) throw new IllegalArgumentException("机房名称含无效字符");
+        jdbc.update("""
+                UPDATE clazz_attendance SET seat_layout = jsonb_build_object(
+                    'room', CAST(? AS text), 'rows', CAST(? AS integer), 'columns', CAST(? AS integer),
+                    'axis', CAST(? AS text), 'serpentine', CAST(? AS boolean), 'corner', CAST(? AS text))
+                WHERE clazz_id = ? AND id = ?
+                """, room, layout.rows(), layout.columns(), layout.axis(), layout.serpentine(), layout.corner(), clazzId, id);
+        if (rememberRoom) {
+            jdbc.update("""
+                    INSERT INTO clazz_attendance_room_layout (clazz_id, room, layout)
+                    SELECT clazz_id, ?, seat_layout FROM clazz_attendance WHERE clazz_id = ? AND id = ?
+                    ON CONFLICT (clazz_id, room) DO UPDATE SET layout = EXCLUDED.layout
+                    """, room, clazzId, id);
+        }
+        return new SeatLayout(room, layout.rows(), layout.columns(), layout.axis(), layout.serpentine(), layout.corner());
+    }
+
+    private static SeatLayout seatLayout(ResultSet rs) throws SQLException {
+        return new SeatLayout(rs.getString("room"), rs.getInt("rows"), rs.getInt("columns"), rs.getString("axis"),
+                rs.getBoolean("serpentine"), rs.getString("corner"));
+    }
+
+    @Transactional
+    public void correct(long clazzId, long id, long studentId, String status, String rawReason, String rawSeat) {
         Access access = requireManager(clazzId);
         findSession(clazzId, id, true, true);
         String reason = required(rawReason, 500, "更正原因");
-        if (!"PRESENT".equals(status) && !"ABSENT".equals(status) && !"AUTO".equals(status)) {
+        boolean seatOnly = "SEAT".equals(status);
+        if (!seatOnly && !"PRESENT".equals(status) && !"ABSENT".equals(status) && !"AUTO".equals(status)) {
             throw new IllegalArgumentException("考勤结果无效");
         }
-        List<String> previous = jdbc.query("""
-                SELECT correction FROM clazz_attendance_student WHERE session_id = ? AND user_id = ?
-                """, (rs, row) -> rs.getString(1), id, studentId);
-        if (previous.isEmpty()) throw new ResourceNotFoundException("本次签到无该学生");
-        String value = "AUTO".equals(status) ? null : status;
-        jdbc.update("UPDATE clazz_attendance_student SET correction = ? WHERE session_id = ? AND user_id = ?",
-                value, id, studentId);
-        change(id, studentId, access.userId(), "CORRECTION", previous.getFirst(), value, reason);
+        String seat = null;
+        if (seatOnly) {
+            seat = Normalizer.normalize(required(rawSeat, 32, "座位号"), Normalizer.Form.NFKC).strip();
+            if (!seat.matches("[0-9]{1,9}") || Integer.parseInt(seat) < 1) {
+                throw new IllegalArgumentException("座位号须为正整数");
+            }
+            seat = Integer.toString(Integer.parseInt(seat));
+        }
+        var previous = jdbc.query("""
+                SELECT correction, seat, signed_at IS NOT NULL AS signed FROM clazz_attendance_student WHERE session_id = ? AND user_id = ?
+                """, (rs, row) -> new CorrectionValues(rs.getString("correction"), rs.getString("seat"), rs.getBoolean("signed")), id, studentId)
+                .stream().findFirst().orElseThrow(() -> new ResourceNotFoundException("本次签到无该学生"));
+        if (seatOnly) {
+            if (!previous.signed() && !"PRESENT".equals(previous.status())) {
+                throw new IllegalArgumentException("请先完成签到或确认出勤，再更正座位号");
+            }
+            if (seat.equals(previous.seat())) return;
+            jdbc.update("UPDATE clazz_attendance_student SET seat = ? WHERE session_id = ? AND user_id = ?",
+                    seat, id, studentId);
+            change(id, studentId, access.userId(), "SEAT", previous.seat(), seat, reason);
+        } else {
+            String value = "AUTO".equals(status) ? null : status;
+            jdbc.update("UPDATE clazz_attendance_student SET correction = ? WHERE session_id = ? AND user_id = ?",
+                    value, id, studentId);
+            change(id, studentId, access.userId(), "CORRECTION", previous.status(), value, reason);
+        }
         live.changed(LiveUpdates.ATTENDANCE, List.of(studentId));
     }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useVisibleRefresh } from '@/composables/useVisibleRefresh'
 import { useCompactLayout } from '@/composables/useCompactLayout'
@@ -17,6 +17,7 @@ import type {
 } from '@/api/attendance'
 import type { ClazzListItemVO } from '@/types/api'
 
+const AttendanceSeatChart = defineAsyncComponent(() => import('@/components/attendance/AttendanceSeatChart.vue'))
 const compact = useCompactLayout()
 const route = useRoute()
 const router = useRouter()
@@ -37,6 +38,7 @@ const busy = ref(false)
 const loadError = ref(false)
 const loadingClasses = ref(true)
 const exportOpen = ref(false)
+const seatChartOpen = ref(false)
 const exportMode = ref<'week' | 'previous' | 'custom' | 'session'>('week')
 const exportFrom = ref('')
 const exportTo = ref('')
@@ -55,6 +57,7 @@ const correctionOpen = ref(false)
 const correctionStudent = ref<AttendanceStudent>()
 const correction = ref<AttendanceCorrection>('PRESENT')
 const correctionReason = ref('')
+const correctionSeat = ref('')
 const changesOpen = ref(false)
 const changes = ref<AttendanceChange[]>([])
 const clock = ref(Date.now())
@@ -175,6 +178,7 @@ watch(classId, () => {
   void refresh()
 })
 watch(() => detail.value?.session.id, () => {
+  seatChartOpen.value = false
   seat.value = student.value?.seat ?? ''
   name.value = student.value?.realname ?? ''
 })
@@ -290,6 +294,7 @@ function openCorrection(row: AttendanceStudent) {
   correctionStudent.value = row
   correction.value = 'PRESENT'
   correctionReason.value = ''
+  correctionSeat.value = row.seat ?? ''
   correctionOpen.value = true
 }
 
@@ -298,7 +303,8 @@ function submitCorrection() {
   const sessionId = detail.value?.session.id
   const studentId = correctionStudent.value?.userId
   if (!id || !sessionId || !studentId) return
-  void act(() => attendanceApi(id).correct(sessionId, studentId, correction.value, correctionReason.value),
+  void act(() => attendanceApi(id).correct(sessionId, studentId, correction.value, correctionReason.value,
+    correction.value === 'SEAT' ? correctionSeat.value : undefined),
     '考勤已更新', () => { correctionOpen.value = false })
 }
 
@@ -441,6 +447,7 @@ onBeforeUnmount(() => {
               </el-select>
               <el-button v-if="overview.activeId && detail?.session.id !== overview.activeId"
                 type="primary" plain :disabled="busy" @click="selectSession(overview.activeId)">查看当前签到</el-button>
+              <el-button v-if="overview.manager && detail" :disabled="busy" @click="seatChartOpen = true">查看座次表</el-button>
               <el-button v-if="overview.manager" :icon="Download" :disabled="busy" @click="openExport">
                 导出 Excel
               </el-button>
@@ -607,6 +614,11 @@ onBeforeUnmount(() => {
       </el-form>
     </el-dialog>
 
+    <AttendanceSeatChart v-if="seatChartOpen && overview?.manager && detail && classId"
+      :key="detail.session.id" v-model="seatChartOpen" :clazz-id="classId" :clazz-name="currentClass?.name ?? '班级'"
+      :detail="detail" :busy="busy" @refresh="refresh"
+      @correct="row => { seatChartOpen = false; openCorrection(row); correction = 'SEAT' }" />
+
     <el-dialog v-model="correctionOpen" title="更正考勤" width="min(94vw, 480px)">
       <el-form label-position="top" @submit.prevent="submitCorrection">
         <el-form-item :label="correctionStudent?.realname || correctionStudent?.username">
@@ -614,12 +626,16 @@ onBeforeUnmount(() => {
             <el-option label="确认出勤" value="PRESENT" />
             <el-option label="判为旷课" value="ABSENT" />
             <el-option label="恢复自动判定" value="AUTO" />
+            <el-option label="只更正座位号" value="SEAT" />
           </el-select>
+        </el-form-item>
+        <el-form-item v-if="correction === 'SEAT'" label="座位号">
+          <el-input v-model.trim="correctionSeat" maxlength="9" inputmode="numeric" placeholder="例如 12" aria-label="更正座位号" />
         </el-form-item>
         <el-form-item label="更正原因">
           <el-input v-model="correctionReason" type="textarea" maxlength="500" />
         </el-form-item>
-        <el-button type="primary" native-type="submit" :loading="busy" :disabled="!correctionReason.trim()">保存</el-button>
+        <el-button type="primary" native-type="submit" :loading="busy" :disabled="!correctionReason.trim() || (correction === 'SEAT' && !correctionSeat)">保存</el-button>
       </el-form>
     </el-dialog>
 

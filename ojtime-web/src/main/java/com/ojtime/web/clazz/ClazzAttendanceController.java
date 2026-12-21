@@ -30,7 +30,8 @@ public class ClazzAttendanceController {
     record Sign(String seat, String name, String deviceId) {}
     record Leave(Long sessionId, OffsetDateTime beginsAt, OffsetDateTime endsAt, String reason) {}
     record Review(boolean approved) {}
-    record Correction(String status, String reason) {}
+    record Correction(String status, String reason, String seat) {}
+    record SeatLayoutInput(ClazzAttendanceService.SeatLayout layout, boolean rememberRoom) {}
 
     @GetMapping
     public ApiResult<ClazzAttendanceService.Overview> overview(@PathVariable long clazzId,
@@ -59,6 +60,18 @@ public class ClazzAttendanceController {
         return ApiResult.ok(attendance.detail(clazzId, sessionId));
     }
 
+    @GetMapping("/sessions/{sessionId}/seat-layout")
+    public ResponseEntity<ApiResult<ClazzAttendanceService.SeatLayouts>> seatLayout(
+            @PathVariable long clazzId, @PathVariable long sessionId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResult.ok(attendance.seatLayouts(clazzId, sessionId)));
+    }
+
+    @PutMapping("/sessions/{sessionId}/seat-layout")
+    public ApiResult<ClazzAttendanceService.SeatLayout> saveSeatLayout(@PathVariable long clazzId,
+            @PathVariable long sessionId, @RequestBody SeatLayoutInput input) {
+        return ApiResult.ok(attendance.saveSeatLayout(clazzId, sessionId, input.layout(), input.rememberRoom()));
+    }
+
     @PostMapping("/sessions")
     public ApiResult<Long> start(@PathVariable long clazzId, @RequestBody Start input) {
         return ApiResult.ok(attendance.start(clazzId, input.minutes(), input.network()));
@@ -80,7 +93,7 @@ public class ClazzAttendanceController {
     @PostMapping("/sessions/{sessionId}/students/{studentId}")
     public ApiResult<Void> correct(@PathVariable long clazzId, @PathVariable long sessionId,
             @PathVariable long studentId, @RequestBody Correction input) {
-        attendance.correct(clazzId, sessionId, studentId, input.status(), input.reason());
+        attendance.correct(clazzId, sessionId, studentId, input.status(), input.reason(), input.seat());
         return ApiResult.ok(null);
     }
 

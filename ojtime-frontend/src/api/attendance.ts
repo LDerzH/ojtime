@@ -8,7 +8,21 @@ export interface AttendanceSession {
 }
 
 export type AttendanceStatus = 'PRESENT' | 'LEAVE' | 'VERIFY' | 'PENDING' | 'ABSENT' | 'WAITING'
-export type AttendanceCorrection = 'AUTO' | 'PRESENT' | 'ABSENT'
+export type AttendanceCorrection = 'AUTO' | 'PRESENT' | 'ABSENT' | 'SEAT'
+
+export interface AttendanceSeatLayout {
+  room: string
+  rows: number
+  columns: number
+  axis: 'ROW' | 'COLUMN'
+  serpentine: boolean
+  corner: 'FRONT_LEFT' | 'FRONT_RIGHT' | 'BACK_LEFT' | 'BACK_RIGHT'
+}
+
+export interface AttendanceSeatLayouts {
+  session: AttendanceSeatLayout | null
+  rooms: AttendanceSeatLayout[]
+}
 
 export interface AttendanceStudent {
   userId: number
@@ -145,6 +159,9 @@ export function attendanceApi(clazzId: number) {
   return {
     overview: (before?: number) => request.get<unknown, AttendanceOverview>(root, { params: { before } }),
     detail: (id: number) => request.get<unknown, AttendanceDetail>(session(id)),
+    seatLayouts: (id: number) => request.get<unknown, AttendanceSeatLayouts>(`${session(id)}/seat-layout`),
+    saveSeatLayout: (id: number, layout: AttendanceSeatLayout, rememberRoom: boolean) =>
+      request.put<unknown, AttendanceSeatLayout>(`${session(id)}/seat-layout`, { layout, rememberRoom }),
     exportWorkbook: (params: { sessionId: number } | { from: string; to: string }) =>
       request.get<unknown, Blob>(`${root}/export`, { params, responseType: 'blob' }),
     start: (minutes: number, network: string) =>
@@ -156,8 +173,8 @@ export function attendanceApi(clazzId: number) {
     leave: (sessionId: number | null, beginsAt: string | null, endsAt: string | null, reason: string) =>
       request.post(`${root}/leaves`, { sessionId, beginsAt, endsAt, reason }),
     review: (id: number, approved: boolean) => request.post(`${root}/leaves/${id}`, { approved }),
-    correct: (id: number, userId: number, status: AttendanceCorrection, reason: string) =>
-      request.post(`${session(id)}/students/${userId}`, { status, reason }),
+    correct: (id: number, userId: number, status: AttendanceCorrection, reason: string, seat?: string) =>
+      request.post(`${session(id)}/students/${userId}`, { status, reason, seat }),
     changes: (id: number, userId: number) =>
       request.get<unknown, AttendanceChange[]>(`${session(id)}/students/${userId}/changes`),
   }
