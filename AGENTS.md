@@ -9,6 +9,27 @@
 - 该脚本使用服务器已有的 GitHub SSH 授权。只有网站浏览权限的 Agent 可整理改动方案和验收条件，由具备服务器或仓库权限的维护者提交及同步。
 - 将已验证、准备随常规版本发布的改动登记到发布主机的 `release/pending.md`，记录功能、分支、提交、验证结果、数据库迁移或配置依赖。发布前核对清单中的提交仍在对应分支，且没有被取消或替换。测试未完成或用户要求暂缓的改动继续留在各自分支。
 
+### 服务器 Git 操作
+
+从服务器的站点仓库建立任务工作区。将示例分支名和目录换成当前任务的实际值。
+
+```bash
+cd /home/LDerzH/ojtime
+git status --short
+git worktree add -b fix/task-name /tmp/ojtime-task-name main
+cd /tmp/ojtime-task-name
+```
+
+修改并验证后，只提交本次涉及的文件。将示例文件路径和提交说明换成实际内容。
+
+```bash
+git add -- path/to/changed-file
+git commit -m "Describe the change"
+bash scripts/sync-github-branch.sh
+```
+
+维护约定以本文件为准。站长设置中的更新日志用于查看已发布版本。
+
 ## 常规发布窗口
 
 - 每周一 **10:00–10:30（北京时间，Asia/Shanghai）** 为常规发布窗口。已登记并通过验收的普通改动可一起发布，无需逐项重新向用户确认。窗口内没有可发布改动时跳过。

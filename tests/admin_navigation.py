@@ -91,6 +91,7 @@ with sync_playwright() as pw:
     expect(system).to_have_attribute('aria-expanded', 'false')
     expect(menu.get_by_role('link', name='内容审核')).to_be_visible()
     expect(page.get_by_role('heading', name='审核待办')).to_be_visible()
+    expect(page.get_by_role('heading', name='网站修改与发布约定')).to_have_count(0)
     expect(page.locator('.queue-card').filter(has_text='题解审核')).to_have_text('题解审核5')
     expect(page.locator('.queue-card').filter(has_text='私信复审')).to_have_text('私信复审3')
     page.locator('.queue-card').filter(has_text='举报处理').click()
