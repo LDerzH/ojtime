@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { muteReasonPresets } from '@/constants/moderationReasons'
 import ReasonPresets from '@/components/admin/ReasonPresets.vue'
 import { computed, reactive, ref } from 'vue'
@@ -170,7 +171,7 @@ defineExpose({ open })
       <el-form-item label="用户" required>
         <template v-if="presetUser">
           <span class="locked-user">
-            <b class="oj-num">{{ presetUser.username }}</b>
+            <b class="oj-num"><UserName :user-id="presetUser.id" :name="presetUser.username" plain /></b>
             <span class="muted">（#{{ presetUser.id }}）</span>
           </span>
         </template>

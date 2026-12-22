@@ -243,6 +243,7 @@ public class SolutionReplyService {
         if (p == null || Boolean.TRUE.equals(p.getDeleted())) {
             return;
         }
+        vo.setParentAuthorId(p.getAuthorId());
         vo.setParentAuthorName(names.get(p.getAuthorId()));
         vo.setParentExcerpt(excerpt(p.getContent()));
     }
@@ -257,6 +258,7 @@ public class SolutionReplyService {
         if (p == null || Boolean.TRUE.equals(p.getDeleted())) {
             return;
         }
+        vo.setParentAuthorId(p.getAuthorId());
         vo.setParentAuthorName(
                 solutionService.loadAuthorNames(List.of(p.getAuthorId())).get(p.getAuthorId()));
         vo.setParentExcerpt(excerpt(p.getContent()));

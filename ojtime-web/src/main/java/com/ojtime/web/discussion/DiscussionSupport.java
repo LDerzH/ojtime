@@ -404,6 +404,7 @@ public class DiscussionSupport {
             vo.setParentBroken(brokenChain);
         }
         if (hit != null) {
+            vo.setParentAuthorId(hit.getAuthorId());
             vo.setParentAuthorName(names.get(hit.getAuthorId()));
             vo.setParentExcerpt(excerpt(hit.getContent()));
         }
@@ -425,12 +426,14 @@ public class DiscussionSupport {
             // 跳到最近一条未删除的祖先
             ParentResolution pr = resolveParent(p, id -> discussionReplyMapper.selectById(id));
             if (pr.parent() != null) {
+                vo.setParentAuthorId(pr.parent().getAuthorId());
                 vo.setParentAuthorName(loadAuthorNames(List.of(pr.parent().getAuthorId()))
                         .get(pr.parent().getAuthorId()));
                 vo.setParentExcerpt(excerpt(pr.parent().getContent()));
             }
             return;
         }
+        vo.setParentAuthorId(p.getAuthorId());
         vo.setParentAuthorName(loadAuthorNames(List.of(p.getAuthorId())).get(p.getAuthorId()));
         vo.setParentExcerpt(excerpt(p.getContent()));
     }

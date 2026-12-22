@@ -444,7 +444,7 @@ onMounted(() => {
       </el-form>
 
       <div v-if="viewingOther" class="scope-hint">
-        <span>正在查看 <b>{{ viewingLabel }}</b> 的提交记录</span>
+        <span>正在查看 <b><UserName :user-id="targetUid" :name="viewingLabel" plain /></b> 的提交记录</span>
         <el-button link type="primary" size="small" @click="backToMine">返回我的提交</el-button>
       </div>
 
@@ -485,7 +485,7 @@ onMounted(() => {
                 class="submitter-link"
                 :class="{ 'cheater': row.flaggedCheater }"
                 stop
-              ><UserName :user-id="row.userId" :name="row.realname || row.username || `#${row.userId}`" plain /></RLink>
+              ><UserName :user-id="row.userId" :name="row.realname || row.username || `#${row.userId}`" plain no-profile /></RLink>
               <span v-else class="oj-num">-</span>
             </template>
           </el-table-column>

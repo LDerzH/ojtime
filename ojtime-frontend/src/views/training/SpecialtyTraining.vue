@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useVisibleRefresh } from '@/composables/useVisibleRefresh'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -366,14 +367,20 @@ onUnmounted(() => { ++generation })
         <el-table :data="filteredStudents">
           <!-- @vue-generic {Student} -->
           <el-table-column label="学生">
-            <template #default="{ row }"><el-button link type="primary" @click="openStudent(row)">{{ row.name }}</el-button></template>
+            <template #default="{ row }">
+              <UserName :user-id="row.id" :name="row.name" plain />
+              <el-button link type="primary" @click="openStudent(row)">查看进度</el-button>
+            </template>
           </el-table-column>
           <el-table-column prop="clazz" label="班级" />
           <el-table-column label="已通关"><template #default="{ row }">{{ row.passed }} / {{ row.total }}</template></el-table-column>
         </el-table>
       </template>
     </template>
-    <el-dialog v-model="detailVisible" :title="`${detailName}的专项进度`" width="min(640px, 94vw)">
+    <el-dialog v-model="detailVisible" width="min(640px, 94vw)">
+      <template #header="{ titleId, titleClass }">
+        <span :id="titleId" :class="titleClass"><UserName :user-id="selectedStudent" :name="detailName" plain /> 的专项进度</span>
+      </template>
       <div v-loading="detailLoading">
         <div v-for="view in detail" :key="view.stage.id" class="stage">
           <strong>{{ view.stage.title }}</strong>

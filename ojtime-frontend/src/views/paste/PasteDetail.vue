@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, defineAsyncComponent, onMounted, ref, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -320,7 +321,7 @@ watchEffect(() => {
         <el-empty v-if="notFound" description="剪贴板不存在、已删除，或为私有且你无权查看" />
         <template v-else-if="paste">
           <div class="meta">
-            <span v-if="paste.ownerName">作者：{{ paste.ownerName }}</span>
+            <span v-if="paste.ownerName">作者：<UserName :user-id="paste.ownerId" :name="paste.ownerName" plain /></span>
             <span>创建：{{ formatDateTime(paste.createdAt) }}</span>
             <span>更新：{{ formatDateTime(paste.updatedAt) }}</span>
           </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { ref, watch } from 'vue'
 import {
   getLadderAdminMatches, getLadderAdminPlayers,
@@ -80,7 +81,7 @@ function scoreChange(p: LadderAdminParticipant) {
         </form>
         <el-table v-loading="loading" :data="players?.items ?? []" empty-text="没有符合条件的玩家">
           <el-table-column label="用户" min-width="160">
-            <template #default="{ row }">{{ row.username }} <span class="muted">#{{ row.id }}</span></template>
+            <template #default="{ row }"><UserName :user-id="row.id" :name="row.username" plain /> <span class="muted">#{{ row.id }}</span></template>
           </el-table-column>
           <el-table-column label="天梯分" min-width="100">
             <template #default="{ row }">{{ row.rating ?? initialRating }}</template>
@@ -107,7 +108,7 @@ function scoreChange(p: LadderAdminParticipant) {
       </el-tab-pane>
       <el-tab-pane label="对战记录" name="matches">
         <div v-if="selected" class="filters">
-          <span>{{ selected.username }} 的对战记录</span>
+          <span><UserName :user-id="selected.id" :name="selected.username" plain /> 的对战记录</span>
           <el-button text type="primary" @click="showMatches()">查看全部</el-button>
         </div>
         <el-table v-loading="loading" :data="matches?.items ?? []" empty-text="暂无对战记录">
@@ -118,14 +119,18 @@ function scoreChange(p: LadderAdminParticipant) {
           <el-table-column label="双方与积分变化" min-width="245">
             <template #default="{ row }">
               <div v-for="p in [row.a, row.b]" :key="p.id" class="participant">
-                <el-button link type="primary" @click="showMatches(p)">{{ p.username }}</el-button>
+                <UserName :user-id="p.id" :name="p.username" plain />
                 <span>{{ scoreChange(p) }}</span>
+                <el-button link type="primary" @click="showMatches(p)">对战记录</el-button>
               </div>
             </template>
           </el-table-column>
           <el-table-column label="结果" min-width="145">
             <template #default="{ row }">
-              <div>{{ row.winner === 'A' ? row.a.username + ' 胜' : row.winner === 'B' ? row.b.username + ' 胜' : row.winner === 'draw' ? '平局' : row.settledAt ? '已结束' : '进行中' }}</div>
+              <div><template v-if="row.winner === 'A' || row.winner === 'B'">
+                <UserName :user-id="row.winner === 'A' ? row.a.id : row.b.id" :name="row.winner === 'A' ? row.a.username : row.b.username" plain /> 胜
+              </template>
+              <template v-else>{{ row.winner === 'draw' ? '平局' : row.settledAt ? '已结束' : '进行中' }}</template></div>
               <span v-if="row.reason" class="muted">{{ row.reason }}</span>
             </template>
           </el-table-column>

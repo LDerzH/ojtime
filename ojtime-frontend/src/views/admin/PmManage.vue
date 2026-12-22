@@ -592,9 +592,9 @@ onMounted(() => {
     >
       <div v-if="contentDialogRow" class="content-dialog">
         <div class="cd-meta">
-          <span class="cd-label">发件人：</span>{{ contentDialogRow.fromUsername }}
+          <span class="cd-label">发件人：</span><UserName :user-id="contentDialogRow.fromId" :name="contentDialogRow.fromUsername" plain />
           <span class="cd-arrow">→</span>
-          <span class="cd-label">收件人：</span>{{ contentDialogRow.toUsername }}
+          <span class="cd-label">收件人：</span><UserName :user-id="contentDialogRow.toId" :name="contentDialogRow.toUsername" plain />
         </div>
         <div v-if="contentDialogRow.problemId" class="cd-meta">
           <span class="cd-label">关联题目：</span>#{{ contentDialogRow.problemId }}

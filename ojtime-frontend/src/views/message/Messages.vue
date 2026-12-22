@@ -1062,7 +1062,7 @@ watch(
           <div v-if="activeMode === 'direct'" class="main-head">
             <RLink :to="`/user/${activeUserId}`" class="main-name main-name-link" :title="'查看主页'">{{ activeName }}</RLink>
             <span v-if="activeThread" class="main-sub">
-              与 {{ activeThread.otherUsername }} 的私信
+              与 <UserName :user-id="activeThread.otherUserId" :name="activeThread.otherUsername" plain /> 的私信
             </span>
           </div>
           <!-- 群聊头部 -->
@@ -1131,7 +1131,7 @@ watch(
               <div class="bubble">
                 <!-- 群聊：气泡上方显示发送者真名（自己的消息不重复显示） -->
                 <div v-if="activeMode === 'group' && m.fromId !== myId" class="bubble-sender">
-                  {{ senderName(m) }}
+                  <UserName :user-id="m.fromId" :name="senderName(m)" plain />
                 </div>
                 <div v-if="m.problemId" class="bubble-ref">
                   <router-link :to="problemLink(m)" class="bubble-ref-link">

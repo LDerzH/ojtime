@@ -14,6 +14,7 @@ public class ContestAnnouncementVO {
     /** 是否重要（重要公告会额外下发强制弹窗） */
     private Boolean urgent;
     private String senderName;
+    private Long senderId;
     private OffsetDateTime createdAt;
 
     public Long getId() {
@@ -54,6 +55,14 @@ public class ContestAnnouncementVO {
 
     public void setUrgent(Boolean urgent) {
         this.urgent = urgent;
+    }
+
+    public Long getSenderId() {
+        return senderId;
+    }
+
+    public void setSenderId(Long senderId) {
+        this.senderId = senderId;
     }
 
     public String getSenderName() {

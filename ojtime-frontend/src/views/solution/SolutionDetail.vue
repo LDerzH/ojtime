@@ -586,7 +586,7 @@ watchEffect(() => {
           >
             <template v-if="row.reply.parentAuthorName">
               <span class="quote-verb">回复</span>
-              <span class="quote-author">@{{ row.reply.parentAuthorName }}</span>
+              <span class="quote-author">@<UserName :user-id="row.reply.parentAuthorId" :name="row.reply.parentAuthorName" plain /></span>
             </template>
             <span v-else class="quote-deleted">原回复已删除</span>
           </div>
@@ -662,7 +662,7 @@ watchEffect(() => {
     >
       <div v-if="replyTarget" class="reply-target-bar">
         <span class="reply-target-text">
-          回复 <span class="quote-author">@{{ replyTarget.authorName }}</span>
+          回复 <span class="quote-author">@<UserName :user-id="replyTarget.authorId" :name="replyTarget.authorName" plain /></span>
         </span>
       </div>
       <MarkdownEditor
@@ -695,7 +695,7 @@ watchEffect(() => {
     >
       <div v-if="replyEditTarget" class="reply-target-bar">
         <span class="reply-target-text">
-          正在编辑 <span class="quote-author">@{{ replyEditTarget.authorName }}</span> 的回复
+          正在编辑 <span class="quote-author">@<UserName :user-id="replyEditTarget.authorId" :name="replyEditTarget.authorName" plain /></span> 的回复
         </span>
       </div>
       <MarkdownEditor

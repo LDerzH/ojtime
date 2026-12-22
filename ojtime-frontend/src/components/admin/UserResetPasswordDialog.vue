@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
@@ -70,7 +71,7 @@ defineExpose({ open })
   <el-dialog v-model="visible" title="重置密码" width="440px" destroy-on-close>
     <template v-if="target">
       <p class="reset-target">
-        用户：<b class="oj-mono">{{ target.username }}</b>
+        用户：<b class="oj-mono"><UserName :user-id="target.id" :name="target.username" plain /></b>
         <span class="muted">（将直接覆盖其登录密码，无需原密码）</span>
       </p>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="96px" @submit.prevent>

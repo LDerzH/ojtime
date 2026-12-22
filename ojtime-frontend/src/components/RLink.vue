@@ -34,12 +34,12 @@ const href = computed(() => {
 })
 
 function onClick(e: MouseEvent) {
+  if (props.stop) e.stopPropagation()
   // 让浏览器原生行为处理：新标签页/新窗口/下载（中键、Ctrl/Cmd/Shift/Alt 点击）
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
     return
   }
   // 左键单击：阻止整页跳转，改走 SPA
-  if (props.stop) e.stopPropagation()
   if (props.target && props.target.toLowerCase() !== '_self') return
   e.preventDefault()
   router.push(props.to as never)

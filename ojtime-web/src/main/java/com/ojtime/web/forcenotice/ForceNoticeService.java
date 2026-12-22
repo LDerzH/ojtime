@@ -417,6 +417,7 @@ public class ForceNoticeService {
         vo.setId(n.getId());
         vo.setTitle(n.getTitle());
         vo.setContent(n.getContent());
+        vo.setSenderId(n.getSenderId() != null && senderNames.containsKey(n.getSenderId()) ? n.getSenderId() : null);
         vo.setSenderName(n.getSenderId() == null ? "系统" : senderNames.getOrDefault(n.getSenderId(), "系统"));
         vo.setTargetType(n.getTargetType());
         vo.setTargetIds(fromJson(n.getTargetIds()));

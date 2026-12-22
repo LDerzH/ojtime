@@ -345,7 +345,7 @@ async function doAdjust() {
 
       <!-- 单人记录 -->
       <div v-if="recordUser" class="ov-record">
-        <div class="ov-record-title">{{ recordUser.realname || recordUser.username }} 的哇点记录</div>
+        <div class="ov-record-title"><UserName :user-id="recordUser.id" :name="recordUser.realname || recordUser.username" plain /> 的哇点记录</div>
         <el-table v-loading="recordLoading" :data="recordRows" max-height="240" size="small">
           <el-table-column label="时间" width="170">
             <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
@@ -367,7 +367,7 @@ async function doAdjust() {
     <!-- 增减哇点 -->
     <el-dialog v-model="adjustVisible" title="增减哇点" width="380px" append-to-body>
       <el-form label-width="72px">
-        <el-form-item label="对象"><span>{{ adjustForm.username }}（ID {{ adjustForm.userId }}）</span></el-form-item>
+        <el-form-item label="对象"><span><UserName :user-id="adjustForm.userId" :name="adjustForm.username" plain />（ID {{ adjustForm.userId }}）</span></el-form-item>
         <el-form-item label="数量">
           <el-input-number v-model="adjustForm.amount" :step="10" />
           <div class="adj-tip">正数=增加，负数=扣减</div>

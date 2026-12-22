@@ -14,6 +14,7 @@ export interface ContestAnnouncementVO {
   content: string
   urgent: boolean
   senderName: string
+  senderId?: number | null
   createdAt: string
 }
 

@@ -606,7 +606,7 @@ watchEffect(() => {
               <el-table-column label="用户" min-width="160">
                 <template #default="{ row }">
                   <RLink :to="`/user/${row.userId}`" class="manage-user-link" stop>
-                    <UserName :user-id="row.userId" :name="row.username" plain />
+                    <UserName :user-id="row.userId" :name="row.username" plain no-profile />
                   </RLink>
                   <span v-if="row.realname" class="manage-realname"><UserName :user-id="row.userId" :name="row.realname" plain /></span>
                 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import AdminTextPreview from '@/components/admin/AdminTextPreview.vue'
 import { useUserStore } from '@/stores/user'
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -269,7 +270,9 @@ onMounted(() => {
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="senderName" label="发送人" width="120" />
+        <el-table-column prop="senderName" label="发送人" width="120">
+          <template #default="{ row }"><UserName :user-id="row.senderId" :name="row.senderName" fallback="系统" plain /></template>
+        </el-table-column>
         <el-table-column label="时间" width="170">
           <template #default="{ row }">
             {{ new Date(row.createdAt).toLocaleString('zh-CN') }}

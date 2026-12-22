@@ -29,6 +29,7 @@ export interface AttendanceStudent {
 
 export interface AttendanceLeave {
   id: number
+  userId: number
   username: string
   realname: string | null
   sessionId: number | null

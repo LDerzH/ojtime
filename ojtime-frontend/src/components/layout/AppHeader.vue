@@ -604,7 +604,7 @@ async function onRenamed() {
             :user-id="userStore.userInfo?.id"
             :size="32"
           />
-          <span class="drawer-username"><UserName :user-id="userStore.userInfo?.id" :name="displayName" plain /></span>
+          <span class="drawer-username"><UserName :user-id="userStore.userInfo?.id" :name="displayName" plain no-profile /></span>
         </RLink>
         <RLink to="/messages" class="drawer-link" @click="menuOpen = false">
           消息中心

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import RLink from '@/components/RLink.vue'
 import { onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -158,7 +159,9 @@ onMounted(() => {
           <template #default="{ row }">{{ row.clazzName || '-' }}</template>
         </el-table-column>
         <el-table-column prop="problemCount" label="题数" width="80" align="right" />
-        <el-table-column prop="ownerUsername" label="创建者" width="120" />
+        <el-table-column prop="ownerUsername" label="创建者" width="120">
+          <template #default="{ row }"><UserName :user-id="row.ownerId" :name="row.ownerUsername" fallback="—" plain /></template>
+        </el-table-column>
         <el-table-column label="创建时间" width="160">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>

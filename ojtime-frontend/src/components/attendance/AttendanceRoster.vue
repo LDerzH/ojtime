@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, ref } from 'vue'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import type { AttendanceStatus, AttendanceStudent } from '@/api/attendance'
@@ -47,8 +48,8 @@ const emptyText = computed(() => props.students.length ? '没有符合条件的�
     <details v-for="row in filtered" :key="row.userId" class="person">
       <summary>
         <span class="person-main">
-          <strong>{{ row.realname || row.username }}</strong>
-          <small v-if="row.realname">{{ row.username }}</small>
+          <strong><UserName :user-id="row.userId" :name="row.realname || row.username" plain /></strong>
+          <small v-if="row.realname"><UserName :user-id="row.userId" :name="row.username" plain /></small>
           <span v-if="anomalies(row)" class="attendance-anomaly">{{ anomalies(row) }}</span>
         </span>
         <span class="seat" :class="{ unseated: !row.seat }">{{ row.seat ? row.seat + ' 号' : '未填座位' }}</span>
@@ -69,8 +70,8 @@ const emptyText = computed(() => props.students.length ? '没有符合条件的�
     <!-- @vue-generic {AttendanceStudent} -->
     <el-table-column label="学生" min-width="130">
       <template #default="{ row }">
-        <span class="attendance-student">{{ row.realname || row.username }}</span>
-        <small v-if="row.realname" class="attendance-secondary">{{ row.username }}</small>
+        <span class="attendance-student"><UserName :user-id="row.userId" :name="row.realname || row.username" plain /></span>
+        <small v-if="row.realname" class="attendance-secondary"><UserName :user-id="row.userId" :name="row.username" plain /></small>
       </template>
     </el-table-column>
     <el-table-column prop="seat" label="座位号" width="72" align="center" />

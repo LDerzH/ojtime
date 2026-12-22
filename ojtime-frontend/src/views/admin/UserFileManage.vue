@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -235,7 +236,7 @@ onMounted(load)
         </el-table-column>
         <!-- @vue-generic {AdminUserFileVO} -->
         <el-table-column label="上传者" min-width="180">
-          <template #default="{ row }">{{ ownerText(row) }}</template>
+          <template #default="{ row }"><UserName :user-id="row.ownerId" :name="ownerText(row)" plain /></template>
         </el-table-column>
         <el-table-column label="大小" width="110" align="right">
           <template #default="{ row }">

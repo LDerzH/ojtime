@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 /**
  * 上课勾选讲授对话框（班级管理行操作入口，权限 plan.teach.manage）。
  *
@@ -115,7 +116,7 @@ async function handleSubmit() {
         </el-table-column>
         <el-table-column label="操作人" min-width="120">
           <template #default="{ row }">
-            {{ row.operatorRealname || row.operatorUsername || `#${row.operatorId}` }}
+            <UserName :user-id="row.operatorId" :name="row.operatorRealname || row.operatorUsername || `#${row.operatorId}`" plain />
           </template>
         </el-table-column>
       </el-table>

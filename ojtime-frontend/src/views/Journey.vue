@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { randomUuid } from '@/utils/uuid'
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -91,7 +92,7 @@ onMounted(()=>run('读取',refresh))
 <label>从题库补选 <span class="inline"><el-input v-model="query" placeholder="输入题号或题名"/><el-button @click="run('搜索题目',search)">查找</el-button></span></label>
 <label>公共题单 <el-select v-model="common" multiple filterable placeholder="从下方题库池中选择题（已加载全部公开题）"><el-option v-for="p in pool" :key="p.id" :value="p.id" :label="p.pid+' '+p.title"/></el-select></label>
 <p v-if="pool.length" class="hint">已加载 {{ pool.length }} 道可选题目</p>
-<div v-for="s in roster.filter(x=>selected.includes(x.id))" :key="s.id" class="personal"><strong>{{s.username}}</strong>
+<div v-for="s in roster.filter(x=>selected.includes(x.id))" :key="s.id" class="personal"><strong><UserName :user-id="s.id" :name="s.username" plain /></strong>
 <el-button v-if="!overrides[s.id]" link @click="overrides[s.id]=[...common]">单独换题</el-button>
 <template v-else><el-select v-model="overrides[s.id]" multiple filterable><el-option v-for="p in pool" :key="p.id" :value="p.id" :label="p.pid+' '+p.title"/></el-select><el-button link @click="delete overrides[s.id]">恢复公共题单</el-button></template></div>
 <footer><el-button @click="creating=false">返回</el-button><el-button type="primary" :disabled="!selected.length || !scope.trim() || !selected.every(id=>(overrides[id]??common).length)" @click="run('发布摸底',assign)">发布并开始计时</el-button></footer>
@@ -99,7 +100,7 @@ onMounted(()=>run('读取',refresh))
 <template v-else-if="detail">
 <el-button link @click="detail=undefined;draft=undefined;run('刷新',refresh)">← 返回全部训练</el-button>
 <section><header><h2>{{detail.assignment.scope}}</h2><el-tag>{{status(detail.assignment)}}</el-tag></header>
-<p>{{detail.assignment.username}} · 截止 {{new Date(detail.assignment.end_at).toLocaleString()}}</p>
+<p><UserName :user-id="detail.assignment.student_id" :name="detail.assignment.username" plain /> · 截止 {{new Date(detail.assignment.end_at).toLocaleString()}}</p>
 <router-link :to="'/contests/'+detail.assignment.contest_id">进入摸底作业</router-link>
 <el-button v-if="!detail.assignment.finished && detail.assignment.student_id===user.userInfo?.id" link @click="run('交卷',finish)">提前交卷</el-button>
 <el-button link @click="run('刷新进度',()=>load(detail!.assignment.contest_id))">刷新进度</el-button>

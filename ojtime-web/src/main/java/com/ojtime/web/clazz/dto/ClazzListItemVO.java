@@ -30,7 +30,10 @@ public class ClazzListItemVO {
     private Integer studentCount;
 
     /** 任课教师（班级创建者 + 班内教师/管理员）用户名列表（阶段68）。 */
-    private java.util.List<String> teacherUsernames = new java.util.ArrayList<>();
+    private java.util.List<String> teacherUsernames = java.util.List.of();
+    private java.util.List<Teacher> teachers = java.util.List.of();
+
+    public record Teacher(Long userId, String username) {}
 
     /** 当前用户角色：owner / teacher / student */
     private String myRole;

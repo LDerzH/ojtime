@@ -25,4 +25,5 @@ public class PasteVO {
 
     /** 作者用户名（公开条目展示用；查不到为空） */
     private String ownerName;
+    private Long ownerId;
 }

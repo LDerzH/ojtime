@@ -12,6 +12,7 @@ export interface ForceNoticeVO {
   title: string
   content: string
   senderName: string
+  senderId?: number | null
   /** all / clazz / user */
   targetType: string
   targetIds: number[]

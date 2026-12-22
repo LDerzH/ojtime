@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 /**
  * 自助修改用户名弹窗（145）。
  *
@@ -122,7 +123,7 @@ defineExpose({ open })
   >
     <div class="rename-info">
       <p class="line">
-        当前用户名：<b class="oj-mono">{{ currentUsername }}</b>
+        当前用户名：<b class="oj-mono"><UserName :user-id="userStore.userInfo?.id" :name="currentUsername" plain /></b>
       </p>
       <p class="line">
         本次费用：<b :class="free ? 'is-free' : 'is-cost'">{{ costText }}</b>

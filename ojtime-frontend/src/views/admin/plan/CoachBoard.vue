@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 /**
  * 教练端 · 掌握看板（/admin/plan/board，权限 plan.board.view）。
  *
@@ -232,8 +233,8 @@ const studentName = (s: BoardVO['students'][number]) => s.realname || s.username
           <el-table-column label="学生" fixed="left" width="150" :resizable="false">
             <template #default="{ row }">
               <div class="student-cell">
-                <span class="student-name">{{ studentName(row as BoardVO['students'][number]) }}</span>
-                <span class="student-username muted">@{{ row.username }}</span>
+                <span class="student-name"><UserName :user-id="row.userId" :name="studentName(row as BoardVO['students'][number])" plain /></span>
+                <span class="student-username muted">@<UserName :user-id="row.userId" :name="row.username" plain /></span>
               </div>
             </template>
           </el-table-column>

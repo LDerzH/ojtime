@@ -386,10 +386,17 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column prop="memberCount" label="人数" width="80" align="right" />
-        <el-table-column prop="ownerUsername" label="创建者" width="130" />
+        <el-table-column prop="ownerUsername" label="创建者" width="130">
+          <template #default="{ row }"><UserName :user-id="row.ownerId" :name="row.ownerUsername" plain /></template>
+        </el-table-column>
         <el-table-column label="任课教师" min-width="160">
           <template #default="{ row }">
-            <span v-if="(row.teacherUsernames || []).length">{{ (row.teacherUsernames || []).join('、') }}</span>
+            <template v-if="row.teachers?.length">
+              <span v-for="(teacher, index) in row.teachers" :key="teacher.userId">
+                <span v-if="index">、</span><UserName :user-id="teacher.userId" :name="teacher.username" plain />
+              </span>
+            </template>
+            <span v-else-if="row.teacherUsernames?.length">{{ row.teacherUsernames.join('、') }}</span>
             <span v-else class="desc">-</span>
           </template>
         </el-table-column>

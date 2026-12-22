@@ -203,8 +203,8 @@ onMounted(load)
           class="search-result-item"
         >
           <div class="result-info">
-            <span class="result-username">{{ u.username }}</span>
-            <span class="result-realname">{{ u.realname }}</span>
+            <span class="result-username"><UserName :user-id="u.id" :name="u.username" plain /></span>
+            <span class="result-realname"><UserName :user-id="u.id" :name="u.realname" plain /></span>
           </div>
           <el-button type="primary" size="small" @click="addUser(u)">加入</el-button>
         </div>

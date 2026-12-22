@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { moderationReasons } from '@/constants/moderationReasons'
 import { moderationPrompt } from '@/utils/moderationPrompt'
 import { computed, reactive, ref, watch } from 'vue'
@@ -316,7 +317,7 @@ watch(() => props.reviewing, () => {
             {{ awardStatuses[award.status] }}
           </el-tag>
         </div>
-        <p v-if="reviewing">实名 {{ award.applicantName }} · 用户编号 {{ award.userId }}</p>
+        <p v-if="reviewing">实名 <UserName :user-id="award.userId" :name="award.applicantName" plain /> · 用户编号 {{ award.userId }}</p>
         <p v-if="award.certificateNumber">证书编号：{{ award.certificateNumber }}</p>
         <p v-if="award.reviewReason">审核原因：{{ award.reviewReason }}</p>
         <div class="award-actions">

@@ -374,7 +374,7 @@ onMounted(refreshAll)
             </div>
             <div class="meta-line">
               <span class="meta-key">作者</span>
-              <span>{{ detailDrawer.data.ownerName || ('#' + detailDrawer.data.ownerId) }}</span>
+              <span><UserName :user-id="detailDrawer.data.ownerId" :name="detailDrawer.data.ownerName || ('#' + detailDrawer.data.ownerId)" plain /></span>
             </div>
             <div class="meta-line">
               <span class="meta-key">可见性</span>
