@@ -436,12 +436,14 @@ onBeforeUnmount(() => {
 
           <div class="head-right">
             <div class="head-score">
-              <template v-if="heroShowScore">
+              <el-tag v-if="record.canceled" type="danger" effect="dark" size="small" class="cancel-tag">
+                {{ record.aiCanceled ? 'AI 违规 · 已取消评测' : '已取消成绩' }}
+              </el-tag>
+              <template v-else-if="heroShowScore">
                 <span class="head-score-num">{{ record.score }}</span>
                 <span v-if="heroMaxScore > 0" class="head-score-max">/ {{ heroMaxScore }}</span>
               </template>
               <span v-else class="head-score-pending">判题中…</span>
-              <el-tag v-if="record.canceled" type="danger" effect="dark" size="small" class="cancel-tag">已取消成绩</el-tag>
             </div>
 
             <div class="head-actions">
@@ -465,7 +467,7 @@ onBeforeUnmount(() => {
                 重测
               </el-button>
               <el-button
-                v-if="canCancel"
+                v-if="canCancel && !record.aiCanceled"
                 size="small"
                 type="warning"
                 :icon="CircleCloseFilled"

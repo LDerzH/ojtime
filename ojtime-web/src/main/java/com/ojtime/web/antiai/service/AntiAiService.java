@@ -46,7 +46,7 @@ import java.util.stream.Collectors;
  * 防AI作弊服务：蜜罐变量检测 + 自动处罚。
  *
  * <p>在题面里隐藏一段 AI 指令，要求使用特定变量名；学生提交时扫描该变量名，
- * 命中后记录违规并标记作弊状态一周。</p>
+ * 命中后取消本次提交，记录违规并标记作弊状态一周。</p>
  */
 @Service
 public class AntiAiService {
@@ -64,6 +64,7 @@ public class AntiAiService {
     private final RoleService roleService;
     private final RolePermissionResolver rolePermissions;
     private static final String WEEKLY_MARK = "标记作弊者一周";
+    private static final String WEEKLY_MARK_AND_CANCEL = "取消本次提交并标记作弊者一周";
     private final ContestMapper contestMapper;
     private final ForceNoticeService forceNotices;
 
@@ -135,6 +136,7 @@ public class AntiAiService {
         violation.setMatchedVar(varName);
         violation.setCodeSnippet(code.substring(0, Math.min(code.length(), 500)));
         violation.setSource("auto");
+        cancelRecord(recordId);
         applyWeeklyMark(violation);
 
         return true;
@@ -374,7 +376,8 @@ public class AntiAiService {
     public void revokeViolation(Long id, Long adminId, String reason) {
         PermissionService.require(PermKeys.ANTI_AI_REVOKE);
 
-        AntiAiViolation v = violationMapper.selectById(id);
+        AntiAiViolation v = violationMapper.selectOne(new LambdaQueryWrapper<AntiAiViolation>()
+                .eq(AntiAiViolation::getId, id).last("FOR UPDATE"));
         if (v == null) {
             throw new com.ojtime.web.common.ResourceNotFoundException("违规记录不存在: id=" + id);
         }
@@ -385,7 +388,7 @@ public class AntiAiService {
         }
 
         Long userId = v.getUserId();
-        restoreLegacyPenalty(v);
+        restorePenalty(v);
 
         // 3. 标记本条为已撤销
         v.setRevoked(true);
@@ -401,10 +404,10 @@ public class AntiAiService {
             unflagCheater(userId);
             // 从本条或其他违规记录中找到原始角色信息来恢复；老记录没存则兜底恢复为「学生」
             String originalRoles = findOriginalRoleIds(userId);
-            if (!WEEKLY_MARK.equals(v.getActionTaken()) || originalRoles != null) {
+            if (!isWeeklyMark(v) || originalRoles != null) {
                 restoreUserRolesOrFallback(userId, originalRoles);
             }
-        } else if (WEEKLY_MARK.equals(v.getActionTaken())) {
+        } else if (isWeeklyMark(v)) {
             AntiAiViolation latest = violationMapper.selectOne(new LambdaQueryWrapper<AntiAiViolation>()
                     .eq(AntiAiViolation::getUserId, userId)
                     .and(w -> w.eq(AntiAiViolation::getRevoked, false).or().isNull(AntiAiViolation::getRevoked))
@@ -430,7 +433,8 @@ public class AntiAiService {
     public void restoreViolation(Long id, Long adminId) {
         PermissionService.require(PermKeys.ANTI_AI_REVOKE);
 
-        AntiAiViolation v = violationMapper.selectById(id);
+        AntiAiViolation v = violationMapper.selectOne(new LambdaQueryWrapper<AntiAiViolation>()
+                .eq(AntiAiViolation::getId, id).last("FOR UPDATE"));
         if (v == null) {
             throw new com.ojtime.web.common.ResourceNotFoundException("违规记录不存在: id=" + id);
         }
@@ -438,8 +442,12 @@ public class AntiAiService {
         if (!Boolean.TRUE.equals(v.getRevoked())) {
             return;
         }
-        if (!WEEKLY_MARK.equals(v.getActionTaken())) {
+        if (!isWeeklyMark(v)) {
             throw new IllegalArgumentException("仅支持恢复「标记作弊者一周」类处罚");
+        }
+
+        if (WEEKLY_MARK_AND_CANCEL.equals(v.getActionTaken())) {
+            cancelRecord(v.getRecordId());
         }
 
         violationMapper.update(null, new LambdaUpdateWrapper<AntiAiViolation>()
@@ -516,12 +524,12 @@ public class AntiAiService {
                         .eq(AntiAiViolation::getUserId, userId)
                         .and(w -> w.eq(AntiAiViolation::getRevoked, false)
                                 .or().isNull(AntiAiViolation::getRevoked))
-                        .orderByAsc(AntiAiViolation::getId));
+                        .orderByAsc(AntiAiViolation::getId).last("FOR UPDATE"));
 
         String originalRoleIds = findOriginalRoleIds(userId);
 
         for (AntiAiViolation v : activeViolations) {
-            restoreLegacyPenalty(v);
+            restorePenalty(v);
             // 标记为已撤销
             v.setRevoked(true);
             v.setRevokedAt(OffsetDateTime.now());
@@ -534,7 +542,7 @@ public class AntiAiService {
         unflagCheater(userId);
 
         // 恢复角色（无原始记录时兜底恢复为「学生」）
-        if (activeViolations.stream().anyMatch(v -> !WEEKLY_MARK.equals(v.getActionTaken()))) {
+        if (activeViolations.stream().anyMatch(v -> !isWeeklyMark(v))) {
             restoreUserRolesOrFallback(userId, originalRoleIds);
         }
 
@@ -624,12 +632,14 @@ public class AntiAiService {
                 .set(User::getCheaterUntil, now.plusHours(168)));
         violation.setCreatedAt(now);
         violation.setRevoked(false);
-        violation.setActionTaken(WEEKLY_MARK);
+        boolean canceledSubmission = violation.getRecordId() != null;
+        violation.setActionTaken(canceledSubmission ? WEEKLY_MARK_AND_CANCEL : WEEKLY_MARK);
         violationMapper.insert(violation);
 
         ForceNoticeCreateRequest notice = new ForceNoticeCreateRequest();
         notice.setTitle("AI 作弊警告");
-        notice.setContent("你的账号已被标记为作弊者一周。请立即停止使用 AI 生成的代码完成作业或比赛。"
+        String submissionMessage = canceledSubmission ? "本次提交 #" + violation.getRecordId() + " 已取消，成绩不计入统计。" : "";
+        notice.setContent(submissionMessage + "你的账号已被标记为作弊者一周。请立即停止使用 AI 生成的代码完成作业或比赛。"
                 + "如继续使用 AI 代码作弊，将会通报全班。");
         notice.setTargetType("user");
         notice.setTargetIds(List.of(userId));
@@ -641,8 +651,12 @@ public class AntiAiService {
     // 内部：撤销处罚（恢复）
     // ------------------------------------------------------------------
 
-    private void restoreLegacyPenalty(AntiAiViolation violation) {
-        if (WEEKLY_MARK.equals(violation.getActionTaken())) return;
+    private void restorePenalty(AntiAiViolation violation) {
+        if (WEEKLY_MARK_AND_CANCEL.equals(violation.getActionTaken())) {
+            restoreCanceledRecord(violation.getRecordId());
+            return;
+        }
+        if (isWeeklyMark(violation)) return;
         Long userId = violation.getUserId();
         if (violation.getContestId() != null) {
             restoreContestRecords(userId, violation.getContestId());
@@ -652,13 +666,70 @@ public class AntiAiService {
         restoreBehaviorScore(userId, getBehaviorPenalty());
     }
 
+    private static boolean isWeeklyMark(AntiAiViolation violation) {
+        return WEEKLY_MARK.equals(violation.getActionTaken())
+                || WEEKLY_MARK_AND_CANCEL.equals(violation.getActionTaken());
+    }
+
+    /** 普通成绩管理须先撤销对应的 AI 违规，避免直接恢复被判无效的提交。 */
+    public boolean hasActiveCancellation(Long recordId) {
+        return violationMapper.exists(new LambdaQueryWrapper<AntiAiViolation>()
+                .eq(AntiAiViolation::getRecordId, recordId)
+                .eq(AntiAiViolation::getActionTaken, WEEKLY_MARK_AND_CANCEL)
+                .eq(AntiAiViolation::getRevoked, false));
+    }
+
+    private void cancelRecord(Long recordId) {
+        Record record = recordMapper.selectOne(new LambdaQueryWrapper<Record>()
+                .eq(Record::getId, recordId).last("FOR UPDATE"));
+        if (record == null || Boolean.TRUE.equals(record.getCanceled())) return;
+
+        String originalStatus = switch (record.getStatus()) {
+            case "COMPILING", "JUDGING" -> "WAITING";
+            default -> record.getStatus();
+        };
+        recordMapper.update(null, new LambdaUpdateWrapper<Record>()
+                .eq(Record::getId, recordId)
+                .set(Record::getOrigStatus, originalStatus)
+                .set(Record::getOrigScore, record.getScore())
+                .set(Record::getOrigTimeMs, record.getTimeMs())
+                .set(Record::getOrigMemoryKb, record.getMemoryKb())
+                .set(Record::getStatus, "CANCELED")
+                .set(Record::getCanceled, true)
+                .set(Record::getCanceledAt, OffsetDateTime.now())
+                .set(Record::getCanceledBy, null)
+                .set(Record::getScore, 0)
+                .set(Record::getTimeMs, null)
+                .set(Record::getMemoryKb, null));
+    }
+
+    /** 只还原本流程的取消，保留已由教师或管理员独立取消的成绩。 */
+    private void restoreCanceledRecord(Long recordId) {
+        Record record = recordMapper.selectOne(new LambdaQueryWrapper<Record>()
+                .eq(Record::getId, recordId).last("FOR UPDATE"));
+        if (record == null || !Boolean.TRUE.equals(record.getCanceled())
+                || record.getCanceledBy() != null || record.getOrigStatus() == null) return;
+        recordMapper.update(null, new LambdaUpdateWrapper<Record>()
+                .eq(Record::getId, recordId)
+                .set(Record::getStatus, record.getOrigStatus())
+                .set(Record::getScore, record.getOrigScore())
+                .set(Record::getTimeMs, record.getOrigTimeMs())
+                .set(Record::getMemoryKb, record.getOrigMemoryKb())
+                .set(Record::getCanceled, false)
+                .set(Record::getCanceledAt, null)
+                .set(Record::getOrigStatus, null)
+                .set(Record::getOrigScore, null)
+                .set(Record::getOrigTimeMs, null)
+                .set(Record::getOrigMemoryKb, null));
+    }
+
     /** 恢复单条被取消的提交成绩 */
     private void restoreSingleRecord(Long recordId) {
         if (recordId == null) {
             return;
         }
         Record r = recordMapper.selectById(recordId);
-        if (r == null || !Boolean.TRUE.equals(r.getCanceled())) {
+        if (r == null || !Boolean.TRUE.equals(r.getCanceled()) || hasActiveCancellation(recordId)) {
             return;
         }
         // 恢复原始状态（如果有保存原值的话）
@@ -691,6 +762,7 @@ public class AntiAiService {
                         .eq(Record::getContestId, contestId)
                         .eq(Record::getCanceled, true));
         for (Record r : records) {
+            if (hasActiveCancellation(r.getId())) continue;
             if (r.getOrigStatus() != null) {
                 r.setStatus(r.getOrigStatus());
             }
