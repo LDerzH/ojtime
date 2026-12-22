@@ -47,6 +47,8 @@ def serve(route):
             data = dict(affected=2)
         elif path in ('/api/settings', '/api/admin/settings'):
             data = {}
+        elif path == '/api/admin/mute/users':
+            data = dict(total=1, items=[dict(userId=42, username='fixture-muted', realname='示例姓名', muted=False)])
         elif path == '/api/admin/reply-reviews':
             data = dict(total=2, items=[], pendingCount=2, aiApprovedCount=0)
         elif path == '/api/admin/pm-reviews':
@@ -138,6 +140,13 @@ with sync_playwright() as pw:
     expect(notice_tabs.get_by_role('link', name='首页横幅')).to_have_attribute('href', '/admin/banners')
     page.goto('http://ojtime.test/admin/settings')
     expect(page.get_by_role('navigation', name='站点设置').get_by_role('link', name='功能总览')).to_have_attribute('href', '/admin/features')
+
+    page.goto('http://ojtime.test/admin/mute')
+    username = page.get_by_role('link', name='fixture-muted', exact=True)
+    expect(username).to_have_attribute('href', '/user/42')
+    expect(page.get_by_role('link', name='示例姓名', exact=True)).to_have_attribute('href', '/user/42')
+    username.click()
+    expect(page).to_have_url('http://ojtime.test/user/42')
 
     page.goto('http://ojtime.test/admin/problems')
     problem_tabs = page.get_by_role('navigation', name='题库管理')

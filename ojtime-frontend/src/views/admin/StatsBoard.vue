@@ -410,10 +410,15 @@ function refresh() {
     <!-- 学生详情抽屉 -->
     <el-drawer
       v-model="drawerVisible"
-      :title="detail ? `${detail.realname || detail.username} 的进度` : '学生详情'"
       size="60%"
       destroy-on-close
     >
+      <template #header="{ titleId, titleClass }">
+        <span :id="titleId" :class="titleClass">
+          <template v-if="detail"><UserName :user-id="detail.userId" :name="detail.realname || detail.username" plain /> 的进度</template>
+          <template v-else>学生详情</template>
+        </span>
+      </template>
       <div v-loading="detailLoading" class="detail">
         <template v-if="detail">
           <div class="detail-head">

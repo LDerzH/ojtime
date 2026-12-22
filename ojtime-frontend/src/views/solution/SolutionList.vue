@@ -400,8 +400,10 @@ onMounted(async () => {
         type="success"
         :closable="false"
         show-icon
-        :title="filterAuthorName ? `正在查看 ${filterAuthorName} 的题解` : '正在查看该用户的题解'"
       >
+        <template #title>
+          正在查看 <UserName :user-id="targetUid" :name="filterAuthorName" fallback="该用户" plain /> 的题解
+        </template>
         <template #default>
           <a class="prob-reset" @click="clearAuthorFilter">清除作者筛选</a>
         </template>

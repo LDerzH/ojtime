@@ -8,7 +8,6 @@ import { listClazz } from '@/api/clazz'
 import { searchUsers } from '@/api/message'
 import type { ClazzListItemVO, RecordDetailVO } from '@/types/api'
 import StatusTag from '@/components/StatusTag.vue'
-import RLink from '@/components/RLink.vue'
 import { useUserStore } from '@/stores/user'
 
 defineOptions({ name: 'MyRecords' })
@@ -444,7 +443,7 @@ onMounted(() => {
       </el-form>
 
       <div v-if="viewingOther" class="scope-hint">
-        <span>正在查看 <b>{{ viewingLabel }}</b> 的提交记录</span>
+        <span>正在查看 <b><UserName :user-id="targetUid" :name="viewingLabel" plain /></b> 的提交记录</span>
         <el-button link type="primary" size="small" @click="backToMine">返回我的提交</el-button>
       </div>
 
@@ -479,13 +478,8 @@ onMounted(() => {
         <el-table v-if="items.length" v-loading="loading" :data="items" stripe @row-click="goDetail">
           <el-table-column label="提交人" width="140" show-overflow-tooltip>
             <template #default="{ row }">
-              <RLink
-                v-if="row.userId"
-                :to="`/user/${row.userId}`"
-                class="submitter-link"
-                :class="{ 'cheater': row.flaggedCheater }"
-                stop
-              ><UserName :user-id="row.userId" :name="row.realname || row.username || `#${row.userId}`" plain /></RLink>
+              <UserName v-if="row.userId" :user-id="row.userId" :name="row.realname || row.username || `#${row.userId}`"
+                class="submitter-link" :class="{ cheater: row.flaggedCheater }" plain />
               <span v-else class="oj-num">-</span>
             </template>
           </el-table-column>

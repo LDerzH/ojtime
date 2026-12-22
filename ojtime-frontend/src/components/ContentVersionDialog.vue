@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, nextTick, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { RefreshLeft, View } from '@element-plus/icons-vue'
@@ -198,7 +199,7 @@ defineExpose({ open })
         </template>
       </el-table-column>
       <el-table-column label="操作人" width="140">
-        <template #default="{ row }">{{ row.operatorName || '-' }}</template>
+        <template #default="{ row }"><UserName :user-id="row.operatorId" :name="row.operatorName || '-'" plain /></template>
       </el-table-column>
       <el-table-column label="时间" width="170">
         <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
@@ -238,7 +239,7 @@ defineExpose({ open })
         <el-tag size="small" :type="actionTag(selected.action)" effect="plain">
           {{ actionLabel(selected.action) }}
         </el-tag>
-        <span class="ver-detail-meta">{{ selected.operatorName || '-' }} · {{ formatDateTime(selected.createdAt) }}</span>
+        <span class="ver-detail-meta"><UserName :user-id="selected.operatorId" :name="selected.operatorName || '-'" plain /> · {{ formatDateTime(selected.createdAt) }}</span>
       </div>
       <p v-if="selected.title" class="ver-detail-subject">标题：{{ selected.title }}</p>
       <el-tabs v-model="tab">

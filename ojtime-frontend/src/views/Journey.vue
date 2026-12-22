@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { randomUuid } from '@/utils/uuid'
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -91,7 +92,7 @@ onMounted(()=>run('读取',refresh))
 <label>从题库补选 <span class="inline"><el-input v-model="query" placeholder="输入题号或题名"/><el-button @click="run('搜索题目',search)">查找</el-button></span></label>
 <label>公共题单 <el-select v-model="common" multiple filterable placeholder="从下方题库池中选择题（已加载全部公开题）"><el-option v-for="p in pool" :key="p.id" :value="p.id" :label="p.pid+' '+p.title"/></el-select></label>
 <p v-if="pool.length" class="hint">已加载 {{ pool.length }} 道可选题目</p>
-<div v-for="s in roster.filter(x=>selected.includes(x.id))" :key="s.id" class="personal"><strong>{{s.username}}</strong>
+<div v-for="s in roster.filter(x=>selected.includes(x.id))" :key="s.id" class="personal"><strong><UserName :user-id="s.id" :name="s.username" plain /></strong>
 <el-button v-if="!overrides[s.id]" link @click="overrides[s.id]=[...common]">单独换题</el-button>
 <template v-else><el-select v-model="overrides[s.id]" multiple filterable><el-option v-for="p in pool" :key="p.id" :value="p.id" :label="p.pid+' '+p.title"/></el-select><el-button link @click="delete overrides[s.id]">恢复公共题单</el-button></template></div>
 <footer><el-button @click="creating=false">返回</el-button><el-button type="primary" :disabled="!selected.length || !scope.trim() || !selected.every(id=>(overrides[id]??common).length)" @click="run('发布摸底',assign)">发布并开始计时</el-button></footer>
@@ -99,7 +100,7 @@ onMounted(()=>run('读取',refresh))
 <template v-else-if="detail">
 <el-button link @click="detail=undefined;draft=undefined;run('刷新',refresh)">← 返回全部训练</el-button>
 <section><header><h2>{{detail.assignment.scope}}</h2><el-tag>{{status(detail.assignment)}}</el-tag></header>
-<p>{{detail.assignment.username}} · 截止 {{new Date(detail.assignment.end_at).toLocaleString()}}</p>
+<p><UserName :user-id="detail.assignment.student_id" :name="detail.assignment.username" plain /> · 截止 {{new Date(detail.assignment.end_at).toLocaleString()}}</p>
 <router-link :to="'/contests/'+detail.assignment.contest_id">进入摸底作业</router-link>
 <el-button v-if="!detail.assignment.finished && detail.assignment.student_id===user.userInfo?.id" link @click="run('交卷',finish)">提前交卷</el-button>
 <el-button link @click="run('刷新进度',()=>load(detail!.assignment.contest_id))">刷新进度</el-button>
@@ -124,7 +125,7 @@ onMounted(()=>run('读取',refresh))
 <el-button v-if="detail.assignment.student_id===user.userInfo?.id && !p.help_reported" link @click="run('记录帮助',async()=>{const id=detail!.assignment.contest_id;await post('/'+id+'/help/'+p.id);await load(id)})">我参考了其他资料</el-button>
 </div></article></section>
 </template>
-<section v-else><h2>{{teacher?'学生训练记录':'我的学习路线'}}</h2><p v-if="!rows.length">{{teacher?'还没有训练记录，可以先安排一次摸底。':'老师发给你的摸底和学习路线将显示在这里。'}}</p><button v-for="a in rows" :key="a.contest_id" class="entry" @click="run('读取路线',()=>open(a.contest_id))"><b>{{a.scope}}</b><span>{{a.username}} · {{status(a)}}</span></button></section>
+<section v-else><h2>{{teacher?'学生训练记录':'我的学习路线'}}</h2><p v-if="!rows.length">{{teacher?'还没有训练记录，可以先安排一次摸底。':'老师发给你的摸底和学习路线将显示在这里。'}}</p><button v-for="a in rows" :key="a.contest_id" class="entry" @click="run('读取路线',()=>open(a.contest_id))"><b>{{a.scope}}</b><span><UserName :user-id="a.student_id" :name="a.username" plain no-profile /> · {{status(a)}}</span></button></section>
 </main></template>
 <style scoped>
 .journey{max-width:900px;margin:24px auto;padding:0 16px;color:var(--el-text-color-primary)}header,footer,.inline,.item,.personal{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between}section,article{padding:20px;margin:16px 0;border:1px solid var(--el-border-color);border-radius:10px}h1,h2,h3{margin:.3em 0 .6em}label{display:grid;gap:5px;margin:12px 0}.inline .el-input{flex:1}.personal,.item,footer{margin-top:12px}.entry{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 6px;width:100%;border:0;border-bottom:1px solid var(--el-border-color);background:transparent;color:inherit;cursor:pointer}small,.item span{color:var(--el-text-color-secondary)}table{width:100%;margin-top:16px;text-align:left}td,th{padding:6px}a{color:var(--el-color-primary)}.material{white-space:pre-wrap}

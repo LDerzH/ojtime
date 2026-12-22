@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { defineAsyncComponent, computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ackForceNotice, listPendingForceNotices, type ForceNoticeVO } from '@/api/forceNotice'
@@ -160,7 +161,7 @@ const levelClass = computed(() =>
     </div>
 
     <div class="fn-meta">
-      <span>{{ current?.senderName }}</span>
+      <span><UserName :user-id="current?.senderId" :name="current?.senderName" plain /></span>
       <span v-if="queue.length > 1" class="fn-more">
         还有 {{ queue.length - 1 }} 条待确认
       </span>

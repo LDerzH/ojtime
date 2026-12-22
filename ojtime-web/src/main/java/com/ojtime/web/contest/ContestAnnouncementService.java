@@ -341,6 +341,7 @@ public class ContestAnnouncementService {
         vo.setTitle(a.getTitle());
         vo.setContent(a.getContent());
         vo.setUrgent(Boolean.TRUE.equals(a.getIsUrgent()));
+        vo.setSenderId(a.getSenderId() != null && names.containsKey(a.getSenderId()) ? a.getSenderId() : null);
         vo.setSenderName(names.getOrDefault(a.getSenderId(), "系统"));
         vo.setCreatedAt(a.getCreatedAt());
         return vo;

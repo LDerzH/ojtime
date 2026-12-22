@@ -985,7 +985,7 @@ onMounted(() => {
           </el-table-column>
           <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip />
           <el-table-column label="操作人" width="120">
-            <template #default="{ row }">{{ row.operatorName || (row.operatorId ? '#' + row.operatorId : '-') }}</template>
+            <template #default="{ row }"><UserName :user-id="row.operatorId" :name="row.operatorName || (row.operatorId ? '#' + row.operatorId : '-')" plain /></template>
           </el-table-column>
         </el-table>
         <el-pagination

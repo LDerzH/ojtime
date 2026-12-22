@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
@@ -152,7 +153,9 @@ onMounted(load)
           </template>
         </el-table-column>
         <el-table-column prop="problemCount" label="题数" width="90" align="right" class-name="oj-num" />
-        <el-table-column prop="ownerUsername" label="创建者" width="130" />
+        <el-table-column prop="ownerUsername" label="创建者" width="130">
+          <template #default="{ row }"><UserName :user-id="row.ownerId" :name="row.ownerUsername" fallback="—" plain /></template>
+        </el-table-column>
         <el-table-column label="创建时间" width="160">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Search, Refresh, Setting, Plus, Filter } from '@element-plus/icons-vue'
@@ -430,14 +431,8 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="上传者" width="130">
           <template #default="{ row }">
-            <router-link
-              v-if="row.ownerName"
-              class="owner-link"
-              :to="`/user/${row.ownerId}`"
-              @click.stop
-            >
-              {{ row.ownerRealname || row.ownerName }}
-            </router-link>
+            <UserName v-if="row.ownerName" :user-id="row.ownerId" :name="row.ownerRealname || row.ownerName"
+              class="owner-link" plain />
             <span v-else class="muted">-</span>
           </template>
         </el-table-column>

@@ -167,7 +167,9 @@ public class ClazzService {
             item.setMemberCount(countMembers(c.getId()));
             item.setStudentCount(studentUserIds(c.getId()).size());
             item.setMyRole(myRoleLabel(c, cu, staffIds));
-            item.setTeacherUsernames(teacherUsernamesOf(c, staffIds));
+            var teachers = teachersOf(c, staffIds);
+            item.setTeachers(teachers);
+            item.setTeacherUsernames(teachers.stream().map(ClazzListItemVO.Teacher::username).toList());
             item.setCreatedAt(c.getCreatedAt());
             vo.getItems().add(item);
         }
@@ -724,16 +726,16 @@ public class ClazzService {
      *
      * <p>创建者不再特判计入——创建者需确实作为成员在班内才显示（口径：创建者不强制为成员）。</p>
      */
-    private List<String> teacherUsernamesOf(Clazz clazz, Set<Long> staffIds) {
-        List<String> out = new ArrayList<>();
+    private List<ClazzListItemVO.Teacher> teachersOf(Clazz clazz, Set<Long> staffIds) {
+        List<ClazzListItemVO.Teacher> out = new ArrayList<>();
         for (ClazzMember m : clazzMemberMapper.selectList(new LambdaQueryWrapper<ClazzMember>()
                 .eq(ClazzMember::getClazzId, clazz.getId()))) {
             if (m.getUserId() == null || !staffIds.contains(m.getUserId())) {
                 continue;
             }
             User u = userMapper.selectById(m.getUserId());
-            if (u != null && !out.contains(u.getUsername())) {
-                out.add(u.getUsername());
+            if (u != null) {
+                out.add(new ClazzListItemVO.Teacher(u.getId(), u.getUsername()));
             }
         }
         return out;

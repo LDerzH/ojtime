@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 /**
  * 管理员修改用户用户名弹窗（145）。
  *
@@ -70,7 +71,7 @@ defineExpose({ open })
   <el-dialog v-model="visible" title="修改用户名" width="440px" destroy-on-close>
     <template v-if="target">
       <p class="rename-target">
-        用户：<b class="oj-mono">{{ target.username }}</b>
+        用户：<b class="oj-mono"><UserName :user-id="target.id" :name="target.username" plain /></b>
         <span class="muted">（管理员修改：不扣哇点、不受冷却限制）</span>
       </p>
       <el-form

@@ -34,7 +34,7 @@ defineExpose({ open })
         <template #title>被跳过的用户（角色未改动）</template>
         <ul class="batch-skip-list">
           <li v-for="(s, i) in batchRoleResult.skipped" :key="i">
-            {{ s.username || ('#' + s.userId) }}：{{ s.reason }}
+            <UserName :user-id="s.userId" :name="s.username || ('#' + s.userId)" plain />：{{ s.reason }}
           </li>
         </ul>
       </el-alert>

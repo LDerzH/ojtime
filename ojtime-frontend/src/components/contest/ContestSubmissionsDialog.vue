@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import UserName from '@/components/UserName.vue'
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { RefreshRight } from '@element-plus/icons-vue'
 import { listRecords } from '@/api/record'
@@ -24,7 +23,6 @@ const props = defineProps<{
 }>()
 
 const visible = ref(false)
-const router = useRouter()
 const loading = ref(false)
 const items = ref<RecordDetailVO[]>([])
 const total = ref(0)
@@ -95,11 +93,6 @@ async function handleRejudge() {
   }
 }
 
-/** 点击提交人 → 跳个人主页（阶段182） */
-function goUser(id: number) {
-  router.push(`/user/${id}`)
-}
-
 defineExpose({ open })
 </script>
 
@@ -114,13 +107,8 @@ defineExpose({ open })
     <el-table v-loading="loading" :data="items" stripe size="small" max-height="60vh" @row-click="showDetail">
       <el-table-column label="提交人" width="140" show-overflow-tooltip>
         <template #default="{ row }">
-          <el-link
-            v-if="row.userId"
-            type="primary"
-            :underline="false"
-            class="submitter-link"
-            @click.stop="goUser(row.userId)"
-          ><UserName :user-id="row.userId" :name="row.realname || row.username || `#${row.userId}`" plain /></el-link>
+          <UserName v-if="row.userId" :user-id="row.userId" :name="row.realname || row.username || `#${row.userId}`"
+            class="submitter-link" plain />
           <span v-else class="oj-num">-</span>
         </template>
       </el-table-column>

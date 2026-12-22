@@ -45,19 +45,19 @@ public class FileRefService {
 
         for (Map<String, Object> r : mapper.selectDiscussionRefs(fileId)) {
             add(out, seen, FileRefIndex.DISCUSSION, num(r.get("ref_id")),
-                    str(r.get("title")), str(r.get("author")), null);
+                    str(r.get("title")), str(r.get("author")), authorId(r), null);
         }
         for (Map<String, Object> r : mapper.selectDiscussionReplyRefs(fileId)) {
             add(out, seen, FileRefIndex.DISCUSSION, num(r.get("ref_id")),
-                    str(r.get("title")), str(r.get("author")), "回复");
+                    str(r.get("title")), str(r.get("author")), authorId(r), "回复");
         }
         for (Map<String, Object> r : mapper.selectAnnouncementRefs(fileId)) {
             add(out, seen, FileRefIndex.ANNOUNCEMENT, num(r.get("ref_id")),
-                    str(r.get("title")), str(r.get("author")), null);
+                    str(r.get("title")), str(r.get("author")), authorId(r), null);
         }
         for (Map<String, Object> r : mapper.selectSolutionRefs(fileId)) {
             add(out, seen, FileRefIndex.SOLUTION, num(r.get("ref_id")),
-                    str(r.get("title")), str(r.get("author")), null);
+                    str(r.get("title")), str(r.get("author")), authorId(r), null);
         }
         for (Map<String, Object> r : mapper.selectProblemRefs(fileId)) {
             long id = num(r.get("ref_id"));
@@ -72,6 +72,7 @@ public class FileRefService {
                 vo.setTitle(str(r.get("title")));
                 vo.setUrl(url);
                 vo.setAuthorName(str(r.get("author")));
+                vo.setAuthorId(authorId(r));
                 out.add(vo);
             }
         }
@@ -83,18 +84,18 @@ public class FileRefService {
             if (realname != null && !realname.isBlank()) {
                 title = title + "（" + realname + "）";
             }
-            add(out, seen, FileRefIndex.AVATAR, uid, title, null, null);
+            add(out, seen, FileRefIndex.AVATAR, uid, title, null, null, null);
         }
         for (Map<String, Object> r : mapper.selectPmRefs(fileId)) {
             long mid = num(r.get("ref_id"));
             String from = str(r.get("from_name"));
             String to = str(r.get("to_name"));
             String title = (from == null ? "未知" : from) + " 与 " + (to == null ? "未知" : to) + " 的私信";
-            add(out, seen, FileRefIndex.PM, mid, title, from, null);
+            add(out, seen, FileRefIndex.PM, mid, title, from, authorId(r), null);
         }
         for (Map<String, Object> r : mapper.selectBannerRefs(fileId)) {
             add(out, seen, FileRefIndex.BANNER, num(r.get("ref_id")),
-                    str(r.get("title")), null, null);
+                    str(r.get("title")), null, null, null);
         }
         return out;
     }
@@ -121,7 +122,7 @@ public class FileRefService {
     // ------------------------------------------------------------------
 
     private static void add(List<FileRefVO> out, Set<String> seen, String type, long id,
-                            String title, String author, String via) {
+                            String title, String author, Long authorId, String via) {
         String url = FileRefIndex.urlOf(type, id, null);
         if (url == null) {
             return;
@@ -136,8 +137,13 @@ public class FileRefService {
         vo.setTitle(title);
         vo.setUrl(url);
         vo.setAuthorName(author);
+        vo.setAuthorId(authorId);
         vo.setVia(via);
         out.add(vo);
+    }
+
+    private static Long authorId(Map<String, Object> row) {
+        return row.get("author_id") instanceof Number id ? id.longValue() : null;
     }
 
     private static long num(Object o) {

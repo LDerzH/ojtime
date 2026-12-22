@@ -393,7 +393,7 @@ onMounted(() => {
     <el-dialog v-model="approveVisible" title="通过实名认证" width="520px" destroy-on-close>
       <el-form :model="approveForm" label-width="96px">
         <el-form-item label="用户名">
-          <span>{{ approveTarget?.username }}</span>
+          <span><UserName :user-id="approveTarget?.userId" :name="approveTarget?.username" plain /></span>
         </el-form-item>
         <el-form-item label="真实姓名">
           <el-input v-model="approveForm.realname" placeholder="真实姓名" maxlength="32" />
@@ -424,7 +424,7 @@ onMounted(() => {
 
     <!-- 拒绝 dialog -->
     <el-dialog v-model="rejectVisible" title="拒绝实名认证" width="480px" destroy-on-close>
-      <p class="reject-user">用户：{{ rejectTarget?.username }}（{{ rejectTarget?.realname || '未填姓名' }}）</p>
+      <p class="reject-user">用户：<UserName :user-id="rejectTarget?.userId" :name="rejectTarget?.username" plain />（{{ rejectTarget?.realname || '未填姓名' }}）</p>
       <ReasonPresets :presets="moderationReasons.realname" @select="rejectReason = $event" />
       <el-input
         v-model="rejectReason"

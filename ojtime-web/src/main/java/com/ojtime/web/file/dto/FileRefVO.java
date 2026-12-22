@@ -24,6 +24,7 @@ public class FileRefVO {
 
     /** 作者/归属用户名（无则 null） */
     private String authorName;
+    private Long authorId;
 
     /** 补充说明（仅「回复」来源时 = 「回复」；其余 null） */
     private String via;

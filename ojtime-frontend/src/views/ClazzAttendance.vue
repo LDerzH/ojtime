@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useVisibleRefresh } from '@/composables/useVisibleRefresh'
@@ -546,8 +547,8 @@ onBeforeUnmount(() => {
           <li v-for="leave in reviewLeaves" :key="leave.id" class="leave-review-item">
             <div class="leave-review-summary">
               <div>
-                <strong>{{ leave.realname || leave.username }}</strong>
-                <small v-if="leave.realname">{{ leave.username }}</small>
+                <strong><UserName :user-id="leave.userId" :name="leave.realname || leave.username" plain /></strong>
+                <small v-if="leave.realname"><UserName :user-id="leave.userId" :name="leave.username" plain /></small>
               </div>
               <el-tag :type="leaveTypes[leave.status]" round>{{ leaveLabels[leave.status] }}</el-tag>
             </div>

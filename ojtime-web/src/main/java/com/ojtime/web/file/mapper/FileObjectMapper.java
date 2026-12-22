@@ -42,7 +42,7 @@ public interface FileObjectMapper extends BaseMapper<FileObject> {
     // ------------------------------------------------------------------
 
     /** 讨论帖正文引用该图。返回列：ref_id / title / author。 */
-    @Select("SELECT d.id AS ref_id, d.title AS title, u.username AS author " +
+    @Select("SELECT d.id AS ref_id, d.title AS title, u.username AS author, u.id AS author_id " +
             "FROM discussion d LEFT JOIN users u ON u.id = d.author_id " +
             "WHERE d.deleted = false " +
             "AND d.content ~ ('/api/files/' || #{fileId}::text || '([^0-9]|$)') " +
@@ -50,7 +50,7 @@ public interface FileObjectMapper extends BaseMapper<FileObject> {
     List<Map<String, Object>> selectDiscussionRefs(@Param("fileId") long fileId);
 
     /** 讨论回复正文引用该图（返回所属讨论，跳转仍到该讨论）。返回列：ref_id（讨论 id）/ title / author。 */
-    @Select("SELECT d.id AS ref_id, d.title AS title, u.username AS author " +
+    @Select("SELECT d.id AS ref_id, d.title AS title, u.username AS author, u.id AS author_id " +
             "FROM discussion_reply r JOIN discussion d ON d.id = r.discussion_id " +
             "LEFT JOIN users u ON u.id = r.author_id " +
             "WHERE r.deleted = false AND d.deleted = false " +
@@ -59,14 +59,14 @@ public interface FileObjectMapper extends BaseMapper<FileObject> {
     List<Map<String, Object>> selectDiscussionReplyRefs(@Param("fileId") long fileId);
 
     /** 公告正文引用该图。返回列：ref_id / title / author。 */
-    @Select("SELECT a.id AS ref_id, a.title AS title, u.username AS author " +
+    @Select("SELECT a.id AS ref_id, a.title AS title, u.username AS author, u.id AS author_id " +
             "FROM announcement a LEFT JOIN users u ON u.id = a.owner_id " +
             "WHERE a.content ~ ('/api/files/' || #{fileId}::text || '([^0-9]|$)') " +
             "ORDER BY a.id DESC")
     List<Map<String, Object>> selectAnnouncementRefs(@Param("fileId") long fileId);
 
     /** 题解正文引用该图。返回列：ref_id / title / author。 */
-    @Select("SELECT s.id AS ref_id, s.title AS title, u.username AS author " +
+    @Select("SELECT s.id AS ref_id, s.title AS title, u.username AS author, u.id AS author_id " +
             "FROM solution s LEFT JOIN users u ON u.id = s.author_id " +
             "WHERE s.deleted = false " +
             "AND s.content ~ ('/api/files/' || #{fileId}::text || '([^0-9]|$)') " +
@@ -74,7 +74,7 @@ public interface FileObjectMapper extends BaseMapper<FileObject> {
     List<Map<String, Object>> selectSolutionRefs(@Param("fileId") long fileId);
 
     /** 题面引用该图。返回列：ref_id / pid / title / author（路由用 pid）。 */
-    @Select("SELECT p.id AS ref_id, p.pid AS pid, p.title AS title, u.username AS author " +
+    @Select("SELECT p.id AS ref_id, p.pid AS pid, p.title AS title, u.username AS author, u.id AS author_id " +
             "FROM problem p LEFT JOIN users u ON u.id = p.owner_id " +
             "WHERE p.deleted = false " +
             "AND p.content ~ ('/api/files/' || #{fileId}::text || '([^0-9]|$)') " +
@@ -87,7 +87,7 @@ public interface FileObjectMapper extends BaseMapper<FileObject> {
     List<Map<String, Object>> selectAvatarRefs(@Param("fileId") long fileId);
 
     /** 私信正文引用该图。返回列：ref_id（消息 id）/ from_name / to_name。 */
-    @Select("SELECT m.id AS ref_id, fu.username AS from_name, tu.username AS to_name " +
+    @Select("SELECT m.id AS ref_id, fu.username AS from_name, fu.id AS author_id, tu.username AS to_name " +
             "FROM pm_message m " +
             "LEFT JOIN users fu ON fu.id = m.from_id " +
             "LEFT JOIN users tu ON tu.id = m.to_id " +

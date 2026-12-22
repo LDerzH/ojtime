@@ -551,7 +551,7 @@ onMounted(load)
     <!-- 禁言历史详情 -->
     <el-dialog v-model="detailVisible" title="禁言历史" width="720px">
       <p class="dialog-target">
-        用户：<b class="oj-num">{{ detailUser?.username }}</b>
+        用户：<b class="oj-num"><UserName :user-id="detailUser?.id" :name="detailUser?.username" plain /></b>
         <span class="muted">（#{{ detailUser?.id }}）</span>
       </p>
       <el-table
@@ -563,7 +563,7 @@ onMounted(load)
       >
         <el-table-column label="禁言人" width="110" show-overflow-tooltip>
           <template #default="{ row }">
-            {{ row.mutedByName || (row.mutedBy ? '#' + row.mutedBy : '-') }}
+            <UserName :user-id="row.mutedBy" :name="row.mutedByName || (row.mutedBy ? '#' + row.mutedBy : '-')" plain />
           </template>
         </el-table-column>
         <el-table-column label="来源" width="100">

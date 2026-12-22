@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 /**
  * 学生 × 知识点 单点明细抽屉（掌握表点格子打开）。
  *
@@ -151,10 +152,12 @@ void KP_LEVEL_OPTIONS
 <template>
   <el-drawer
     v-model="visible"
-    :title="`掌握明细 · ${studentName}`"
     size="560px"
     destroy-on-close
   >
+    <template #header="{ titleId, titleClass }">
+      <span :id="titleId" :class="titleClass">掌握明细 · <UserName :user-id="studentId" :name="studentName" plain /></span>
+    </template>
     <div v-loading="loading" class="kp-drawer">
       <template v-if="detail">
         <el-card shadow="never" class="block">

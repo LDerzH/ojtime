@@ -37,7 +37,6 @@ import {
   searchEmoji,
   type EmojiItem,
 } from '@/constants/emojis'
-import RLink from '@/components/RLink.vue'
 import { limitOf } from '@/composables/useContentLimits'
 import { formatUnread } from '@/composables/usePmUnread'
 import {
@@ -1032,11 +1031,9 @@ watch(
             <div class="thread-top">
               <span class="thread-name-wrap">
                 <el-icon v-if="c.type === 'group'" class="thread-group-icon" title="群聊"><UserFilled /></el-icon>
-                <span class="thread-name">{{
-                  c.type === 'group'
-                    ? c.title
-                    : c.otherRealname || c.otherUsername
-                }}</span>
+                <span v-if="c.type === 'group'" class="thread-name">{{ c.title }}</span>
+                <UserName v-else :user-id="c.otherUserId" :name="c.otherRealname || c.otherUsername"
+                  class="thread-name" plain no-profile />
                 <el-tag v-if="c.type === 'group'" size="small" type="success" effect="plain" class="thread-group-tag">
                   群·{{ c.memberCount }}人
                 </el-tag>
@@ -1060,9 +1057,9 @@ watch(
         <template v-if="activeUserId || activeConvId">
           <!-- 单聊头部 -->
           <div v-if="activeMode === 'direct'" class="main-head">
-            <RLink :to="`/user/${activeUserId}`" class="main-name main-name-link" :title="'查看主页'">{{ activeName }}</RLink>
+            <UserName :user-id="activeUserId" :name="activeName" class="main-name main-name-link" plain />
             <span v-if="activeThread" class="main-sub">
-              与 {{ activeThread.otherUsername }} 的私信
+              与 <UserName :user-id="activeThread.otherUserId" :name="activeThread.otherUsername" plain /> 的私信
             </span>
           </div>
           <!-- 群聊头部 -->
@@ -1131,7 +1128,7 @@ watch(
               <div class="bubble">
                 <!-- 群聊：气泡上方显示发送者真名（自己的消息不重复显示） -->
                 <div v-if="activeMode === 'group' && m.fromId !== myId" class="bubble-sender">
-                  {{ senderName(m) }}
+                  <UserName :user-id="m.fromId" :name="senderName(m)" plain />
                 </div>
                 <div v-if="m.problemId" class="bubble-ref">
                   <router-link :to="problemLink(m)" class="bubble-ref-link">
@@ -1511,12 +1508,18 @@ watch(
 }
 
 .thread-name {
+  min-width: 0;
   font-size: 14px;
   font-weight: 600;
   color: var(--oj-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.thread-name :deep(.user-name-text) {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 未读气泡：红底白字 */

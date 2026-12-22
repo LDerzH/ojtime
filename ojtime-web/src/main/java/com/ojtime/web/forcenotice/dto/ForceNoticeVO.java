@@ -16,6 +16,7 @@ public class ForceNoticeVO {
 
     /** 发送者展示名（真实姓名优先，其次用户名） */
     private String senderName;
+    private Long senderId;
 
     /** all / clazz / user */
     private String targetType;
@@ -60,6 +61,14 @@ public class ForceNoticeVO {
 
     public void setContent(String content) {
         this.content = content;
+    }
+
+    public Long getSenderId() {
+        return senderId;
+    }
+
+    public void setSenderId(Long senderId) {
+        this.senderId = senderId;
     }
 
     public String getSenderName() {

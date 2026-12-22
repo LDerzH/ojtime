@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import AccountReviewHistory from '@/components/AccountReviewHistory.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -179,7 +180,7 @@ onMounted(async () => {
       <el-result icon="success" title="实名认证已通过">
         <template #extra>
           <div class="passed-info">
-            <div class="info-row"><span class="info-label">真实姓名</span><span class="info-value">{{ me?.realname || '-' }}</span></div>
+            <div class="info-row"><span class="info-label">真实姓名</span><span class="info-value"><UserName :user-id="me?.userId" :name="me?.realname" fallback="-" plain /></span></div>
             <div class="info-row"><span class="info-label">年级</span><span class="info-value">{{ me?.gradeName || '-' }}</span></div>
             <div class="info-row"><span class="info-label">班级</span><span class="info-value">{{ me?.clazzName || '未分班' }}</span></div>
             <div class="info-row"><span class="info-label">通过时间</span><span class="info-value">{{ formatDateTime(me?.reviewAt) }}</span></div>

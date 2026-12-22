@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref, watchEffect } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowLeft, Edit } from '@element-plus/icons-vue'
@@ -84,7 +85,7 @@ watchEffect(() => {
           <div class="training-desc">{{ training.description || '暂无描述' }}</div>
           <div class="training-meta">
             <span>完成进度：{{ training.completedCount }} / {{ training.problemCount }}</span>
-            <span>创建者：{{ training.ownerUsername }}</span>
+            <span>创建者：<UserName :user-id="training.ownerId" :name="training.ownerUsername" plain /></span>
             <span>创建时间：{{ formatDateTime(training.createdAt) }}</span>
           </div>
         </div>

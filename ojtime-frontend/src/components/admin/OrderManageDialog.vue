@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { moderationReasons } from '@/constants/moderationReasons'
 import { moderationPrompt } from '@/utils/moderationPrompt'
 import { reactive, ref } from 'vue'
@@ -234,7 +235,7 @@ defineExpose({ open })
     <el-table v-loading="loading" :data="items" stripe>
       <el-table-column label="用户" min-width="120">
         <template #default="{ row }">
-          {{ row.username || (row.userId ? '#' + row.userId : '-') }}
+          <UserName :user-id="row.userId" :name="row.username || (row.userId ? '#' + row.userId : '-')" plain />
         </template>
       </el-table-column>
       <el-table-column label="商品" min-width="150">

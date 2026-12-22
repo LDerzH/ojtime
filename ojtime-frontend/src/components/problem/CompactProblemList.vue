@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import MyStatusTag from '@/components/MyStatusTag.vue'
 import RLink from '@/components/RLink.vue'
 import type { ProblemListItemVO } from '@/types/api'
@@ -31,9 +32,7 @@ const kinds: Record<string, string> = {
       </div>
       <div class="meta stats">
         <span>AC {{ item.acCount ?? 0 }} / 尝试 {{ item.submitCount ?? 0 }}</span>
-        <RLink v-if="item.ownerName && item.ownerId" :to="`/user/${item.ownerId}`" class="owner">
-          {{ item.ownerRealname || item.ownerName }}
-        </RLink>
+        <UserName v-if="item.ownerName" :user-id="item.ownerId" :name="item.ownerRealname || item.ownerName" class="owner" plain />
       </div>
     </article>
   </section>

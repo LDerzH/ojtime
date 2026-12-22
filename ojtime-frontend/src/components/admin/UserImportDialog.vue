@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Upload } from '@element-plus/icons-vue'
@@ -50,6 +51,7 @@ const rowsView = computed(() => {
   if (!p) return []
   const rows: Array<{
     row: number
+    userId?: number | null
     username: string
     email?: string | null
     realname: string | null
@@ -61,7 +63,7 @@ const rowsView = computed(() => {
   }> = []
   for (const v of p.valid) rows.push({ ...v })
   for (const e of p.invalid) rows.push({ row: e.row, username: e.username, email: null, realname: null, grade: null, clazz: null, password: '', status: 'invalid', reason: e.reason })
-  for (const e of p.duplicates) rows.push({ row: e.row, username: e.username, email: null, realname: null, grade: null, clazz: null, password: '', status: 'duplicate', reason: e.reason })
+  for (const e of p.duplicates) rows.push({ row: e.row, userId: e.userId, username: e.username, email: null, realname: null, grade: null, clazz: null, password: '', status: 'duplicate', reason: e.reason })
   rows.sort((a, b) => a.row - b.row)
   return rows
 })
@@ -207,7 +209,9 @@ defineExpose({ open })
       class="import-table"
     >
       <el-table-column prop="row" label="行" width="56" align="center" />
-      <el-table-column prop="username" label="用户名" min-width="120" />
+      <el-table-column prop="username" label="用户名" min-width="120">
+        <template #default="{ row }"><UserName :user-id="row.userId" :name="row.username" fallback="" plain /></template>
+      </el-table-column>
       <el-table-column label="姓名" min-width="90">
         <template #default="{ row }">
           <span v-if="row.realname">{{ row.realname }}</span>
@@ -274,7 +278,7 @@ defineExpose({ open })
       </div>
       <ul v-if="result.failed.length" class="import-fail-list">
         <li v-for="(f, i) in result.failed" :key="i">
-          第 {{ f.row }} 行 {{ f.username || '(空)' }}：{{ f.reason }}
+          第 {{ f.row }} 行 <UserName :user-id="f.userId" :name="f.username" fallback="(空)" plain />：{{ f.reason }}
         </li>
       </ul>
       <ul v-if="result.warnings.length" class="import-warn-list">

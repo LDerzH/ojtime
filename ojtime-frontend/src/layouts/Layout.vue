@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import PageOutlet from '@/components/layout/PageOutlet.vue'
 import { computed, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
@@ -51,7 +52,7 @@ async function backToOwner() {
     <div v-if="userStore.isImpersonating" class="impersonate-bar">
       <span class="imp-dot" />
       <span class="imp-text">
-        正在以 <b>{{ userStore.userInfo?.username || '该用户' }}</b> 的身份浏览（站长代登）
+        正在以 <b><UserName :user-id="userStore.userInfo?.id" :name="userStore.userInfo?.username || '该用户'" plain /></b> 的身份浏览（站长代登）
       </span>
       <button class="imp-back" type="button" @click="backToOwner">
         返回站长账号

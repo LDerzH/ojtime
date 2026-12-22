@@ -95,7 +95,7 @@ public class UserImportImporter {
                 candidates.add(u);
             }
         }
-        Set<String> existing = existingUsernames(candidates);
+        Map<String, Long> existing = existingAccounts(candidates);
 
         // 预取库中已存在的邮箱（大小写不敏感；仅对格式合法的做查询）
         Set<String> emailCandidates = new LinkedHashSet<>();
@@ -136,11 +136,13 @@ public class UserImportImporter {
                 continue;
             }
             firstSeenLine.put(username, r.row);
-            if (existing.contains(username)) {
+            if (existing.containsKey(username)) {
                 String why = "用户名已存在";
                 item.setStatus("duplicate");
                 item.setReason(why);
-                vo.getDuplicates().add(new UserImportRowErrorVO(r.row, username, why));
+                var duplicate = new UserImportRowErrorVO(r.row, username, why);
+                duplicate.setUserId(existing.get(username));
+                vo.getDuplicates().add(duplicate);
                 continue;
             }
             // 邮箱（必填）唯一：大小写不敏感
@@ -203,15 +205,15 @@ public class UserImportImporter {
         return null;
     }
 
-    private Set<String> existingUsernames(Set<String> candidates) {
-        Set<String> out = new LinkedHashSet<>();
+    private Map<String, Long> existingAccounts(Set<String> candidates) {
+        Map<String, Long> out = new LinkedHashMap<>();
         if (candidates.isEmpty()) {
             return out;
         }
         List<User> found = userMapper.selectList(
                 new LambdaQueryWrapper<User>().in(User::getUsername, candidates));
         for (User u : found) {
-            out.add(u.getUsername());
+            out.put(u.getUsername(), u.getId());
         }
         return out;
     }

@@ -187,6 +187,7 @@ public class PasteService {
         if (p.getUserId() != null) {
             User u = userMapper.selectById(p.getUserId());
             if (u != null) {
+                vo.setOwnerId(u.getId());
                 vo.setOwnerName(u.getUsername());
             }
         }

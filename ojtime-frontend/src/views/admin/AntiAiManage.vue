@@ -359,7 +359,7 @@ onMounted(load)
       <el-table-column label="撤销信息" width="180" v-if="query.status === 'revoked' || query.status === 'all'">
         <template #default="{ row }">
           <div v-if="row.revoked" class="revoke-info">
-            <div class="revoke-by">{{ row.revokedByUsername || '管理员 #' + row.revokedBy }}</div>
+            <div class="revoke-by"><UserName :user-id="row.revokedBy" :name="row.revokedByUsername || '管理员 #' + row.revokedBy" plain /></div>
             <div class="revoke-time">{{ formatDateTime(row.revokedAt!) }}</div>
             <div v-if="row.revokeReason" class="revoke-reason" :title="row.revokeReason">
               {{ row.revokeReason }}

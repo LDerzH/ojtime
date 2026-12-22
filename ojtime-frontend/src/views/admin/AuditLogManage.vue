@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
@@ -214,10 +215,7 @@ onMounted(() => {
         <!-- @vue-generic {AuditLogVO} -->
         <el-table-column label="操作人" min-width="130">
           <template #default="{ row }">
-            <router-link v-if="row.actorId" :to="`/user/${row.actorId}`" class="target-link">
-              {{ actorText(row) }}
-            </router-link>
-            <span v-else>{{ actorText(row) }}</span>
+            <UserName :user-id="row.actorId" :name="actorText(row)" :class="{ 'target-link': row.actorId }" plain />
           </template>
         </el-table-column>
         <el-table-column label="动作" min-width="180">
@@ -286,10 +284,8 @@ onMounted(() => {
         <el-descriptions :column="2" border size="small" class="detail-desc">
           <el-descriptions-item label="时间">{{ formatDateTime(detailRow.createdAt) }}</el-descriptions-item>
           <el-descriptions-item label="操作人">
-            <router-link v-if="detailRow.actorId" :to="`/user/${detailRow.actorId}`" class="target-link">
-              {{ actorText(detailRow) }} · #{{ detailRow.actorId }}
-            </router-link>
-            <span v-else>{{ actorText(detailRow) }}</span>
+            <UserName :user-id="detailRow.actorId" :name="actorText(detailRow)" :class="{ 'target-link': detailRow.actorId }" plain />
+            <span v-if="detailRow.actorId"> · #{{ detailRow.actorId }}</span>
           </el-descriptions-item>
           <el-descriptions-item label="动作">{{ detailRow.actionLabel }}（{{ detailRow.action }}）</el-descriptions-item>
           <el-descriptions-item label="结果">
@@ -309,9 +305,7 @@ onMounted(() => {
           <el-descriptions-item v-if="detailRow.relatedUsers?.length" label="相关用户" :span="2">
             <div v-for="person in detailRow.relatedUsers" :key="person.id">
               {{ person.relation }} ·
-              <router-link :to="`/user/${person.id}`" class="target-link">
-                {{ person.displayName || `用户 #${person.id}` }}
-              </router-link>
+              <UserName :user-id="person.id" :name="person.displayName || `用户 #${person.id}`" class="target-link" plain />
             </div>
           </el-descriptions-item>
           <el-descriptions-item label="原因或备注" :span="2">

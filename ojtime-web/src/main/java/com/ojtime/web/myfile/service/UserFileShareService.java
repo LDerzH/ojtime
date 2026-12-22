@@ -162,6 +162,7 @@ public class UserFileShareService {
         vo.setUploadedAt(f.getCreatedAt());
         vo.setExpireAt(s.getExpireAt());
         User u = userMapper.selectById(f.getOwnerId());
+        vo.setUploaderId(u == null ? null : u.getId());
         vo.setUploaderName(u == null ? null : u.getUsername());
         return vo;
     }

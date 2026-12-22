@@ -26,7 +26,7 @@ defineSlots<{ result(props: { row: T }): unknown; detail?(props: { row: T }): un
           <UserName :user-id="row.userId" :name="rankDisplayName(row)" hide-badges />
           <el-tag v-if="row.teacher" size="small" type="info" effect="plain">教师</el-tag>
           <small v-if="row.clazzName">{{ row.clazzName }}</small>
-          <small v-else-if="showAccount && row.realname">@{{ row.username }}</small>
+          <small v-else-if="showAccount && row.realname">@<UserName :user-id="row.userId" :name="row.username" plain /></small>
         </div>
         <div class="result"><slot name="result" :row="row" /></div>
       </div>

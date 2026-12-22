@@ -23,6 +23,7 @@ public class SharePublicInfoVO {
 
     /** 上传者用户名（不含真名，避免泄露） */
     private String uploaderName;
+    private Long uploaderId;
 
     /** 文件上传时间 */
     private OffsetDateTime uploadedAt;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { Download } from '@element-plus/icons-vue'
@@ -68,7 +69,7 @@ onMounted(async () => {
           <span class="dot">·</span>
           <span>{{ info.ext.toUpperCase() }}</span>
           <span class="dot">·</span>
-          <span>由 {{ info.uploaderName || '用户' }} 分享</span>
+          <span>由 <UserName :user-id="info.uploaderId" :name="info.uploaderName" fallback="用户" plain /> 分享</span>
         </div>
         <div class="meta sub">
           <span v-if="info.expireAt">有效期至 {{ formatDateTime(info.expireAt) }}</span>

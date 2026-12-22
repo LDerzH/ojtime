@@ -484,12 +484,8 @@ onBeforeUnmount(() => {
         <el-descriptions :column="descColumns" border class="result-desc">
           <el-descriptions-item label="语言">{{ languageLabel }}</el-descriptions-item>
           <el-descriptions-item label="提交人">
-            <RLink
-              v-if="record.userId"
-              :to="`/user/${record.userId}`"
-              class="submitter-link"
-              :title="`查看 ${record.realname || record.username || ''} 的主页`"
-            ><UserName :user-id="record.userId" :name="record.realname || record.username || '-'" plain /></RLink>
+            <UserName v-if="record.userId" :user-id="record.userId" :name="record.realname || record.username || '-'"
+              class="submitter-link" plain />
             <span v-else class="desc-empty">-</span>
           </el-descriptions-item>
           <el-descriptions-item label="提交时间">
@@ -663,7 +659,7 @@ onBeforeUnmount(() => {
             <span v-if="!h.blind" class="jh-score">{{ h.score }} 分</span>
             <span v-else class="jh-score jh-score-blind">得分未知</span>
             <span class="jh-meta">评测于 {{ formatDateTime(h.judgedAt) }}</span>
-            <span v-if="h.operatorName" class="jh-op">· 重测人 {{ h.operatorName }}</span>
+            <span v-if="h.operatorName" class="jh-op">· 重测人 <UserName :user-id="h.operatorId" :name="h.operatorName" plain /></span>
           </div>
           <div v-if="expandedIds.includes(h.id)" class="jh-cases">
             <div v-if="h.blind" class="jh-empty">比赛进行中，本次评测的逐点结果暂不可见</div>

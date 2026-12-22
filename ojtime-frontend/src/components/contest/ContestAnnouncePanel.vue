@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Bell, Document, Download, Upload, Delete, Refresh } from '@element-plus/icons-vue'
@@ -219,7 +220,7 @@ defineExpose({ loadAnnouncements, loadFiles })
               {{ a.title }}
             </span>
             <span class="ca-item-meta">
-              {{ a.senderName }} · {{ fmtTime(a.createdAt) }}
+              <UserName :user-id="a.senderId" :name="a.senderName" plain /> · {{ fmtTime(a.createdAt) }}
               <el-button
                 v-if="canManage"
                 :icon="Delete"

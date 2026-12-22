@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -280,7 +281,8 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="标题 / 名称" min-width="220">
           <template #default="{ row }">
-            <span>{{ row.title || '（无标题）' }}</span>
+            <UserName v-if="row.type === 'AVATAR'" :user-id="row.id" :name="row.title" plain />
+            <span v-else>{{ row.title || '（无标题）' }}</span>
             <el-tag v-if="row.via" size="small" type="warning" effect="plain" class="via-tag">
               {{ row.via }}
             </el-tag>
@@ -288,7 +290,7 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="作者" width="120">
           <template #default="{ row }">
-            <span v-if="row.authorName">{{ row.authorName }}</span>
+            <span v-if="row.authorName"><UserName :user-id="row.authorId" :name="row.authorName" plain /></span>
             <span v-else class="cell-muted">—</span>
           </template>
         </el-table-column>

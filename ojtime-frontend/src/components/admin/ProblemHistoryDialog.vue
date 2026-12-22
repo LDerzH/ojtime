@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { ref } from 'vue'
 import { listRejudgeLogs } from '@/api/record'
 import type { ProblemListItemVO, RejudgeLogVO } from '@/types/api'
@@ -62,7 +63,7 @@ defineExpose({ open })
         <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
       </el-table-column>
       <el-table-column label="操作者" width="130">
-        <template #default="{ row }">{{ row.operatorName || '-' }}</template>
+        <template #default="{ row }"><UserName :user-id="row.operatorId" :name="row.operatorName || '-'" plain /></template>
       </el-table-column>
       <el-table-column label="范围" width="90" align="center">
         <template #default="{ row }">

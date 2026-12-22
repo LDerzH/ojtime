@@ -27,7 +27,10 @@ const props = withDefaults(
     message?: boolean
     /** 是否被标记为 AI 作弊者：用户名显示为灰色 */
     flaggedCheater?: boolean
+    /** 精简展示，隐藏徽章。 */
     plain?: boolean
+    /** 外层已有交互时，由外层负责点击。 */
+    noProfile?: boolean
     hideBadges?: boolean
   }>(),
   { fallback: '匿名', message: false, flaggedCheater: false },
@@ -50,7 +53,7 @@ function goMessage() {
 }
 
 /** 是否可跳转个人主页（有 userId 即可） */
-const canProfile = computed(() => !!props.userId && !props.plain)
+const canProfile = computed(() => Number.isSafeInteger(props.userId) && (props.userId ?? 0) > 0 && !props.noProfile)
 
 const badgeStore = useBadgeStore()
 
@@ -142,7 +145,8 @@ watch(
   transition: color 0.15s;
 }
 
-.user-name-text.linkable:hover {
+.user-name-text.linkable:hover,
+.user-name-text.linkable:focus-visible {
   color: var(--oj-accent);
   text-decoration: underline;
   text-underline-offset: 2px;

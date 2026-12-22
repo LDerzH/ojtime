@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { setUserRoles } from '@/api/role'
@@ -47,7 +48,7 @@ defineExpose({ open })
   <el-dialog v-model="visible" title="分配角色" width="520px" destroy-on-close>
     <template v-if="target">
       <p class="role-target">
-        用户：<b class="oj-mono">{{ target.username }}</b>
+        用户：<b class="oj-mono"><UserName :user-id="target.id" :name="target.username" plain /></b>
         <span class="muted">{{ limited ? '（仅切换基础学生角色）' : '（可多选）' }}</span>
       </p>
       <el-checkbox-group v-model="selected" :max="limited ? 1 : undefined" class="role-checkbox-group">

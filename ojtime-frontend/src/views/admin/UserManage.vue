@@ -442,9 +442,7 @@ watch(() => route.query, load, { deep: true })
         <!-- @vue-generic {AdminUserVO} -->
         <el-table-column label="用户名" min-width="120" show-overflow-tooltip>
           <template #default="{ row }">
-            <a class="oj-num username-cell username-link" href="javascript:void(0)" @click="openUserDetail(row)">
-              <UserName :user-id="row.id" :name="row.username" plain />
-            </a>
+            <UserName :user-id="row.id" :name="row.username" class="oj-num username-cell" plain />
             <el-tag v-if="row.isOwner" size="small" type="danger" effect="plain" class="owner-tag">
               所有者
             </el-tag>
@@ -558,6 +556,9 @@ watch(() => route.query, load, { deep: true })
             <template v-else-if="userStore.can('mute.apply')">
               <el-button size="small" @click="openMuteDialog(row)">禁言</el-button>
             </template>
+            <el-button v-if="editingId !== row.id" size="small" link type="primary" @click="openUserDetail(row)">
+              详情
+            </el-button>
 
           </template>
         </el-table-column>
@@ -659,7 +660,7 @@ watch(() => route.query, load, { deep: true })
 
     <!-- 代实名 dialog：管理员替用户填写实名并直接通过 -->
     <el-dialog v-model="realnameDialogVisible" title="替 TA 实名认证" width="440px" append-to-body>
-      <div class="rn-target">目标用户：<b>{{ realnameForm.username }}</b>（ID {{ realnameForm.userId }}）</div>
+      <div class="rn-target">目标用户：<b><UserName :user-id="realnameForm.userId" :name="realnameForm.username" plain /></b>（ID {{ realnameForm.userId }}）</div>
       <el-form label-width="88px" label-position="left">
         <el-form-item label="真实姓名" required>
           <el-input v-model="realnameForm.realname" placeholder="真实姓名" maxlength="64" />
@@ -751,16 +752,6 @@ watch(() => route.query, load, { deep: true })
 
 .username-cell {
   font-weight: 600;
-}
-
-.username-link {
-  color: var(--oj-accent);
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.username-link:hover {
-  text-decoration: underline;
 }
 
 .owner-tag {

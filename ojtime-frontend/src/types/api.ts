@@ -121,6 +121,7 @@ export interface FileRefVO {
   /** 前端路由（可直接 router.push） */
   url: string
   authorName: string | null
+  authorId?: number | null
   /** 补充说明（仅回复来源时 = 「回复」） */
   via: string | null
 }
@@ -1138,6 +1139,7 @@ export interface ClazzListItemVO {
   studentCount?: number
   /** 任课教师（创建者 + 班内教师/管理员）用户名列表（阶段68） */
   teacherUsernames?: string[]
+  teachers?: { userId: number; username: string }[]
   /** owner | teacher | student */
   myRole: string
   createdAt: string
@@ -1614,6 +1616,7 @@ export interface DiscussionReplyVO {
   parentId?: number | null
   /** 被回复者展示名；父回复已删/不存在时为 null */
   parentAuthorName?: string | null
+  parentAuthorId?: number | null
   /** 被回复内容摘要；父回复已删/不存在时为 null */
   parentExcerpt?: string | null
   /** 直接父回复已被删除（引用处显示「原回复已删除」） */
@@ -1802,6 +1805,7 @@ export interface SolutionReplyVO {
   parentId?: number | null
   /** 被回复者展示名；父回复已删/不存在时为 null */
   parentAuthorName?: string | null
+  parentAuthorId?: number | null
   /** 被回复内容摘要；父回复已删/不存在时为 null */
   parentExcerpt?: string | null
   createdAt: string
@@ -2607,6 +2611,7 @@ export interface UserImportRowVO {
 /** 校验不通过的行摘要 */
 export interface UserImportRowErrorVO {
   row: number
+  userId?: number | null
   username: string
   reason: string
 }
@@ -3330,6 +3335,7 @@ export interface SharePublicInfoVO {
   sizeBytes: number
   ext: string
   uploaderName: string | null
+  uploaderId?: number | null
   uploadedAt: string | null
   expireAt: string | null
 }
@@ -4090,6 +4096,7 @@ export interface PasteVO {
   /** 当前查看者是否为作者本人 */
   owner: boolean
   ownerName: string | null
+  ownerId?: number | null
 }
 
 /** 新建返回（PasteCreatedVO） */

@@ -13,6 +13,9 @@ public class UserImportRowErrorVO {
 
     private String username;
 
+    /** 仅当该用户名对应已存在的账号时返回。 */
+    private Long userId;
+
     /** 原因（非法 / 重复）。 */
     private String reason;
 

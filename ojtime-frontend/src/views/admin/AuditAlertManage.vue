@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Check, Refresh } from '@element-plus/icons-vue'
@@ -135,10 +136,7 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="目标人" min-width="130">
           <template #default="{ row }">
-            <router-link v-if="row.actorId" :to="`/user/${row.actorId}`" class="person-link">
-              {{ row.actorName || `用户 #${row.actorId}` }}
-            </router-link>
-            <span v-else>{{ row.actorName || '-' }}</span>
+            <UserName :user-id="row.actorId" :name="row.actorName || (row.actorId ? `用户 #${row.actorId}` : '-')" :class="{ 'person-link': row.actorId }" plain />
           </template>
         </el-table-column>
         <el-table-column label="计数" width="110">
@@ -201,18 +199,16 @@ onMounted(load)
           </el-descriptions-item>
           <el-descriptions-item label="规则">{{ detailRow.ruleLabel }}（{{ detailRow.rule }}）</el-descriptions-item>
           <el-descriptions-item label="目标人">
-            <router-link v-if="detailRow.actorId" :to="`/user/${detailRow.actorId}`" class="person-link">
-              {{ detailRow.actorName || '用户' }} · #{{ detailRow.actorId }}
-            </router-link>
-            <span v-else>{{ detailRow.actorName || '-' }}</span>
+            <UserName :user-id="detailRow.actorId" :name="detailRow.actorName || (detailRow.actorId ? '用户' : '-')" :class="{ 'person-link': detailRow.actorId }" plain />
+            <span v-if="detailRow.actorId"> · #{{ detailRow.actorId }}</span>
           </el-descriptions-item>
           <el-descriptions-item label="命中次数">{{ detailRow.alarmCount ?? '-' }}</el-descriptions-item>
           <el-descriptions-item label="阈值">{{ detailRow.threshold ?? '-' }}</el-descriptions-item>
           <el-descriptions-item label="统计窗口起">{{ formatDateTime(detailRow.windowStart) }}</el-descriptions-item>
           <el-descriptions-item label="统计窗口止">{{ formatDateTime(detailRow.windowEnd) }}</el-descriptions-item>
           <el-descriptions-item v-if="detailRow.acknowledged" label="处理人" :span="2">
-            <router-link v-if="detailRow.ackBy" :to="`/user/${detailRow.ackBy}`" class="person-link">用户 #{{ detailRow.ackBy }}</router-link>
-            <span v-else>-</span> · {{ formatDateTime(detailRow.ackAt) }}
+            <UserName :user-id="detailRow.ackBy" :name="detailRow.ackBy ? `用户 #${detailRow.ackBy}` : '-'" :class="{ 'person-link': detailRow.ackBy }" plain />
+            · {{ formatDateTime(detailRow.ackAt) }}
           </el-descriptions-item>
         </el-descriptions>
 

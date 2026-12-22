@@ -24,6 +24,7 @@ public class DiscussionReplyVO {
 
     /** 被回复者显示名（parentId 指向的回复作者）；父回复已删/不存在时为 null */
     private String parentAuthorName;
+    private Long parentAuthorId;
 
     /** 被回复内容摘要（截断，压平空白）；父回复已删/不存在时为 null */
     private String parentExcerpt;

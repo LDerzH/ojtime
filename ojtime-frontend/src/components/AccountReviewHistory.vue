@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { ref } from 'vue'
 import { listAccountReviewHistory, type AccountReviewEntry, type AccountReviewKind } from '@/api/moderationHistory'
 import { formatDateTime } from '@/utils/format'
@@ -50,7 +51,7 @@ defineExpose({ open })
     <div v-loading="loading">
       <el-table :data="entries" :empty-text="failed ? '审核记录加载失败' : '暂无审核记录'" max-height="440">
         <el-table-column v-if="admin" label="用户" min-width="110">
-          <template #default="{ row }">{{ row.username ?? '用户' }} #{{ row.userId }}</template>
+          <template #default="{ row }"><UserName :user-id="row.userId" :name="row.username ?? '用户'" plain /> #{{ row.userId }}</template>
         </el-table-column>
         <el-table-column v-if="kind === 'reply' || kind === 'pm'" label="编号" min-width="85">
           <template #default="{ row }">#{{ row.subjectId }}</template>
