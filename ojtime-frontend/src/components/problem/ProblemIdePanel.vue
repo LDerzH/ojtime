@@ -383,7 +383,8 @@ async function doSubmit() {
         : {}),
     })
     submitRecord.value = rec
-    ElMessage.success('提交成功，正在判题…')
+    if (rec.aiCanceled) ElMessage.warning('命中 AI 违规规则，本次提交已取消评测')
+    else ElMessage.success('提交成功，正在判题…')
     scheduleIfPending()
   } catch {
     // 错误提示由 request 拦截器统一弹出

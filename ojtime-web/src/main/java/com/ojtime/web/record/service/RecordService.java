@@ -128,7 +128,7 @@ public class RecordService {
     /**
      * 创建提交：校验题目、写 record（WAITING）、保存源码文件。
      *
-     * @return 新提交的详情（此时 status=WAITING）
+     * @return 新提交的详情（正常排队或已取消）
      */
     @Transactional
     public RecordDetailVO submit(SubmitRequest req) {
@@ -240,12 +240,8 @@ public class RecordService {
         recordMapper.updateById(record);
 
         // 防 AI 作弊检测：命中后记录并发送强制警告
-        boolean aiHit = antiAiService.detectAndPunish(
-                problem.getId(), record.getId(), user.getId(),
+        antiAiService.detectAndPunish(problem.getId(), record.getId(), user.getId(),
                 record.getContestId(), req.getCode());
-        if (aiHit) {
-            log.info("AI作弊检测命中，已标记作弊状态 record={} user={}", record.getId(), user.getId());
-        }
 
         // 阶段67：提交成功后清除本人该题的客观题作答草稿（跨设备同步的收尾）；失败不影响提交
         objectiveDraftService.clearQuietly(user.getId(), problem.getId());
@@ -273,6 +269,12 @@ public class RecordService {
             throw new AccessDeniedException("只能处理本人负责的作业或比赛成绩");
         }
         boolean wasCanceled = Boolean.TRUE.equals(record.getCanceled());
+        if (wasCanceled && antiAiService.hasActiveCancellation(id)) {
+            if (!canceled) {
+                throw new IllegalArgumentException("该提交因 AI 违规已取消，请先撤销对应的 AI 违规记录");
+            }
+            return getRecord(id);
+        }
         record.setCanceled(canceled);
         if (canceled) {
             if (!wasCanceled) {
@@ -407,6 +409,8 @@ public class RecordService {
         boolean owner = cu != null && record.getUserId().equals(cu.id());
         boolean staff = PermissionService.viewStaff(cu, PermKeys.RECORD_VIEW_STAFF);
         if (owner || staff) {
+            vo.setAiCanceled(Boolean.TRUE.equals(record.getCanceled())
+                    && antiAiService.hasActiveCancellation(record.getId()));
             vo.setCode(readCode(record));
             // 源码若来自「代码草稿」恢复（非用户真实提交时的版本），标记给前端提示
             vo.setCodeRestored(Integer.valueOf(1).equals(record.getCodeRestored()));
@@ -422,6 +426,12 @@ public class RecordService {
             }
         }
 
+        if (Boolean.TRUE.equals(vo.getAiCanceled())) {
+            vo.setCompilerMsg(null);
+            vo.setJudgedAt(null);
+            vo.setDataVersion(null);
+            return vo;
+        }
         for (RecordCase c : cases) {
             RecordCaseVO cvo = new RecordCaseVO();
             cvo.setCaseIdx(c.getCaseIdx());

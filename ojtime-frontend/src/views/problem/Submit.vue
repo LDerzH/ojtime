@@ -222,7 +222,8 @@ async function submitCodeAnswer() {
     })
     // 提交前确保草稿已存（记住最后一次提交的代码）
     saveCodeDraft(problem.value.id, language.value, code.value).catch(() => {})
-    ElMessage.success('提交成功，正在判题…')
+    if (record.aiCanceled) ElMessage.warning('命中 AI 违规规则，本次提交已取消评测')
+    else ElMessage.success('提交成功，正在判题…')
     router.push(`/records/${record.id}`)
   } catch {
     // 错误提示由 request 拦截器统一弹出
@@ -287,7 +288,8 @@ async function submitContestModeFile(file: File) {
       std: cppStd.value,
       optimize: cppOptimize.value,
     })
-    ElMessage.success('提交成功，正在判题…')
+    if (record.aiCanceled) ElMessage.warning('命中 AI 违规规则，本次提交已取消评测')
+    else ElMessage.success('提交成功，正在判题…')
     router.push(`/records/${record.id}`)
   } catch {
     // 错误提示由 request 拦截器统一弹出

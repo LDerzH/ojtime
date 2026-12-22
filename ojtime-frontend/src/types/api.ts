@@ -439,6 +439,7 @@ export interface RecordDetailVO {
   canManageScore?: boolean
   canceled?: boolean
   canceledAt?: string | null
+  aiCanceled?: boolean
   /** 最近一次重测时间（无重测时为 null） */
   lastRejudgeAt?: string | null
   cases: RecordCaseVO[]

@@ -8,7 +8,9 @@ import com.ojtime.web.antiai.service.AntiAiService;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.forcenotice.ForceNoticeService;
+import com.ojtime.web.record.entity.Record;
 import com.ojtime.web.record.entity.User;
+import com.ojtime.web.record.mapper.RecordMapper;
 import com.ojtime.web.record.mapper.UserMapper;
 import com.ojtime.web.role.RolePermissionResolver;
 import com.ojtime.web.setting.SystemSettingService;
@@ -25,12 +27,13 @@ import static org.mockito.Mockito.*;
 
 class AntiAiExemptionTest {
     private final AntiAiViolationMapper violations = mock(AntiAiViolationMapper.class);
+    private final RecordMapper records = mock(RecordMapper.class);
     private final UserMapper users = mock(UserMapper.class);
     private final SystemSettingService settings = mock(SystemSettingService.class);
     private final RolePermissionResolver roles = mock(RolePermissionResolver.class);
     private final ForceNoticeService notices = mock(ForceNoticeService.class);
     private final AntiAiService service = new AntiAiService(violations, settings, null, users,
-            null, null, null, null, null, roles, null, notices);
+            records, null, null, null, null, roles, null, notices);
 
     @Test
     void matchedTeacherAndAdministratorSubmissionsHaveNoSideEffects() {
@@ -40,18 +43,27 @@ class AntiAiExemptionTest {
 
         assertFalse(service.detectAndPunish(null, 6L, 3L, null, "int test_var;"));
         assertFalse(service.detectAndPunish(null, 7L, 4L, 8L, "int test_var;"));
-        verifyNoInteractions(violations, users, notices);
+        verifyNoInteractions(violations, users, notices, records);
     }
 
     @Test
-    void ordinaryStudentHitStillCreatesViolationAndNotice() {
+    void ordinaryStudentHitCancelsTheSubmissionBeforeNotifying() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "test"), User.class);
         when(settings.getRaw("antiai.defaultVar")).thenReturn("test_var");
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "test"), Record.class);
         when(roles.effectivePermissions(9L, null)).thenReturn(Set.of(PermKeys.PROBLEM_SUBMIT));
+        Record queued = new Record();
+        queued.setId(6L);
+        queued.setStatus("WAITING");
+        queued.setScore(0);
+        when(records.selectOne(any())).thenReturn(queued);
 
         assertTrue(service.detectAndPunish(null, 6L, 9L, null, "int test_var;"));
-        verify(violations).insert(any(AntiAiViolation.class));
-        verify(notices).createAsSystem(any(), isNull());
+        var ordered = inOrder(records, violations, notices);
+        ordered.verify(records).update(isNull(), any());
+        ordered.verify(violations).insert(argThat((AntiAiViolation row) ->
+                row.getRecordId().equals(6L) && row.getActionTaken().contains("取消本次提交")));
+        ordered.verify(notices).createAsSystem(any(), isNull());
     }
 
     @Test

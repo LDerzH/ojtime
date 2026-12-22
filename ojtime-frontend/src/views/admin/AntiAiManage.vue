@@ -24,8 +24,7 @@ function isCheaterExpired(row: AntiAiViolationVO) {
   return Date.parse(row.createdAt) + CHEATER_MARK_MS < Date.now()
 }
 
-/** 后端 AntiAiService.WEEKLY_MARK 的取值：「标记作弊者一周」 */
-const WEEKLY_MARK_TEXT = '标记作弊者一周'
+const restorableActions = new Set(['标记作弊者一周', '取消本次提交并标记作弊者一周'])
 
 const permissions = useUserStore()
 const canMark = computed(() => permissions.can('antiai.mark'))
@@ -392,7 +391,7 @@ onMounted(load)
             </el-button>
           </template>
           <el-button
-            v-else-if="row.revoked && row.actionTaken === WEEKLY_MARK_TEXT"
+            v-else-if="row.revoked && restorableActions.has(row.actionTaken ?? '')"
             type="primary"
             link
             size="small"
