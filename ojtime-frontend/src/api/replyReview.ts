@@ -10,11 +10,12 @@ import request from './request'
 export interface ReplyReviewItem {
   id: number
   discussionId: number
-  content: string
+  content: string | null
   authorId: number
   authorName: string | null
   reviewStatus: string
   reviewLabel: string | null
+  reviewReason: string | null
   reviewEngine: string | null
   createdAt: string
   reviewedAt: string | null
@@ -49,6 +50,6 @@ export function approveReplyReview(id: number) {
 }
 
 /** 驳回：保持隐藏 */
-export function rejectReplyReview(id: number) {
-  return request.post(`/admin/reply-reviews/${id}/reject`)
+export function rejectReplyReview(id: number, reason: string) {
+  return request.post(`/admin/reply-reviews/${id}/reject`, { reason })
 }

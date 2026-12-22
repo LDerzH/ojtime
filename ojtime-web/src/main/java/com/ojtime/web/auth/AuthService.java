@@ -593,6 +593,8 @@ public class AuthService {
                 : null);
         // 135 头像：有 avatar_file_id 时给出访问地址（未设置 = null）
         vo.setAvatarUrl(avatarUrlOf(user));
+        vo.setAvatarRejectedAt(user.getAvatarRejectedAt());
+        vo.setAvatarRejectReason(user.getAvatarRejectReason());
         // 145 改名相关：免费态 / 费用 / 冷却 / 余额（供前端弹窗展示）
         int renameCount = user.getRenameCount() == null ? 0 : user.getRenameCount();
         vo.setRenameCount(renameCount);

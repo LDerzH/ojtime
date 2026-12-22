@@ -42,6 +42,8 @@ public class MessageVO {
     /** 审核状态：approved / pending / rejected（发件人据此看到「审核中」标记） */
     private String reviewStatus;
 
+    private String reviewReason;
+
     /** 刚发出的内容是否进入审核（仅发送接口返回时置位，供前端弹提示） */
     private Boolean pendingReview;
 }

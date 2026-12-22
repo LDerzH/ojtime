@@ -4,6 +4,7 @@ import { moderationPrompt } from '@/utils/moderationPrompt'
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getSolution, listSolutions, reviewSolution } from '@/api/solution'
+import SolutionReviewHistory from '@/components/SolutionReviewHistory.vue'
 import MarkdownView from '@/components/MarkdownView.vue'
 import RLink from '@/components/RLink.vue'
 import UserName from '@/components/UserName.vue'
@@ -15,7 +16,8 @@ const emit = defineEmits<{ reviewed: [] }>()
 
 const reviewLoading = ref(false)
 const reviewItems = ref<SolutionListItemVO[]>([])
-const reviewStatus = ref<'pending' | 'rejected'>('pending')
+const history = ref<InstanceType<typeof SolutionReviewHistory>>()
+const reviewStatus = ref<'pending' | 'rejected' | 'approved'>('pending')
 const reviewPage = ref(1)
 const reviewTotal = ref(0)
 const reviewFailed = ref(false)
@@ -25,6 +27,8 @@ const previewMap = ref<Record<number, string>>({})
 const previewLoading = ref<Record<number, boolean>>({})
 
 async function loadReview() {
+  previewMap.value = {}
+  previewLoading.value = {}
   const request = ++reviewRequest
   reviewLoading.value = true
   reviewFailed.value = false
@@ -63,14 +67,15 @@ async function togglePreview(row: SolutionListItemVO) {
     delete previewMap.value[row.id]
     return
   }
+  const request = reviewRequest
   previewLoading.value[row.id] = true
   try {
     const d = await getSolution(row.id)
-    previewMap.value[row.id] = d.content
+    if (request === reviewRequest) previewMap.value[row.id] = d.content
   } catch {
     // 错误提示由 request 拦截器统一弹出
   } finally {
-    previewLoading.value[row.id] = false
+    if (request === reviewRequest) previewLoading.value[row.id] = false
   }
 }
 
@@ -85,12 +90,12 @@ async function approveReview(row: SolutionListItemVO) {
     return
   }
   try {
-    await reviewSolution(row.id, 'approve')
+    await reviewSolution(row.id, 'approve', undefined, row.reviewVersion)
     ElMessage.success('已通过')
     emit('reviewed')
     await loadReview()
   } catch {
-    // 错误提示由 request 拦截器统一弹出
+    await loadReview()
   }
 }
 
@@ -103,12 +108,12 @@ async function rejectReview(row: SolutionListItemVO) {
     return
   }
   try {
-    await reviewSolution(row.id, 'reject', reason.trim())
+    await reviewSolution(row.id, 'reject', reason.trim(), row.reviewVersion)
     ElMessage.success('已驳回')
     emit('reviewed')
     await loadReview()
   } catch {
-    // 错误提示由 request 拦截器统一弹出
+    await loadReview()
   }
 }
 
@@ -121,6 +126,7 @@ onMounted(loadReview)
     <el-tabs v-model="reviewStatus" @tab-change="restartReviewList">
       <el-tab-pane label="待审核" name="pending" />
       <el-tab-pane label="已驳回" name="rejected" />
+      <el-tab-pane label="已通过" name="approved" />
     </el-tabs>
     <div v-loading="reviewLoading" class="review-wrap">
       <el-empty v-if="!reviewLoading && reviewFailed" description="审核列表加载失败">
@@ -128,10 +134,11 @@ onMounted(loadReview)
       </el-empty>
       <el-empty
         v-else-if="!reviewLoading && reviewItems.length === 0"
-        :description="reviewStatus === 'pending' ? '暂无待审题解' : '暂无已驳回题解'"
+        description="此状态暂无题解"
       />
       <div v-for="row in reviewItems" :key="row.id" class="review-row">
         <div class="review-head">
+          <el-tag size="small" effect="plain">题解 #{{ row.id }}</el-tag>
           <button v-if="inline" type="button" class="review-title" @click="togglePreview(row)">{{ row.title }}</button>
           <RLink v-else class="review-title" :to="'/solutions/' + row.id">{{ row.title }}</RLink>
           <el-tag v-if="row.problemId" size="small" type="info" effect="plain">
@@ -141,8 +148,8 @@ onMounted(loadReview)
         <div class="review-meta">
           <span class="author"><UserName :user-id="row.authorId" :name="row.authorName || '匿名'" plain /></span>
           <span class="sep">·</span>
-          <span>{{ reviewStatus === 'rejected' && row.reviewedAt
-            ? '驳回于 ' + formatDateTime(row.reviewedAt)
+          <span>{{ reviewStatus !== 'pending' && row.reviewedAt
+            ? '审核于 ' + formatDateTime(row.reviewedAt)
             : '提交于 ' + formatDateTime(row.createdAt) }}</span>
         </div>
         <el-tag v-if="row.reviewRound" size="small" effect="plain">第 {{ row.reviewRound }} 轮送审</el-tag>
@@ -163,6 +170,7 @@ onMounted(loadReview)
           <el-button size="small" text type="primary" :loading="previewLoading[row.id]" @click="togglePreview(row)">
             {{ previewMap[row.id] !== undefined ? '收起内容' : '查看内容' }}
           </el-button>
+          <el-button size="small" text type="primary" @click="history?.open(row.id)">送审记录</el-button>
           <el-button v-if="reviewStatus === 'pending'" size="small" type="success" @click="approveReview(row)">通过</el-button>
           <el-button v-if="reviewStatus === 'pending'" size="small" type="danger" plain @click="rejectReview(row)">驳回</el-button>
         </div>
@@ -176,6 +184,7 @@ onMounted(loadReview)
       layout="prev, pager, next"
       @current-change="loadReview"
     />
+    <SolutionReviewHistory ref="history" />
   </section>
 </template>
 

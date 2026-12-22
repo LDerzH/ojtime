@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccountReviewHistory from '@/components/AccountReviewHistory.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -47,6 +48,7 @@ const rules: FormRules = {
 const realnameMax = computed(() => limitOf('limit.realname.name'))
 
 /** 状态：0 未提交 1 待审核 2 已通过 3 已拒绝 */
+const reviewHistory = ref<InstanceType<typeof AccountReviewHistory>>()
 const status = computed<RealnameStatusCode>(() => (me.value?.status ?? 0))
 const isExempt = computed(() => me.value?.exempt === true)
 const canEdit = computed(() => status.value === 0 || status.value === 3)
@@ -162,6 +164,8 @@ onMounted(async () => {
     <div class="page-head">
       <div class="oj-eyebrow">account.verify</div>
       <h1 class="page-title">实名认证</h1>
+      <el-button text type="primary" @click="reviewHistory?.open()">审核记录</el-button>
+      <AccountReviewHistory ref="reviewHistory" kind="realname" />
       <p class="page-sub">完成实名后即可解锁完整的做题、讨论与私信功能。</p>
     </div>
 

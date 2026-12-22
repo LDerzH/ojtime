@@ -47,6 +47,8 @@ public class UserInfoVO {
 
     /** 头像访问地址（135）：如 {@code /api/files/12}；未设置时为 null（前端回退首字）。 */
     private String avatarUrl;
+    private OffsetDateTime avatarRejectedAt;
+    private String avatarRejectReason;
 
     /**
      * 修改用户名次数（145）：0 = 从未改过名。<br/>

@@ -212,7 +212,7 @@ public class PmConversationService {
 
         Map<Long, Problem> problems = loadProblems(rows.stream().map(Message::getProblemId).toList());
         List<MessageVO> items = rows.stream()
-                .map(m -> toVO(m, problems.get(m.getProblemId())))
+                .map(m -> toVO(m, problems.get(m.getProblemId()), cu.id()))
                 .collect(Collectors.toCollection(ArrayList::new));
 
         ConversationMessagePageVO vo = new ConversationMessagePageVO();
@@ -351,7 +351,7 @@ public class PmConversationService {
                     // fail-open
                 }
             });
-            MessageVO vo = toVO(saved, problem);
+            MessageVO vo = toVO(saved, problem, cu.id());
             vo.setPendingReview(true);
             return vo;
         }
@@ -362,7 +362,7 @@ public class PmConversationService {
         } catch (Exception ignore) {
             // 转发失败绝不影响发信
         }
-        return toVO(saved, problem);
+        return toVO(saved, problem, cu.id());
     }
 
     // ------------------------------------------------------------------
@@ -663,7 +663,7 @@ public class PmConversationService {
                 .collect(Collectors.toMap(Problem::getId, p -> p)));
     }
 
-    private MessageVO toVO(Message m, Problem problem) {
+    private MessageVO toVO(Message m, Problem problem, Long viewerId) {
         MessageVO vo = new MessageVO();
         vo.setId(m.getId());
         vo.setFromId(m.getFromId());
@@ -680,6 +680,9 @@ public class PmConversationService {
         vo.setReadAt(m.getReadAt());
         vo.setCreatedAt(m.getCreatedAt());
         vo.setReviewStatus(m.getReviewStatus());
+        if ("rejected".equals(m.getReviewStatus()) && m.getFromId().equals(viewerId)) {
+            vo.setReviewReason(m.getReviewReason());
+        }
         return vo;
     }
 

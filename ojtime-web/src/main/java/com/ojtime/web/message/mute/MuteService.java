@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ojtime.web.audit.Audit;
 import com.ojtime.web.audit.AuditContext;
 import com.ojtime.web.auth.CurrentUser;
+import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.message.entity.Message;
@@ -33,6 +34,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -103,7 +105,7 @@ public class MuteService {
      * @param uid      被禁言用户 users.id
      * @param scope    范围集合（已归一化，非空）
      * @param duration 时长；{@code null}=永久
-     * @param reason   原因（可空）
+     * @param reason   具体禁言原因
      * @return 新建的禁言记录
      */
     @Audit(action = "mute.apply", targetType = "user", idArg = 0)
@@ -122,7 +124,7 @@ public class MuteService {
         if (duration != null && (duration.isZero() || duration.isNegative())) {
             throw new IllegalArgumentException("禁言时长必须为正");
         }
-        String r = normalizeReason(reason);
+        String r = requireReason(reason);
 
         UserMute m = doInsertMute(uid, scopes, duration, r, cu.id());
         return toRow(muteMapper.selectById(m.getId()), null);
@@ -177,7 +179,7 @@ public class MuteService {
      * @param uids           目标用户 users.id 列表（自动去重、忽略 null）
      * @param scope          范围集合（原始，内部归一化）
      * @param duration       时长；{@code null}=永久
-     * @param reason         原因（可空）
+     * @param reason         具体禁言原因
      * @return applied=成功禁言的 uid，skipped=跳过明细
      */
     @Audit(action = "mute.batch.apply", targetType = "user")
@@ -191,7 +193,7 @@ public class MuteService {
         if (duration != null && (duration.isZero() || duration.isNegative())) {
             throw new IllegalArgumentException("禁言时长必须为正");
         }
-        String r = normalizeReason(reason);
+        String r = requireReason(reason);
 
         List<Long> ids = dedup(uids);
         MuteBatchResultVO result = new MuteBatchResultVO();
@@ -342,7 +344,15 @@ public class MuteService {
 
     /** 某用户全部禁言记录（含已解除 / 已过期），按禁言时间倒序。 */
     public List<MuteRowVO> history(Long uid) {
-        PermissionService.requireAny(PermKeys.MUTE_APPLY, PermKeys.MUTE_LIFT);
+        PermissionService.requireAny(PermKeys.MUTE_VIEW, PermKeys.MUTE_APPLY, PermKeys.MUTE_LIFT);
+        return historyRows(uid, true);
+    }
+
+    public List<MuteRowVO> myHistory() {
+        return historyRows(AuthUtils.requireUser().id(), false);
+    }
+
+    private List<MuteRowVO> historyRows(Long uid, boolean showOperators) {
         if (uid == null) {
             throw new IllegalArgumentException("用户 id 不能为空");
         }
@@ -350,10 +360,15 @@ public class MuteService {
                 .eq(UserMute::getUserId, uid)
                 .orderByDesc(UserMute::getMutedAt)
                 .orderByDesc(UserMute::getId));
-        Map<Long, String> names = loadUsernames(rows);
+        Map<Long, String> names = showOperators ? loadUsernames(rows) : Collections.emptyMap();
         List<MuteRowVO> out = new ArrayList<>();
         for (UserMute m : rows) {
-            out.add(toRow(m, names));
+            MuteRowVO row = toRow(m, names);
+            if (!showOperators) {
+                row.setMutedBy(null);
+                row.setLiftedBy(null);
+            }
+            out.add(row);
         }
         return out;
     }
@@ -457,6 +472,14 @@ public class MuteService {
             return "不能禁言管理员";
         }
         return null;
+    }
+
+    private String requireReason(String reason) {
+        String normalized = normalizeReason(reason);
+        if (normalized == null) {
+            throw new IllegalArgumentException("请填写具体禁言原因");
+        }
+        return normalized;
     }
 
     /** 归一化原因（trim、空串转 null、长度校验）。 */
@@ -575,7 +598,7 @@ public class MuteService {
             first = false;
         }
         sb.append("。");
-        sb.append("原因：").append(reason == null || reason.isBlank() ? "违反站规" : reason).append("。");
+        sb.append("原因：").append(reason == null || reason.isBlank() ? "未记录具体原因" : reason).append("。");
         if (expiresAt == null) {
             sb.append("解除时间：永久。");
         } else {

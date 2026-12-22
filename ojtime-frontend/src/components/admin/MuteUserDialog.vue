@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { moderationReasons } from '@/constants/moderationReasons'
+import { muteReasonPresets } from '@/constants/moderationReasons'
 import ReasonPresets from '@/components/admin/ReasonPresets.vue'
 import { computed, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -148,7 +148,7 @@ async function submit() {
       uid: form.uid,
       scope: form.scope,
       durationSeconds,
-      reason: form.reason.trim() || undefined,
+      reason: form.reason.trim(),
     })
     ElMessage.success('已禁言')
     clearDraft()
@@ -211,22 +211,22 @@ defineExpose({ open })
         </div>
       </el-form-item>
 
-      <el-form-item label="原因">
-        <ReasonPresets :presets="moderationReasons.mute" @select="form.reason = $event" />
+      <el-form-item label="原因" required>
+        <ReasonPresets :presets="muteReasonPresets(form.scope)" @select="form.reason = $event" />
         <el-input
           v-model="form.reason"
           type="textarea"
           :rows="3"
           maxlength="500"
           show-word-limit
-          placeholder="可选，记录禁言原因（会写入审计）"
+          placeholder="填写具体原因，被禁言用户可查看"
         />
       </el-form-item>
     </el-form>
 
     <template #footer>
       <el-button @click="handleCancel">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="submit">确认禁言</el-button>
+      <el-button type="primary" :loading="submitting" :disabled="!form.reason.trim()" @click="submit">确认禁言</el-button>
     </template>
   </el-dialog>
 </template>

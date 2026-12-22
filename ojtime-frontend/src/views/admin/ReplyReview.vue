@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import AccountReviewHistory from '@/components/AccountReviewHistory.vue'
+import { moderationReasons } from '@/constants/moderationReasons'
+import { moderationPrompt } from '@/utils/moderationPrompt'
 import AdminTextPreview from '@/components/admin/AdminTextPreview.vue'
 import UserName from '@/components/UserName.vue'
 /**
@@ -71,17 +74,15 @@ async function doApprove(it: ReplyReviewItem) {
 }
 
 async function doReject(it: ReplyReviewItem) {
+  let reason: string
   try {
-    await ElMessageBox.confirm('驳回后该回复将被直接删除，并向作者发送通知，确定？', '驳回并删除', {
-      confirmButtonText: '驳回',
-      cancelButtonText: '取消',
-      type: 'warning',
-    })
+    reason = await moderationPrompt('驳回审核', '驳回后回复会从讨论中删除，作者会收到你填写的原因。',
+      moderationReasons.contentReject, { confirm: '驳回' })
   } catch {
     return
   }
   try {
-    await rejectReplyReview(it.id)
+    await rejectReplyReview(it.id, reason)
     ElMessage.success('已驳回并删除，已通知作者')
     load()
   } catch {
@@ -95,6 +96,8 @@ function engineLabel(e: string | null) {
   if (e === 'link') return '人工审核'
   return e || '—'
 }
+
+const reviewHistory = ref<InstanceType<typeof AccountReviewHistory>>()
 
 onMounted(load)
 </script>
@@ -139,8 +142,8 @@ onMounted(load)
       </el-table-column>
       <el-table-column prop="content" label="内容" min-width="300" show-overflow-tooltip>
         <template #default="{ row }">
-          <div class="content">{{ row.content }}</div>
-          <AdminTextPreview title="讨论回复原文" :text="row.content">
+          <div class="content">{{ row.content || '原文未留存' }}</div>
+          <AdminTextPreview v-if="row.content" title="讨论回复原文" :text="row.content">
             <template v-if="row.discussionId" #actions>
               <RouterLink :to="`/discussions/${row.discussionId}`" target="_blank">打开讨论</RouterLink>
             </template>
@@ -172,6 +175,11 @@ onMounted(load)
           </div>
         </template>
       </el-table-column>
+      <el-table-column label="人工驳回原因" min-width="175">
+        <template #default="{ row }">
+          {{ row.reviewReason || (row.reviewStatus === 'rejected' ? '未记录具体原因' : '—') }}
+        </template>
+      </el-table-column>
       <el-table-column label="状态" width="100" align="center">
         <template #default="{ row }">
           <el-tag v-if="row.reviewStatus === 'pending'" type="warning" size="small">待审</el-tag>
@@ -180,13 +188,13 @@ onMounted(load)
         </template>
       </el-table-column>
       <el-table-column label="时间" width="170">
-        <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
+        <template #default="{ row }">{{ formatDateTime(row.reviewedAt || row.createdAt) }}</template>
       </el-table-column>
       <!-- @vue-generic {ReplyReviewItem} -->
-      <el-table-column label="操作" width="150" align="center" fixed="right">
+      <el-table-column label="操作" width="195" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
-            v-if="row.reviewStatus !== 'approved'"
+            v-if="row.reviewStatus === 'pending'"
             type="success"
             size="small"
             plain
@@ -199,9 +207,12 @@ onMounted(load)
             plain
             @click="doReject(row)"
           >驳回</el-button>
+          <el-button size="small" text @click="reviewHistory?.open(undefined, row.id)">历史</el-button>
         </template>
       </el-table-column>
     </el-table>
+
+    <AccountReviewHistory ref="reviewHistory" kind="reply" admin />
 
     <div class="pager">
       <el-pagination

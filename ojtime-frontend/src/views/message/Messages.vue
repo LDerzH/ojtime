@@ -1162,6 +1162,9 @@ watch(
                     size="small"
                     class="bubble-review-tag"
                   >审核中·对方暂不可见</el-tag>
+                  <span v-else-if="m.reviewStatus === 'rejected' && m.fromId === myId" class="bubble-review-reason">
+                    审核驳回：{{ m.reviewReason || '未记录具体原因' }}
+                  </span>
                   <span class="bubble-actions">
                     <button
                       v-if="m.fromId !== myId && !m.pendingReview"
@@ -1402,6 +1405,11 @@ watch(
 </template>
 
 <style scoped>
+.bubble-review-reason {
+  color: var(--el-color-danger);
+  overflow-wrap: anywhere;
+}
+
 .bubble-review-tag {
   margin-right: 6px;
 }

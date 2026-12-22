@@ -157,7 +157,7 @@ public class MessageService {
         Map<Long, Problem> problems = loadProblems(result.getRecords().stream()
                 .map(Message::getProblemId).toList());
         for (Message m : result.getRecords().reversed()) {
-            vo.getItems().add(toVO(m, problems.get(m.getProblemId())));
+            vo.getItems().add(toVO(m, problems.get(m.getProblemId()), me));
         }
         return vo;
     }
@@ -299,7 +299,7 @@ public class MessageService {
                 }
             });
             // 待审内容不转发到 QQ，避免扩散
-            MessageVO vo = toVO(saved, problem);
+            MessageVO vo = toVO(saved, problem, saved.getFromId());
             vo.setPendingReview(true);
             return vo;
         }
@@ -316,7 +316,7 @@ public class MessageService {
         } catch (Exception ignore) {
             // 转发失败绝不影响发信
         }
-        return toVO(saved, problem);
+        return toVO(saved, problem, saved.getFromId());
     }
 
     /**
@@ -444,7 +444,7 @@ public class MessageService {
         }
     }
 
-    private MessageVO toVO(Message m, Problem problem) {
+    private MessageVO toVO(Message m, Problem problem, Long viewerId) {
         MessageVO vo = new MessageVO();
         vo.setId(m.getId());
         vo.setFromId(m.getFromId());
@@ -461,6 +461,9 @@ public class MessageService {
         vo.setReadAt(m.getReadAt());
         vo.setCreatedAt(m.getCreatedAt());
         vo.setReviewStatus(m.getReviewStatus());
+        if ("rejected".equals(m.getReviewStatus()) && m.getFromId().equals(viewerId)) {
+            vo.setReviewReason(m.getReviewReason());
+        }
         return vo;
     }
 

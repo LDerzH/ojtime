@@ -35,6 +35,19 @@ class DatabaseMigrationCheck {
         Long userId = legacy.queryForObject("INSERT INTO users (username,password_hash) VALUES('legacy','disabled') RETURNING id", Long.class);
         Long problemId = legacy.queryForObject("INSERT INTO problem (pid,title) VALUES('T1','Legacy') RETURNING id", Long.class);
         legacy.update("INSERT INTO record (problem_id,user_id,code_path,status) VALUES(?,?,'legacy','AC')", problemId, userId);
+        Long solutionId = legacy.queryForObject("""
+                INSERT INTO solution(problem_id, author_id, title, content, status, review_round)
+                VALUES (?, ?, '第二轮标题', '第二轮正文', 'pending', 2) RETURNING id
+                """, Long.class, problemId, userId);
+        legacy.update("""
+                INSERT INTO audit_log(action, target_type, target_id, detail)
+                VALUES ('solution.review', 'solution', ?, ?)
+                """, solutionId.toString(), """
+                {"result":{"status":"rejected","reviewRound":1,"title":"第一轮标题","reviewReason":"缺少复杂度分析"}}
+                """);
+        legacy.update("""
+                UPDATE users SET avatar_rejected_at = now(), avatar_reject_reason = '含有个人信息' WHERE id = ?
+                """, userId);
         Flyway upgrade = migrations(legacy);
         upgrade.migrate();
         if (!"test".equals(legacy.queryForObject(
@@ -47,6 +60,18 @@ class DatabaseMigrationCheck {
         if (legacy.queryForObject("SELECT count(*) FROM record WHERE status='AC' AND data_version IS NULL", Integer.class) != 1
                 || upgrade.migrate().migrationsExecuted != 0) throw new AssertionError("Historical grade changed");
         legacy.execute("SELECT data_version FROM record_judge_history LIMIT 0");
+
+        if (!"缺少复杂度分析".equals(legacy.queryForObject("""
+                SELECT reason FROM solution_review_event WHERE solution_id = ? AND round = 1
+                """, String.class, solutionId))
+                || !"第二轮正文".equals(legacy.queryForObject("""
+                SELECT content FROM solution_review_event WHERE solution_id = ? AND round = 2
+                """, String.class, solutionId))
+                || !"含有个人信息".equals(legacy.queryForObject("""
+                SELECT reason FROM account_review_event WHERE user_id = ? AND kind = 'avatar'
+                """, String.class, userId))) {
+            throw new AssertionError("Migration lost an existing moderation record");
+        }
 
         JdbcTemplate unrelated = database("oj_unrelated");
         unrelated.execute("CREATE TABLE other (id integer)");

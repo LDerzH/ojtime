@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { moderationReasons } from '@/constants/moderationReasons'
+import type { MuteScopeKey } from '@/types/api'
+import { muteReasonPresets } from '@/constants/moderationReasons'
 import ReasonPresets from '@/components/admin/ReasonPresets.vue'
 import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -209,7 +210,7 @@ const DURATION_OPTIONS = [
 
 const batchMuteVisible = ref(false)
 const batchMuteForm = reactive({
-  scope: ['post'] as string[],
+  scope: ['post'] as MuteScopeKey[],
   duration: 86400,
   reason: '',
 })
@@ -241,9 +242,9 @@ async function submitBatchMute() {
   try {
     batchMuteResult.value = await batchMuteUsers({
       uids: batchMuteUids.value,
-      scope: batchMuteForm.scope as ('post' | 'solution' | 'record' | 'pm')[],
+      scope: batchMuteForm.scope,
       durationSeconds: batchMuteForm.duration > 0 ? batchMuteForm.duration : null,
-      reason: batchMuteForm.reason || undefined,
+      reason: batchMuteForm.reason.trim(),
     })
     const r = batchMuteResult.value
     ElMessage.success(
@@ -499,15 +500,15 @@ onMounted(load)
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="原因">
-          <ReasonPresets :presets="moderationReasons.mute" @select="batchMuteForm.reason = $event" />
+        <el-form-item label="原因" required>
+          <ReasonPresets :presets="muteReasonPresets(batchMuteForm.scope)" @select="batchMuteForm.reason = $event" />
           <el-input
             v-model="batchMuteForm.reason"
             type="textarea"
             :rows="2"
             maxlength="500"
             show-word-limit
-            placeholder="可空"
+            placeholder="填写具体原因，被禁言用户可查看"
           />
         </el-form-item>
       </el-form>
@@ -541,7 +542,7 @@ onMounted(load)
       </div>
       <template #footer>
         <el-button @click="batchMuteVisible = false">关闭</el-button>
-        <el-button type="primary" :loading="batchMuteSubmitting" @click="submitBatchMute">
+        <el-button type="primary" :loading="batchMuteSubmitting" :disabled="!batchMuteForm.reason.trim()" @click="submitBatchMute">
           执行禁言
         </el-button>
       </template>

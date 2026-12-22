@@ -4,6 +4,7 @@ import com.ojtime.web.common.ApiResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -50,8 +51,9 @@ public class AdminReplyReviewController {
 
     /** 驳回：内容保持隐藏。 */
     @PostMapping("/{id}/reject")
-    public ApiResult<Void> reject(@PathVariable Long id) {
-        reviewService.reject(id);
+    public ApiResult<Void> reject(@PathVariable Long id, @RequestBody RejectRequest request) {
+        reviewService.reject(id, request.reason());
         return ApiResult.ok(null);
     }
+    public record RejectRequest(String reason) {}
 }

@@ -3,6 +3,7 @@ package com.ojtime.web.message;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -40,8 +41,9 @@ public class AdminPmReviewController {
     }
 
     @PostMapping("/api/admin/pm-reviews/{id}/reject")
-    public Map<String, Object> reject(@PathVariable Long id) {
-        service.reject(id);
+    public Map<String, Object> reject(@PathVariable Long id, @RequestBody RejectRequest request) {
+        service.reject(id, request.reason());
         return Map.of("ok", true);
     }
+    public record RejectRequest(String reason) {}
 }

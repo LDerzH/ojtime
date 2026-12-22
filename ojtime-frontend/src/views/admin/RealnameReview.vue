@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccountReviewHistory from '@/components/AccountReviewHistory.vue'
 import { moderationReasons } from '@/constants/moderationReasons'
 import ReasonPresets from '@/components/admin/ReasonPresets.vue'
 import UserName from '@/components/UserName.vue'
@@ -146,6 +147,7 @@ const rejectVisible = ref(false)
 const rejecting = ref(false)
 const rejectTarget = ref<RealnamePendingItemVO | null>(null)
 const rejectReason = ref('')
+const reviewHistory = ref<InstanceType<typeof AccountReviewHistory>>()
 
 function openReject(row: RealnamePendingItemVO) {
   rejectTarget.value = row
@@ -254,6 +256,9 @@ onMounted(() => {
 <template>
   <div class="realname-review">
     <el-card shadow="never">
+      <el-button v-if="userStore.can('realname.review')" text type="primary" @click="reviewHistory?.open()">
+        实名审核记录
+      </el-button>
       <el-tabs v-model="activeTab">
         <!-- ============ 审核区 ============ -->
         <el-tab-pane label="待审列表" name="review">
@@ -289,7 +294,7 @@ onMounted(() => {
               <template #default="{ row }">{{ formatDateTime(row.submitAt) }}</template>
             </el-table-column>
             <!-- @vue-generic {RealnamePendingItemVO} -->
-            <el-table-column label="操作" width="170" fixed="right">
+            <el-table-column label="操作" width="235" fixed="right">
               <template #default="{ row }">
                 <el-button
                   v-if="userStore.can('realname.review')"
@@ -307,6 +312,7 @@ onMounted(() => {
                 >
                   拒绝
                 </el-button>
+                <el-button size="small" text @click="reviewHistory?.open(row.userId)">历史</el-button>
               </template>
             </el-table-column>
             <template #empty>
@@ -414,6 +420,8 @@ onMounted(() => {
       </template>
     </el-dialog>
 
+    <AccountReviewHistory ref="reviewHistory" kind="realname" admin />
+
     <!-- 拒绝 dialog -->
     <el-dialog v-model="rejectVisible" title="拒绝实名认证" width="480px" destroy-on-close>
       <p class="reject-user">用户：{{ rejectTarget?.username }}（{{ rejectTarget?.realname || '未填姓名' }}）</p>
@@ -424,11 +432,11 @@ onMounted(() => {
         :rows="3"
         maxlength="200"
         show-word-limit
-        placeholder="请填写拒绝理由（会展示给用户，可留空）"
+        placeholder="请填写拒绝理由，用户可查看"
       />
       <template #footer>
         <el-button @click="rejectVisible = false">取消</el-button>
-        <el-button type="danger" :loading="rejecting" @click="confirmReject">确认拒绝</el-button>
+        <el-button type="danger" :loading="rejecting" :disabled="!rejectReason.trim()" @click="confirmReject">确认拒绝</el-button>
       </template>
     </el-dialog>
   </div>

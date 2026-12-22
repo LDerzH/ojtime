@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ojtime.web.auth.perm.PermKeys;
+import com.ojtime.web.moderation.AccountReviewHistory;
 import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.cloud.AuditDispatcher;
 import com.ojtime.web.cloud.CloudAuditSettings;
@@ -16,7 +17,9 @@ import com.ojtime.web.record.mapper.UserMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -59,11 +62,17 @@ public class PmAuditService {
     private final CloudAuditSettings settings;
     private final LiveUpdates live;
 
-    public PmAuditService(MessageMapper messageMapper, UserMapper userMapper, CloudAuditSettings settings, LiveUpdates live) {
+    private final AccountReviewHistory reviewHistory;
+    private final TransactionTemplate transaction;
+
+    public PmAuditService(MessageMapper messageMapper, UserMapper userMapper, CloudAuditSettings settings, LiveUpdates live,
+                          AccountReviewHistory reviewHistory, PlatformTransactionManager transactionManager) {
         this.messageMapper = messageMapper;
         this.userMapper = userMapper;
         this.settings = settings;
         this.live = live;
+        this.reviewHistory = reviewHistory;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     /**
@@ -105,15 +114,15 @@ public class PmAuditService {
             EXEC.execute(() -> {
                 try {
                     var opinion = AuditDispatcher.aiSecondOpinion(content, label);
-                    applyAiOpinion(messageId, opinion.done() ? opinion.allow() : null, opinion.reason());
-                    if (opinion.done() && opinion.allow()) {
-                        autoApprove(messageId, label, engine);
-                        if (onRelease != null) {
-                            try {
-                                onRelease.run();
-                            } catch (Exception ignore) {
-                                // 补投递通知失败不影响放行
-                            }
+                    Boolean released = transaction.execute(status -> {
+                        applyAiOpinion(messageId, opinion.done() ? opinion.allow() : null, opinion.reason());
+                        return opinion.done() && opinion.allow() && autoApprove(messageId, label, engine);
+                    });
+                    if (Boolean.TRUE.equals(released) && onRelease != null) {
+                        try {
+                            onRelease.run();
+                        } catch (Exception ignore) {
+                            // 补投递通知失败不影响放行
                         }
                     }
                 } catch (Exception e) {
@@ -126,8 +135,7 @@ public class PmAuditService {
     }
 
     /** 保存 AI 复审结论（不论通过与否都记，供后台查看）。 */
-    @Transactional
-    public void applyAiOpinion(Long messageId, Boolean allow, String reason) {
+    private void applyAiOpinion(Long messageId, Boolean allow, String reason) {
         String r = reason == null ? null : (reason.length() > 500 ? reason.substring(0, 500) : reason);
         messageMapper.update(null, new LambdaUpdateWrapper<Message>()
                 .eq(Message::getId, messageId)
@@ -137,16 +145,22 @@ public class PmAuditService {
     }
 
     /** AI 复审通过时自动放出（内部调用，不校验权限）。 */
-    @Transactional
-    public void autoApprove(Long messageId, String label, String engine) {
-        messageMapper.update(null, new LambdaUpdateWrapper<Message>()
+    private boolean autoApprove(Long messageId, String label, String engine) {
+        OffsetDateTime reviewedAt = OffsetDateTime.now();
+        int updated = messageMapper.update(null, new LambdaUpdateWrapper<Message>()
                 .eq(Message::getId, messageId)
+                .eq(Message::getReviewStatus, "pending")
                 .set(Message::getReviewStatus, "approved")
                 .set(Message::getReviewLabel, label)
                 .set(Message::getReviewEngine, engine)
-                .set(Message::getReviewedAt, OffsetDateTime.now()));
+                .set(Message::getReviewedAt, reviewedAt));
+        if (updated == 0) return false;
         var message = messageMapper.selectById(messageId);
-        if (message != null && message.getToId() != null) live.changed(LiveUpdates.MESSAGES, List.of(message.getToId()));
+        if (message != null) {
+            reviewHistory.record(message.getFromId(), "pm", messageId, "auto", null, reviewedAt);
+            if (message.getToId() != null) live.changed(LiveUpdates.MESSAGES, List.of(message.getToId()));
+        }
+        return true;
     }
 
     // ------------------------------------------------------------------
@@ -167,7 +181,7 @@ public class PmAuditService {
         } else if (!"all".equals(st)) {
             qw.eq(Message::getReviewStatus, st);
         } else {
-            qw.isNotNull(Message::getReviewLabel);
+            qw.and(w -> w.isNotNull(Message::getReviewLabel).or().isNotNull(Message::getReviewReason));
         }
         qw.orderByDesc(Message::getId);
 
@@ -184,6 +198,7 @@ public class PmAuditService {
             it.put("content", m.getContent());
             it.put("fileName", m.getFileName());
             it.put("reviewStatus", m.getReviewStatus());
+            it.put("reviewReason", m.getReviewReason());
             it.put("reviewLabel", m.getReviewLabel());
             it.put("reviewEngine", m.getReviewEngine());
             it.put("createdAt", m.getCreatedAt());
@@ -226,10 +241,12 @@ public class PmAuditService {
     public void approve(Long messageId) {
         PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核私信");
         Message m = requireMessage(messageId);
+        OffsetDateTime reviewedAt = OffsetDateTime.now();
         messageMapper.update(null, new LambdaUpdateWrapper<Message>()
                 .eq(Message::getId, messageId)
                 .set(Message::getReviewStatus, "approved")
-                .set(Message::getReviewedAt, OffsetDateTime.now()));
+                .set(Message::getReviewedAt, reviewedAt));
+        reviewHistory.record(m.getFromId(), "pm", messageId, "approve", null, reviewedAt);
         log.info("私信审核通过: id={}", messageId);
         if (!"approved".equals(m.getReviewStatus())) {
             if (m.getToId() != null) live.changed(LiveUpdates.MESSAGES, List.of(m.getToId()));
@@ -241,14 +258,22 @@ public class PmAuditService {
      * 驳回：消息对收件人永远不可见（软删，正文保留在库中供追溯，但收件人读不到）。
      */
     @Transactional
-    public void reject(Long messageId) {
+    public void reject(Long messageId, String reason) {
         PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核私信");
+        String reviewReason = reason == null ? "" : reason.trim();
+        if (reviewReason.isEmpty() || reviewReason.length() > 500) {
+            throw new IllegalArgumentException("请填写 1 至 500 字的驳回原因");
+        }
         Message m = requireMessage(messageId);
+        OffsetDateTime reviewedAt = OffsetDateTime.now();
         messageMapper.update(null, new LambdaUpdateWrapper<Message>()
                 .eq(Message::getId, messageId)
                 .set(Message::getReviewStatus, "rejected")
-                .set(Message::getReviewedAt, OffsetDateTime.now()));
+                .set(Message::getReviewReason, reviewReason)
+                .set(Message::getReviewedAt, reviewedAt));
+        reviewHistory.record(m.getFromId(), "pm", messageId, "reject", reviewReason, reviewedAt);
         log.info("私信审核驳回: id={}", messageId);
+        m.setReviewReason(reviewReason);
         notifyAuthor(m, false);
     }
 
@@ -267,6 +292,7 @@ public class PmAuditService {
                     ? "同学你好：\n\n你发出的一条私信此前被系统暂时拦截，经复核已确认没有问题，已正常送达对方。\n\n"
                     + "被暂时拦截通常是因为个别用词触发了机器判断，不影响你继续交流。\n\n—— OJTime 管理组"
                     : "同学你好：\n\n你发出的一条私信未通过内容复核，已被拦截，对方不会收到。\n\n"
+                    + "本次驳回原因：" + m.getReviewReason() + "\n\n"
                     + "社区规范要求交流保持友善：请避免辱骂、人身攻击、色情低俗、广告引流等内容。"
                     + "讨论题目、交流学习都非常欢迎，也请用文明的方式表达。\n\n"
                     + "如果你认为此次处理有误，可以在讨论区「问题反馈」帖中说明情况，我们会重新核查。\n\n"
@@ -282,7 +308,8 @@ public class PmAuditService {
     }
 
     private Message requireMessage(Long messageId) {
-        Message m = messageMapper.selectById(messageId);
+        Message m = messageMapper.selectOne(new LambdaQueryWrapper<Message>()
+                .eq(Message::getId, messageId).last("FOR UPDATE"));
         if (m == null) {
             throw new IllegalArgumentException("私信不存在：id=" + messageId);
         }

@@ -75,7 +75,8 @@ class RealnameServiceTest {
         realnameSettings = mock(RealnameSettings.class);
         gradeService = mock(GradeService.class);
         service = new RealnameService(userMapper, clazzMapper, clazzMemberMapper,
-                userRoleMapper, userRoleService, roleService, realnameSettings, gradeService);
+                userRoleMapper, userRoleService, roleService, realnameSettings, gradeService,
+                mock(com.ojtime.web.moderation.AccountReviewHistory.class));
 
         // 通用宽松桩
         lenient().when(clazzMemberMapper.selectList(any())).thenReturn(List.of());
@@ -162,7 +163,8 @@ class RealnameServiceTest {
     void 审核通过_成功_换挂已通过角色() {
         // 审核人持有 realname.review
         login(new CurrentUser(99L, "teacher", 0, 0, Set.of(PermKeys.REALNAME_REVIEW)));
-        when(userMapper.selectById(USER_ID)).thenReturn(user(RealnameStatus.PENDING), user(RealnameStatus.APPROVED));
+        when(userMapper.selectOne(any())).thenReturn(user(RealnameStatus.PENDING));
+        when(userMapper.selectById(USER_ID)).thenReturn(user(RealnameStatus.APPROVED));
 
         RealnameMeVO vo = service.approve(USER_ID, new RealnameReviewRequest());
 
@@ -173,7 +175,7 @@ class RealnameServiceTest {
     @Test
     void 审核通过_目标不在待审_拒绝() {
         login(new CurrentUser(99L, "teacher", 0, 0, Set.of(PermKeys.REALNAME_REVIEW)));
-        when(userMapper.selectById(USER_ID)).thenReturn(user(RealnameStatus.UNSUBMITTED));
+        when(userMapper.selectOne(any())).thenReturn(user(RealnameStatus.UNSUBMITTED));
 
         assertThrows(IllegalArgumentException.class,
                 () -> service.approve(USER_ID, new RealnameReviewRequest()));
@@ -182,7 +184,8 @@ class RealnameServiceTest {
     @Test
     void 审核拒绝_换挂未实名组角色() {
         login(new CurrentUser(99L, "teacher", 0, 0, Set.of(PermKeys.REALNAME_REVIEW)));
-        when(userMapper.selectById(USER_ID)).thenReturn(user(RealnameStatus.PENDING), user(RealnameStatus.REJECTED));
+        when(userMapper.selectOne(any())).thenReturn(user(RealnameStatus.PENDING));
+        when(userMapper.selectById(USER_ID)).thenReturn(user(RealnameStatus.REJECTED));
 
         RealnameReviewRequest req = new RealnameReviewRequest();
         req.setReason("姓名与证件不符");

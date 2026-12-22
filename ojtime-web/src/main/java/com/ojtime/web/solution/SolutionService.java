@@ -24,6 +24,7 @@ import com.ojtime.web.record.mapper.UserMapper;
 import com.ojtime.web.role.RoleService;
 import com.ojtime.web.solution.dto.SolutionCreateRequest;
 import com.ojtime.web.solution.dto.SolutionDetailVO;
+import com.ojtime.web.solution.dto.SolutionReviewEvent;
 import com.ojtime.web.solution.dto.SolutionListItemVO;
 import com.ojtime.web.solution.dto.SolutionPageVO;
 import com.ojtime.web.reaction.ReactionService;
@@ -209,6 +210,7 @@ public class SolutionService {
                 it.setReviewReason(sol.getReviewReason());
                 it.setReviewedAt(sol.getReviewedAt());
                 it.setReviewRound(sol.getReviewRound());
+                it.setReviewVersion(reviewVersion(sol));
             }
             vo.getItems().add(it);
         }
@@ -303,7 +305,10 @@ public class SolutionService {
             sol.setReviewedBy(cu.id());
         }
         solutionMapper.insert(sol);
-        if (STATUS_PENDING.equals(sol.getStatus())) publishPending(sol);
+        if (STATUS_PENDING.equals(sol.getStatus())) {
+            solutionMapper.insertReviewEvent(sol, "submitted", STATUS_PENDING, null, OffsetDateTime.now());
+            publishPending(sol);
+        }
         return buildDetail(solutionMapper.selectById(sol.getId()));
     }
 
@@ -373,10 +378,14 @@ public class SolutionService {
                     .set(Solution::getReviewReason, null)
                     .set(Solution::getReviewedBy, null)
                     .set(Solution::getReviewedAt, null));
+            solutionMapper.insertReviewEvent(sol, requeued ? "submitted" : "revised", STATUS_PENDING, null, sol.getUpdatedAt());
             if (requeued) publishPending(sol);
             return buildDetail(solutionMapper.selectById(id));
         }
         solutionMapper.updateById(sol);
+        if (changed && STATUS_PENDING.equals(previousStatus)) {
+            solutionMapper.insertReviewEvent(sol, "revised", STATUS_PENDING, null, sol.getUpdatedAt());
+        }
         return buildDetail(sol);
     }
 
@@ -385,7 +394,8 @@ public class SolutionService {
     @Transactional
     public void delete(Long id) {
         CurrentUser cu = AuthUtils.requireUser();
-        Solution sol = requireEditable(id, cu);
+        Solution sol = requireVisible(id, true);
+        assertEditable(sol, cu);
         AuditContext.before(sol);
         // 版本留档：存「删除前」的内容
         versionService.record(ContentTypes.SOLUTION, id, sol.getTitle(), sol.getContent(),
@@ -402,15 +412,18 @@ public class SolutionService {
     /**
      * 审核题解：approve（通过）/ reject（驳回，必填理由）。
      *
-     * <p>需 {@code solution.moderate}。驳回理由作者可见；通过时清空历史驳回理由。</p>
+     * <p>需 {@code solution.moderate}。驳回理由作者可见；通过时清空当前驳回理由，历史决定单独保存。</p>
      */
     @Audit(action = "solution.review", targetType = "solution", idArg = 0)
     @Transactional
-    public SolutionDetailVO review(Long id, String action, String reason) {
+    public SolutionDetailVO review(Long id, String action, String reason, String expectedVersion) {
         CurrentUser cu = PermissionService.require(PermKeys.SOLUTION_MODERATE, "仅教师及以上可审核题解");
         Solution sol = findForUpdate(id);
         if (sol == null || Boolean.TRUE.equals(sol.getDeleted())) {
             throw new ResourceNotFoundException("题解不存在: id=" + id);
+        }
+        if (expectedVersion != null && !expectedVersion.equals(reviewVersion(sol))) {
+            throw new IllegalArgumentException("题解内容或审核状态已更新，请重新查看后再审核");
         }
         AuditContext.before(sol);
 
@@ -439,6 +452,7 @@ public class SolutionService {
                 .set(Solution::getReviewedAt, now)
                 .set(Solution::getReviewedBy, cu.id())
                 .set(Solution::getUpdatedAt, now));
+        solutionMapper.insertReviewEvent(sol, "decision", newStatus, newReason, now);
         if (STATUS_REJECTED.equals(newStatus) && (!STATUS_REJECTED.equals(sol.getStatus())
                 || !Objects.equals(sol.getReviewReason(), newReason))) {
             events.publishEvent(new SolutionReviewNotifier.Rejected(id, sol.getAuthorId(), newReason));
@@ -466,6 +480,15 @@ public class SolutionService {
     // 版本历史
     // ------------------------------------------------------------------
 
+    private static String reviewVersion(Solution sol) {
+        return sol.getStatus() + ":" + sol.getReviewRound() + ":" + sol.getUpdatedAt();
+    }
+
+    public List<SolutionReviewEvent> reviewHistory(Long id, long before) {
+        requireVersionView(id);
+        return solutionMapper.reviewHistory(id, Math.max(0, before));
+    }
+
     /** 历史版本列表（作者本人 或 题解版主）。 */
     public List<ContentVersionVO> versions(Long id) {
         requireVersionView(id);
@@ -487,7 +510,7 @@ public class SolutionService {
     @Transactional
     public SolutionDetailVO rollback(Long id, int versionNo) {
         CurrentUser cu = PermissionService.require(PermKeys.SOLUTION_MODERATE, "仅教师及以上可回滚题解");
-        Solution sol = solutionMapper.selectById(id);
+        Solution sol = findForUpdate(id);
         if (sol == null) {
             throw new ResourceNotFoundException("题解不存在: id=" + id);
         }
@@ -503,6 +526,9 @@ public class SolutionService {
         sol.setDeleted(false);
         sol.setUpdatedAt(OffsetDateTime.now());
         solutionMapper.updateById(sol);
+        if (STATUS_PENDING.equals(sol.getStatus())) {
+            solutionMapper.insertReviewEvent(sol, "revised", STATUS_PENDING, null, sol.getUpdatedAt());
+        }
         return buildDetail(solutionMapper.selectById(id));
     }
 
@@ -598,13 +624,6 @@ public class SolutionService {
             return sol;
         }
         throw new ResourceNotFoundException("题解不存在: id=" + id);
-    }
-
-    /** 取可编辑题解：作者本人 或 solution.moderate，否则 403。 */
-    private Solution requireEditable(Long id, CurrentUser cu) {
-        Solution sol = requireVisible(id);
-        assertEditable(sol, cu);
-        return sol;
     }
 
     private void assertEditable(Solution sol, CurrentUser cu) {

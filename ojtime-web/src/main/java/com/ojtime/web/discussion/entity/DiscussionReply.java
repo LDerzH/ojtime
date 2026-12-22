@@ -44,6 +44,10 @@ public class DiscussionReply {
     /** 命中标签（云审核 / AI 给出的违规类型） */
     private String reviewLabel;
 
+    private String reviewReason;
+
+    private String reviewedContent;
+
     /** 命中引擎：aliyun / ai */
     private String reviewEngine;
 

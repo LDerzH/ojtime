@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AccountReviewHistory from '@/components/AccountReviewHistory.vue'
+import MyMuteHistory from '@/components/MyMuteHistory.vue'
 import UserName from '@/components/UserName.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -39,6 +41,10 @@ function goBack() {
 }
 
 // ---------------- 头像 ----------------
+const avatarReviewHistory = ref<InstanceType<typeof AccountReviewHistory>>()
+const muteHistory = ref<InstanceType<typeof MyMuteHistory>>()
+const replyReviewHistory = ref<InstanceType<typeof AccountReviewHistory>>()
+const pmReviewHistory = ref<InstanceType<typeof AccountReviewHistory>>()
 const avatarUploading = ref(false)
 const avatarUrl = computed(() => info.value?.avatarUrl ?? null)
 
@@ -49,7 +55,11 @@ async function onAvatarPick(upload: UploadFile) {
   try {
     const shrunk = await shrinkImage(raw, 256)
     const res = await uploadAvatar(shrunk)
-    if (userStore.userInfo) userStore.userInfo.avatarUrl = res.avatarUrl
+    if (userStore.userInfo) {
+      userStore.userInfo.avatarUrl = res.avatarUrl
+      userStore.userInfo.avatarRejectedAt = null
+      userStore.userInfo.avatarRejectReason = null
+    }
     ElMessage.success('头像已更新')
   } catch {
     // 失败原因由 request 拦截器统一弹出
@@ -305,6 +315,9 @@ const realnameTagType = computed(() => {
             </div>
           </el-upload>
           <div class="avatar-tips">
+            <el-alert v-if="info?.avatarRejectedAt" type="warning" :closable="false" title="头像已下架"
+              :description="info.avatarRejectReason || '未记录具体原因'" />
+            <el-button size="small" text @click="avatarReviewHistory?.open()">头像审核记录</el-button>
             <el-button v-if="avatarUrl" size="small" plain type="danger" @click="removeAvatar">
               移除头像
             </el-button>
@@ -313,6 +326,16 @@ const realnameTagType = computed(() => {
         </div>
       </div>
     </el-card>
+
+    <el-space wrap>
+      <el-button @click="muteHistory?.open()">我的禁言记录</el-button>
+      <el-button @click="replyReviewHistory?.open()">回复审核记录</el-button>
+      <el-button @click="pmReviewHistory?.open()">私信审核记录</el-button>
+    </el-space>
+    <AccountReviewHistory ref="replyReviewHistory" kind="reply" />
+    <AccountReviewHistory ref="pmReviewHistory" kind="pm" />
+    <AccountReviewHistory ref="avatarReviewHistory" kind="avatar" />
+    <MyMuteHistory ref="muteHistory" />
 
     <!-- 账户 -->
     <el-card shadow="never" class="ps-card">
