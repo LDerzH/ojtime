@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import AccountReviewHistory from '@/components/AccountReviewHistory.vue'
+import { moderationReasons } from '@/constants/moderationReasons'
+import { moderationPrompt } from '@/utils/moderationPrompt'
 import UserName from '@/components/UserName.vue'
 import AdminTextPreview from '@/components/admin/AdminTextPreview.vue'
 /**
@@ -72,17 +75,15 @@ async function doApprove(it: PmReviewItem) {
 }
 
 async function doReject(it: PmReviewItem) {
+  let reason: string
   try {
-    await ElMessageBox.confirm('驳回后收件人永远看不到这条私信，并向发件人发送通知，确定？', '驳回', {
-      confirmButtonText: '驳回',
-      cancelButtonText: '取消',
-      type: 'warning',
-    })
+    reason = await moderationPrompt('驳回审核', '驳回后私信不会投递，发件人会收到你填写的原因。',
+      moderationReasons.contentReject, { confirm: '驳回' })
   } catch {
     return
   }
   try {
-    await rejectPmReview(it.id)
+    await rejectPmReview(it.id, reason)
     ElMessage.success('已驳回，收件人不会收到该私信')
     load()
   } catch {
@@ -96,6 +97,8 @@ function engineLabel(e: string | null) {
   if (e === 'link') return '人工审核'
   return e || '—'
 }
+
+const reviewHistory = ref<InstanceType<typeof AccountReviewHistory>>()
 
 onMounted(load)
 </script>
@@ -169,6 +172,11 @@ onMounted(load)
           </div>
         </template>
       </el-table-column>
+      <el-table-column label="人工驳回原因" min-width="175">
+        <template #default="{ row }">
+          {{ row.reviewReason || (row.reviewStatus === 'rejected' ? '未记录具体原因' : '—') }}
+        </template>
+      </el-table-column>
       <el-table-column label="状态" width="100" align="center">
         <template #default="{ row }">
           <el-tag v-if="row.reviewStatus === 'pending'" type="warning" size="small">待审</el-tag>
@@ -177,10 +185,10 @@ onMounted(load)
         </template>
       </el-table-column>
       <el-table-column label="时间" width="170">
-        <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
+        <template #default="{ row }">{{ formatDateTime(row.reviewedAt || row.createdAt) }}</template>
       </el-table-column>
       <!-- @vue-generic {PmReviewItem} -->
-      <el-table-column label="操作" width="150" align="center" fixed="right">
+      <el-table-column label="操作" width="195" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="row.reviewStatus !== 'approved'"
@@ -196,9 +204,12 @@ onMounted(load)
             plain
             @click="doReject(row)"
           >驳回</el-button>
+          <el-button size="small" text @click="reviewHistory?.open(undefined, row.id)">历史</el-button>
         </template>
       </el-table-column>
     </el-table>
+
+    <AccountReviewHistory ref="reviewHistory" kind="pm" admin />
 
     <div class="pager">
       <el-pagination

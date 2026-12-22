@@ -17,6 +17,7 @@ export interface PmReviewItem {
   fileName: string | null
   reviewStatus: string
   reviewLabel: string | null
+  reviewReason: string | null
   reviewEngine: string | null
   createdAt: string
   reviewedAt: string | null
@@ -50,6 +51,6 @@ export function approvePmReview(id: number) {
 }
 
 /** 驳回：收件人永远看不到这条私信 */
-export function rejectPmReview(id: number) {
-  return request.post(`/admin/pm-reviews/${id}/reject`)
+export function rejectPmReview(id: number, reason: string) {
+  return request.post(`/admin/pm-reviews/${id}/reject`, { reason })
 }

@@ -43,7 +43,7 @@ public class MuteGuard {
 
     /** 拼装「原因 + 剩余时间」文案。 */
     static String buildMessage(ActiveMute m) {
-        String reason = (m.reason() == null || m.reason().isBlank()) ? "违反站规" : m.reason();
+        String reason = (m.reason() == null || m.reason().isBlank()) ? "未记录具体原因" : m.reason();
         if (m.permanent()) {
             return "您已被永久禁言（原因：" + reason + "）";
         }

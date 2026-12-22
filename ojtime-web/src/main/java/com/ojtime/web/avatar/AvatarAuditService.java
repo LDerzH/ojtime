@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
+import com.ojtime.web.moderation.AccountReviewHistory;
 import com.ojtime.web.record.entity.User;
 import com.ojtime.web.record.mapper.UserMapper;
 import org.springframework.stereotype.Service;
@@ -28,8 +29,11 @@ public class AvatarAuditService {
 
     private final UserMapper userMapper;
 
-    public AvatarAuditService(UserMapper userMapper) {
+    private final AccountReviewHistory reviewHistory;
+
+    public AvatarAuditService(UserMapper userMapper, AccountReviewHistory reviewHistory) {
         this.userMapper = userMapper;
+        this.reviewHistory = reviewHistory;
     }
 
     /**
@@ -100,7 +104,7 @@ public class AvatarAuditService {
     @Transactional
     public void reject(Long userId, String reason) {
         PermissionService.require(PermKeys.USER_MANAGE, "仅管理员可审核头像");
-        User u = userMapper.selectById(userId);
+        User u = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getId, userId).last("FOR UPDATE"));
         if (u == null) {
             throw new IllegalArgumentException("用户不存在");
         }
@@ -108,25 +112,29 @@ public class AvatarAuditService {
             throw new IllegalArgumentException("该用户未设置头像");
         }
         String r = reason == null ? null : reason.trim();
-        if (r != null && r.isEmpty()) {
-            r = null;
+        if (r == null || r.isEmpty()) {
+            throw new IllegalArgumentException("请填写头像下架原因");
         }
-        if (r != null && r.length() > MAX_REASON_LENGTH) {
+        if (r.length() > MAX_REASON_LENGTH) {
             throw new IllegalArgumentException("原因不能超过 " + MAX_REASON_LENGTH + " 字符");
         }
+        OffsetDateTime now = OffsetDateTime.now();
         userMapper.update(null, new LambdaUpdateWrapper<User>()
                 .eq(User::getId, userId)
-                .set(User::getAvatarRejectedAt, OffsetDateTime.now())
+                .set(User::getAvatarRejectedAt, now)
                 .set(User::getAvatarRejectReason, r));
+        reviewHistory.record(userId, "avatar", "reject", r, now);
     }
 
     /** 恢复显示：清除下架标记。 */
     @Transactional
     public void restore(Long userId) {
         PermissionService.require(PermKeys.USER_MANAGE, "仅管理员可审核头像");
-        userMapper.update(null, new LambdaUpdateWrapper<User>()
+        int updated = userMapper.update(null, new LambdaUpdateWrapper<User>()
                 .eq(User::getId, userId)
+                .isNotNull(User::getAvatarRejectedAt)
                 .set(User::getAvatarRejectedAt, null)
                 .set(User::getAvatarRejectReason, null));
+        if (updated > 0) reviewHistory.record(userId, "avatar", "restore", null, OffsetDateTime.now());
     }
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccountReviewHistory from '@/components/AccountReviewHistory.vue'
 import { moderationReasons } from '@/constants/moderationReasons'
 import { moderationPrompt } from '@/utils/moderationPrompt'
 import UserName from '@/components/UserName.vue'
@@ -57,8 +58,8 @@ function resetFilter() {
 async function doReject(it: AdminAvatarItem) {
   let reason = ''
   try {
-    reason = await moderationPrompt('下架头像', `下架后，「${it.username}」的头像将停止展示。原因可选，仅管理员可见。`,
-      moderationReasons.avatar, { confirm: '下架', optional: true, maxLength: 200 })
+    reason = await moderationPrompt('下架头像', `下架后，「${it.username}」的头像将停止展示。下架原因会展示给用户。`,
+      moderationReasons.avatar, { confirm: '下架', maxLength: 200 })
   } catch {
     return
   }
@@ -100,6 +101,8 @@ function onSizeChange(s: number) {
   load()
 }
 
+const reviewHistory = ref<InstanceType<typeof AccountReviewHistory>>()
+
 onMounted(load)
 </script>
 
@@ -130,6 +133,7 @@ onMounted(load)
           <el-option label="正常显示" value="visible" />
           <el-option label="已下架" value="rejected" />
         </el-select>
+        <el-button @click="reviewHistory?.open()">审核记录</el-button>
         <el-button :icon="Refresh" @click="resetFilter">重置</el-button>
       </div>
     </div>
@@ -172,7 +176,7 @@ onMounted(load)
         </template>
       </el-table-column>
       <!-- @vue-generic {AdminAvatarItem} -->
-      <el-table-column label="操作" width="130" align="center" fixed="right">
+      <el-table-column label="操作" width="170" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="!row.rejected"
@@ -188,9 +192,12 @@ onMounted(load)
             plain
             @click="doRestore(row)"
           >恢复</el-button>
+          <el-button size="small" text @click="reviewHistory?.open(row.userId)">历史</el-button>
         </template>
       </el-table-column>
     </el-table>
+
+    <AccountReviewHistory ref="reviewHistory" kind="avatar" admin />
 
     <div class="pager">
       <el-pagination

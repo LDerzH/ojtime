@@ -146,7 +146,7 @@ class MuteServiceTest {
         when(muteMapper.selectById(any())).thenReturn(saved);
         when(userMapper.selectBatchIds(any())).thenReturn(List.of(user(9L, "stu01")));
 
-        MuteRowVO vo = service.apply(9L, Set.of(MuteScope.RECORD), Duration.ofHours(2), null);
+        MuteRowVO vo = service.apply(9L, Set.of(MuteScope.RECORD), Duration.ofHours(2), "重复违规提交");
 
         assertNotNull(vo.getExpiresAt());
         verify(muteMapper).insert(any(UserMute.class));
@@ -313,7 +313,7 @@ class MuteServiceTest {
         String msg = MuteGuard.buildMessage(new ActiveMute(1L, 9L, Set.of("post"), null,
                 OffsetDateTime.now(), null));
         assertTrue(msg.contains("永久禁言"));
-        assertTrue(msg.contains("违反站规"));
+        assertTrue(msg.contains("未记录具体原因"));
     }
 
     @Test

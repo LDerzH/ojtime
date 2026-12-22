@@ -41,6 +41,7 @@ public class SolutionListItemVO {
     private String reviewReason;
 
     private Integer reviewRound;
+    private String reviewVersion;
 
     private OffsetDateTime reviewedAt;
 

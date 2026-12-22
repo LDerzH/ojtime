@@ -18,4 +18,6 @@ public class SolutionReviewRequest {
 
     /** 驳回理由（reject 时必填，最长 500 字符） */
     private String reason;
+
+    private String expectedVersion;
 }

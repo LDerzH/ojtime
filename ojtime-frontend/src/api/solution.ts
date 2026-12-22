@@ -66,8 +66,8 @@ export function deleteSolutionReply(id: number, rid: number) {
 // ---- 审核（`solution.moderate`，教师起）----
 
 /** 审核题解：action=approve/reject，reject 必填 reason（作者可见） */
-export function reviewSolution(id: number, action: 'approve' | 'reject', reason?: string) {
-  return request.post<unknown, SolutionDetailVO>(`/solutions/${id}/review`, { action, reason })
+export function reviewSolution(id: number, action: 'approve' | 'reject', reason?: string, expectedVersion?: string) {
+  return request.post<unknown, SolutionDetailVO>(`/solutions/${id}/review`, { action, reason, expectedVersion })
 }
 
 /** 待审题解数量（审核入口红点角标用） */
@@ -90,4 +90,20 @@ export function getSolutionVersion(id: number, versionNo: number) {
 /** 回滚到某历史版本（`solution.moderate`） */
 export function rollbackSolution(id: number, versionNo: number) {
   return request.post<unknown, SolutionDetailVO>(`/solutions/${id}/versions/${versionNo}/rollback`)
+}
+
+export interface SolutionReviewEvent {
+  id: number
+  round: number
+  action: 'submitted' | 'revised' | 'decision' | 'legacy'
+  status: 'pending' | 'approved' | 'rejected'
+  title: string | null
+  content: string | null
+  problemId: number | null
+  reason: string | null
+  occurredAt: string
+}
+
+export function listSolutionReviewHistory(id: number, before: number) {
+  return request.get<unknown, SolutionReviewEvent[]>(`/solutions/${id}/review-history`, { params: { before } })
 }

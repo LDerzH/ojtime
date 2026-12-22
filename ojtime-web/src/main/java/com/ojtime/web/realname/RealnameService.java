@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ojtime.web.audit.Audit;
+import com.ojtime.web.moderation.AccountReviewHistory;
 import com.ojtime.web.audit.AuditContext;
 import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
@@ -73,6 +74,7 @@ public class RealnameService {
     private final RoleService roleService;
     private final RealnameSettings realnameSettings;
     private final GradeService gradeService;
+    private final AccountReviewHistory reviewHistory;
 
     public RealnameService(UserMapper userMapper,
                            ClazzMapper clazzMapper,
@@ -81,7 +83,8 @@ public class RealnameService {
                            UserRoleService userRoleService,
                            RoleService roleService,
                            RealnameSettings realnameSettings,
-                           GradeService gradeService) {
+                           GradeService gradeService,
+                           AccountReviewHistory reviewHistory) {
         this.userMapper = userMapper;
         this.clazzMapper = clazzMapper;
         this.clazzMemberMapper = clazzMemberMapper;
@@ -90,6 +93,7 @@ public class RealnameService {
         this.roleService = roleService;
         this.realnameSettings = realnameSettings;
         this.gradeService = gradeService;
+        this.reviewHistory = reviewHistory;
     }
 
     // ==================================================================
@@ -209,12 +213,13 @@ public class RealnameService {
     @Transactional
     public RealnameMeVO approve(Long userId, RealnameReviewRequest req) {
         CurrentUser cu = requireReview();
-        User u = requireUser(userId);
+        User u = requireUserForReview(userId);
         AuditContext.before(u);
         AuditContext.targetName(u.getUsername());
         if (nz(u.getRealnameStatus()) != RealnameStatus.PENDING) {
             throw new IllegalArgumentException("该用户当前不在待审核状态");
         }
+        OffsetDateTime reviewedAt = OffsetDateTime.now();
         LambdaUpdateWrapper<User> uw = new LambdaUpdateWrapper<User>().eq(User::getId, userId);
         if (req != null && req.getRealname() != null) {
             uw.set(User::getRealname, normalizeRealname(req.getRealname(), true));
@@ -228,7 +233,7 @@ public class RealnameService {
         }
         uw.set(User::getRealnameStatus, RealnameStatus.APPROVED)
                 .set(User::getRealnameReviewBy, cu.id())
-                .set(User::getRealnameReviewAt, OffsetDateTime.now())
+                .set(User::getRealnameReviewAt, reviewedAt)
                 .set(User::getRealnameRejectReason, null);
         userMapper.update(null, uw);
 
@@ -239,6 +244,7 @@ public class RealnameService {
             }
         }
         applyStatusRole(userId, RealnameStatus.APPROVED);
+        reviewHistory.record(userId, "realname", "approve", null, reviewedAt);
         return meOf(userId, cu);
     }
 
@@ -247,20 +253,25 @@ public class RealnameService {
     @Transactional
     public RealnameMeVO reject(Long userId, RealnameReviewRequest req) {
         CurrentUser cu = requireReview();
-        User u = requireUser(userId);
+        User u = requireUserForReview(userId);
         AuditContext.before(u);
         AuditContext.targetName(u.getUsername());
         if (nz(u.getRealnameStatus()) != RealnameStatus.PENDING) {
             throw new IllegalArgumentException("该用户当前不在待审核状态");
         }
         String reason = normalizeReason(req == null ? null : req.getReason());
+        if (reason == null) {
+            throw new IllegalArgumentException("请填写实名审核拒绝原因");
+        }
+        OffsetDateTime reviewedAt = OffsetDateTime.now();
         userMapper.update(null, new LambdaUpdateWrapper<User>()
                 .eq(User::getId, userId)
                 .set(User::getRealnameStatus, RealnameStatus.REJECTED)
                 .set(User::getRealnameReviewBy, cu.id())
-                .set(User::getRealnameReviewAt, OffsetDateTime.now())
+                .set(User::getRealnameReviewAt, reviewedAt)
                 .set(User::getRealnameRejectReason, reason));
         applyStatusRole(userId, RealnameStatus.REJECTED);
+        reviewHistory.record(userId, "realname", "reject", reason, reviewedAt);
         return meOf(userId, cu);
     }
 
@@ -411,7 +422,7 @@ public class RealnameService {
     @Transactional
     public RealnameMeVO fill(Long userId, RealnameReviewRequest req) {
         CurrentUser cu = requireReview();
-        User u = requireUser(userId);
+        User u = requireUserForReview(userId);
         AuditContext.before(u);
         AuditContext.targetName(u.getUsername());
         if (req == null) {
@@ -432,6 +443,7 @@ public class RealnameService {
             clazzId = validateClazz(req.getClazzId());
         }
 
+        OffsetDateTime reviewedAt = OffsetDateTime.now();
         userMapper.update(null, new LambdaUpdateWrapper<User>()
                 .eq(User::getId, userId)
                 .set(User::getRealname, realname)
@@ -439,13 +451,14 @@ public class RealnameService {
                 .set(User::getRealnameStatus, RealnameStatus.APPROVED)
                 .set(User::getRealnameSubmitAt, OffsetDateTime.now())
                 .set(User::getRealnameReviewBy, cu.id())
-                .set(User::getRealnameReviewAt, OffsetDateTime.now())
+                .set(User::getRealnameReviewAt, reviewedAt)
                 .set(User::getRealnameRejectReason, null));
 
         if (clazzId != null) {
             addMembershipQuietly(clazzId, userId);
         }
         applyStatusRole(userId, RealnameStatus.APPROVED);
+        reviewHistory.record(userId, "realname", "fill", null, reviewedAt);
         return meOf(userId, cu);
     }
 
@@ -471,8 +484,8 @@ public class RealnameService {
         }
     }
 
-    private User requireUser(Long userId) {
-        User u = userId == null ? null : userMapper.selectById(userId);
+    private User requireUserForReview(Long userId) {
+        User u = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getId, userId).last("FOR UPDATE"));
         if (u == null) {
             throw new ResourceNotFoundException("用户不存在: id=" + userId);
         }

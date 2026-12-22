@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ojtime.web.auth.perm.PermKeys;
+import com.ojtime.web.moderation.AccountReviewHistory;
 import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.discussion.entity.DiscussionReply;
 import com.ojtime.web.discussion.mapper.DiscussionReplyMapper;
@@ -34,14 +35,18 @@ public class ReplyReviewService {
     private final DiscussionSupport support;
     private final com.ojtime.web.discussion.mapper.DiscussionMapper discussionMapper;
 
+    private final AccountReviewHistory reviewHistory;
+
     public ReplyReviewService(DiscussionReplyMapper replyMapper,
                               com.ojtime.web.notify.ReplyNotifier notifier,
                               DiscussionSupport support,
-                              com.ojtime.web.discussion.mapper.DiscussionMapper discussionMapper) {
+                              com.ojtime.web.discussion.mapper.DiscussionMapper discussionMapper,
+                              AccountReviewHistory reviewHistory) {
         this.replyMapper = replyMapper;
         this.notifier = notifier;
         this.support = support;
         this.discussionMapper = discussionMapper;
+        this.reviewHistory = reviewHistory;
     }
 
     /**
@@ -55,7 +60,8 @@ public class ReplyReviewService {
         long s = Math.min(Math.max(1, size), 100);
 
         LambdaQueryWrapper<DiscussionReply> qw = new LambdaQueryWrapper<>();
-        qw.eq(DiscussionReply::getDeleted, false);
+        qw.and(w -> w.eq(DiscussionReply::getDeleted, false)
+                .or().eq(DiscussionReply::getReviewStatus, "rejected"));
         String st = status == null ? "pending" : status.trim().toLowerCase();
         if ("aiApproved".equalsIgnoreCase(st)) {
             // AI 复审放行的：已经 display，但仍需人工确认
@@ -65,7 +71,8 @@ public class ReplyReviewService {
             qw.eq(DiscussionReply::getReviewStatus, st);
         } else {
             // 「全部」= 所有被审核过的内容（含 AI 放行、人工放行、驳回）
-            qw.isNotNull(DiscussionReply::getReviewLabel);
+            qw.and(w -> w.isNotNull(DiscussionReply::getReviewLabel)
+                    .or().eq(DiscussionReply::getReviewStatus, "rejected"));
         }
         qw.orderByDesc(DiscussionReply::getId);
 
@@ -79,10 +86,11 @@ public class ReplyReviewService {
             Map<String, Object> it = new LinkedHashMap<>();
             it.put("id", r.getId());
             it.put("discussionId", r.getDiscussionId());
-            it.put("content", r.getContent());
+            it.put("content", r.getReviewedContent() == null ? r.getContent() : r.getReviewedContent());
             it.put("authorId", r.getAuthorId());
             it.put("authorName", authorNames.getOrDefault(r.getAuthorId(), "uid " + r.getAuthorId()));
             it.put("reviewStatus", r.getReviewStatus());
+            it.put("reviewReason", r.getReviewReason());
             it.put("reviewLabel", r.getReviewLabel());
             it.put("reviewEngine", r.getReviewEngine());
             it.put("createdAt", r.getCreatedAt());
@@ -142,7 +150,8 @@ public class ReplyReviewService {
                 .last("limit 20");
         List<DiscussionReply> rejected = replyMapper.selectList(qw);
         for (DiscussionReply r : rejected) {
-            String old = r.getContent() == null ? "" : r.getContent().replaceAll("\\s+", "").trim();
+            String saved = r.getReviewedContent() != null ? r.getReviewedContent() : r.getContent();
+            String old = saved == null ? "" : saved.replaceAll("\\s+", "").trim();
             if (!old.isEmpty() && old.equals(norm)) {
                 return true;
             }
@@ -156,7 +165,9 @@ public class ReplyReviewService {
         PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核内容");
         DiscussionReply r = requireReply(replyId);
         boolean wasPending = !"approved".equals(r.getReviewStatus());
-        updateStatus(replyId, "approved");
+        OffsetDateTime reviewedAt = OffsetDateTime.now();
+        updateStatus(replyId, "approved", reviewedAt);
+        reviewHistory.record(r.getAuthorId(), "reply", replyId, "approve", null, reviewedAt);
         log.info("审核通过: replyId={}", replyId);
         notifyAuthor(r, true);
         // 如果原本是待审状态（当时未发回复通知），现在补发
@@ -169,19 +180,28 @@ public class ReplyReviewService {
      * 驳回：内容不再对外显示，并站内信告知作者。
      *
      * <p>软删保留楼层（与作者自行删除同一口径）：该楼显示「该回复已删除」，
-     * 其下子回复继续展示，不误伤别人的内容；正文置空，原文仍可从版本留档追溯。</p>
+     * 其下子回复继续展示，不误伤别人的内容；公开正文置空，审核列表保留原文。</p>
      */
     @Transactional
-    public void reject(Long replyId) {
+    public void reject(Long replyId, String reason) {
         PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核内容");
+        String reviewReason = reason == null ? "" : reason.trim();
+        if (reviewReason.isEmpty() || reviewReason.length() > 500) {
+            throw new IllegalArgumentException("请填写 1 至 500 字的驳回原因");
+        }
         DiscussionReply r = requireReply(replyId);
+        OffsetDateTime reviewedAt = OffsetDateTime.now();
         replyMapper.update(null, new LambdaUpdateWrapper<DiscussionReply>()
                 .eq(DiscussionReply::getId, replyId)
                 .set(DiscussionReply::getReviewStatus, "rejected")
+                .set(DiscussionReply::getReviewReason, reviewReason)
                 .set(DiscussionReply::getDeleted, true)
+                .set(DiscussionReply::getReviewedContent, r.getContent())
                 .set(DiscussionReply::getContent, null)
-                .set(DiscussionReply::getReviewedAt, OffsetDateTime.now()));
+                .set(DiscussionReply::getReviewedAt, reviewedAt));
+        reviewHistory.record(r.getAuthorId(), "reply", replyId, "reject", reviewReason, reviewedAt);
         log.info("审核驳回并删除: replyId={}", replyId);
+        r.setReviewReason(reviewReason);
         notifyAuthor(r, false);
     }
 
@@ -197,6 +217,7 @@ public class ReplyReviewService {
                 + "—— OJTime 管理组"
                 : "同学你好：\n\n"
                 + "你在讨论《#" + r.getDiscussionId() + "》下发布的回复未通过复核，已被删除。\n\n"
+                + "本次驳回原因：" + r.getReviewReason() + "\n\n"
                 + "社区规范要求交流保持友善：请避免发布辱骂、人身攻击、色情低俗、广告引流等内容。"
                 + "题目讨论、代码交流、学习心得都非常欢迎，也请用文明的方式表达。\n\n"
                 + "如果你认为此次处理有误，可以在讨论区「问题反馈」帖中说明情况，我们会重新核查。\n\n"
@@ -213,8 +234,9 @@ public class ReplyReviewService {
     }
 
     private DiscussionReply requireReply(Long replyId) {
-        DiscussionReply r = replyMapper.selectById(replyId);
-        if (r == null) {
+        DiscussionReply r = replyMapper.selectOne(new LambdaQueryWrapper<DiscussionReply>()
+                .eq(DiscussionReply::getId, replyId).last("FOR UPDATE"));
+        if (r == null || Boolean.TRUE.equals(r.getDeleted())) {
             throw new IllegalArgumentException("回复不存在：id=" + replyId);
         }
         return r;
@@ -235,14 +257,18 @@ public class ReplyReviewService {
     /** AI 复审通过时自动放出（内部调用，不校验权限），并站内信告知作者。 */
     @Transactional
     public void autoApprove(Long replyId, String label, String engine) {
-        replyMapper.update(null, new LambdaUpdateWrapper<DiscussionReply>()
+        OffsetDateTime reviewedAt = OffsetDateTime.now();
+        int updated = replyMapper.update(null, new LambdaUpdateWrapper<DiscussionReply>()
                 .eq(DiscussionReply::getId, replyId)
+                .eq(DiscussionReply::getReviewStatus, "pending")
                 .set(DiscussionReply::getReviewStatus, "approved")
                 .set(DiscussionReply::getReviewLabel, label)
                 .set(DiscussionReply::getReviewEngine, engine)
-                .set(DiscussionReply::getReviewedAt, OffsetDateTime.now()));
+                .set(DiscussionReply::getReviewedAt, reviewedAt));
+        if (updated == 0) return;
+        DiscussionReply saved = replyMapper.selectById(replyId);
+        if (saved != null) reviewHistory.record(saved.getAuthorId(), "reply", replyId, "auto", null, reviewedAt);
         try {
-            DiscussionReply saved = replyMapper.selectById(replyId);
             notifyAuthor(saved, true);
             // 补发当初因待审而跳过的「有人回复了你」通知
             notifyReplyTargets(saved);
@@ -275,10 +301,10 @@ public class ReplyReviewService {
         }
     }
 
-    private void updateStatus(Long replyId, String status) {
+    private void updateStatus(Long replyId, String status, OffsetDateTime reviewedAt) {
         replyMapper.update(null, new LambdaUpdateWrapper<DiscussionReply>()
                 .eq(DiscussionReply::getId, replyId)
                 .set(DiscussionReply::getReviewStatus, status)
-                .set(DiscussionReply::getReviewedAt, OffsetDateTime.now()));
+                .set(DiscussionReply::getReviewedAt, reviewedAt));
     }
 }

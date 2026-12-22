@@ -19,6 +19,7 @@ import {
 import { listProblems } from '@/api/problem'
 import { toggleReaction } from '@/api/reaction'
 import type { SolutionDetailVO, SolutionReplyVO } from '@/types/api'
+import SolutionReviewHistory from '@/components/SolutionReviewHistory.vue'
 import MarkdownView from '@/components/MarkdownView.vue'
 import ContentVersionDialog from '@/components/ContentVersionDialog.vue'
 import UserName from '@/components/UserName.vue'
@@ -38,6 +39,7 @@ const { goBack } = useGoBack('/solutions')
 
 const loading = ref(false)
 const detail = ref<SolutionDetailVO | null>(null)
+const reviewHistory = ref<InstanceType<typeof SolutionReviewHistory>>()
 
 // 字数限制（阶段143）
 const solTitleMax = computed(() => limitOf('limit.solution.title'))
@@ -448,7 +450,8 @@ watchEffect(() => {
         type="warning"
         :closable="false"
         show-icon
-        title="该题解待审核，审核通过后才会对外显示"
+        title="该题解待审核"
+        description="学生发布或修改题解后需要审核，通过后才会公开。你可以在送审记录中查看本轮和历次处理结果。"
       />
       <el-alert
         v-else-if="detail.status === 'rejected'"
@@ -467,6 +470,9 @@ watchEffect(() => {
         </div>
         <div class="sol-title-row">
           <h1 class="sol-title">{{ detail.title }}</h1>
+          <el-button v-if="isAuthor || canModerate" text type="primary" @click="reviewHistory?.open(detail.id)">
+            送审记录
+          </el-button>
           <button
             class="like-btn"
             :class="{ liked: detail.likedByMe }"
@@ -712,6 +718,7 @@ watchEffect(() => {
     </el-dialog>
 
     <!-- 历史版本 -->
+    <SolutionReviewHistory ref="reviewHistory" />
     <ContentVersionDialog ref="versionDialogRef" :source="versionSource" @rolled-back="load" />
   </div>
 </template>

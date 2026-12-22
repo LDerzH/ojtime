@@ -42,6 +42,8 @@ export interface UserInfo {
   contestNo?: string | null
   /** 头像访问地址（135）：如 /api/files/12；未设置为 null */
   avatarUrl?: string | null
+  avatarRejectedAt?: string | null
+  avatarRejectReason?: string | null
   /** 权限点集合（后端按角色预设算好） */
   permissions?: string[]
   /** 哇点余额（145；改名弹窗展示用） */
@@ -1750,6 +1752,7 @@ export interface SolutionListItemVO {
   reviewReason?: string | null
   reviewedAt?: string | null
   reviewRound?: number
+  reviewVersion?: string
   /** 点赞数 */
   likeCount?: number
   /** 当前用户是否已赞 */
@@ -2107,6 +2110,7 @@ export interface MessageVO {
   createdAt: string
   /** 审核状态：approved / pending / rejected（仅发件人看得到待审消息） */
   reviewStatus?: string | null
+  reviewReason?: string | null
   /** 刚发送的消息是否进入审核（发送接口返回时置位） */
   pendingReview?: boolean | null
 }
@@ -3348,7 +3352,7 @@ export interface MuteApplyRequest {
   scope: MuteScopeKey[]
   /** 时长（秒）；null 或 <=0 视为永久 */
   durationSeconds: number | null
-  /** 原因（可空，<=500 字） */
+  /** 具体原因（<=500 字） */
   reason?: string
 }
 

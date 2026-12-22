@@ -5,6 +5,7 @@ import com.ojtime.web.solution.dto.SolutionCreateRequest;
 import com.ojtime.web.solution.dto.SolutionReplyRequest;
 import com.ojtime.web.solution.dto.SolutionReplyVO;
 import com.ojtime.web.solution.dto.SolutionDetailVO;
+import com.ojtime.web.solution.dto.SolutionReviewEvent;
 import com.ojtime.web.solution.dto.SolutionPageVO;
 import com.ojtime.web.solution.dto.SolutionPendingCountVO;
 import com.ojtime.web.solution.dto.SolutionReviewRequest;
@@ -118,13 +119,19 @@ public class SolutionController {
     // 审核（2026-10-07）
     // ------------------------------------------------------------------
 
+    @GetMapping("/{id}/review-history")
+    public ApiResult<List<SolutionReviewEvent>> reviewHistory(@PathVariable Long id,
+            @RequestParam(defaultValue = "0") long before) {
+        return ApiResult.ok(solutionService.reviewHistory(id, before));
+    }
+
     /** POST /api/solutions/{id}/review 审核题解（solution.moderate）；action=approve/reject，reject 必填 reason。 */
     @PostMapping("/{id}/review")
     public ApiResult<SolutionDetailVO> review(@PathVariable Long id,
                                               @RequestBody SolutionReviewRequest req) {
         String action = req == null ? null : req.getAction();
         String reason = req == null ? null : req.getReason();
-        return ApiResult.ok(solutionService.review(id, action, reason));
+        return ApiResult.ok(solutionService.review(id, action, reason, req == null ? null : req.getExpectedVersion()));
     }
 
     // ------------------------------------------------------------------
