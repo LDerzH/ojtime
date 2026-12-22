@@ -484,12 +484,8 @@ onBeforeUnmount(() => {
         <el-descriptions :column="descColumns" border class="result-desc">
           <el-descriptions-item label="语言">{{ languageLabel }}</el-descriptions-item>
           <el-descriptions-item label="提交人">
-            <RLink
-              v-if="record.userId"
-              :to="`/user/${record.userId}`"
-              class="submitter-link"
-              :title="`查看 ${record.realname || record.username || ''} 的主页`"
-            ><UserName :user-id="record.userId" :name="record.realname || record.username || '-'" plain no-profile /></RLink>
+            <UserName v-if="record.userId" :user-id="record.userId" :name="record.realname || record.username || '-'"
+              class="submitter-link" plain />
             <span v-else class="desc-empty">-</span>
           </el-descriptions-item>
           <el-descriptions-item label="提交时间">

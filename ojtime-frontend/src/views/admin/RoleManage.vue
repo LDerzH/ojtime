@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
@@ -300,7 +301,7 @@ onMounted(load)
         <el-table-column prop="id" label="用户 ID" width="110" />
         <el-table-column label="用户名">
           <template #default="{ row }">
-            <router-link :to="`/user/${row.id}`">{{ row.username }}</router-link>
+            <UserName :user-id="row.id" :name="row.username" plain />
           </template>
         </el-table-column>
       </el-table>

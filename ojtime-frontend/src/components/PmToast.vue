@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UserName from '@/components/UserName.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Bell } from '@element-plus/icons-vue'
@@ -127,7 +128,7 @@ const otherThreads = computed(() => Math.max(0, unreadThreads.value.length - 1))
         </span>
       </div>
       <div v-if="latestUnread" class="pm-toast-body">
-        <span class="pm-toast-sender">{{ senderName(latestUnread) }}</span>
+        <UserName :user-id="latestUnread.otherUserId" :name="senderName(latestUnread)" class="pm-toast-sender" plain no-profile />
         <span class="pm-toast-text">{{ previewText || '[消息]' }}</span>
       </div>
       <div v-if="otherThreads > 0" class="pm-toast-more">
@@ -239,6 +240,11 @@ const otherThreads = computed(() => Math.max(0, unreadThreads.value.length - 1))
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pm-toast-sender :deep(.user-name-text) {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pm-toast-text {

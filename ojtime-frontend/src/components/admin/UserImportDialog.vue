@@ -278,7 +278,7 @@ defineExpose({ open })
       </div>
       <ul v-if="result.failed.length" class="import-fail-list">
         <li v-for="(f, i) in result.failed" :key="i">
-          第 {{ f.row }} 行 {{ f.username || '(空)' }}：{{ f.reason }}
+          第 {{ f.row }} 行 <UserName :user-id="f.userId" :name="f.username" fallback="(空)" plain />：{{ f.reason }}
         </li>
       </ul>
       <ul v-if="result.warnings.length" class="import-warn-list">

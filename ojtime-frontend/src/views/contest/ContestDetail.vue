@@ -452,13 +452,8 @@ watchEffect(() => {
           <el-descriptions-item label="开始时间">{{ formatDateTime(contest.beginAt) }}</el-descriptions-item>
           <el-descriptions-item label="结束时间">{{ formatDateTime(contest.endAt) }}</el-descriptions-item>
           <el-descriptions-item label="创建者">
-            <RLink
-              v-if="contest.ownerId"
-              :to="`/user/${contest.ownerId}`"
-              class="owner-link"
-            >
-              {{ contest.ownerUsername || ('#' + contest.ownerId) }}
-            </RLink>
+            <UserName v-if="contest.ownerId" :user-id="contest.ownerId" :name="contest.ownerUsername || ('#' + contest.ownerId)"
+              class="owner-link" plain />
             <span v-else>—</span>
           </el-descriptions-item>
         </el-descriptions>
@@ -605,9 +600,7 @@ watchEffect(() => {
             <el-table v-loading="manageLoading" :data="participants" stripe>
               <el-table-column label="用户" min-width="160">
                 <template #default="{ row }">
-                  <RLink :to="`/user/${row.userId}`" class="manage-user-link" stop>
-                    <UserName :user-id="row.userId" :name="row.username" plain no-profile />
-                  </RLink>
+                  <UserName :user-id="row.userId" :name="row.username" class="manage-user-link" plain />
                   <span v-if="row.realname" class="manage-realname"><UserName :user-id="row.userId" :name="row.realname" plain /></span>
                 </template>
               </el-table-column>
