@@ -425,8 +425,11 @@ public class RankingService {
         // 不返回题目与行，前端显示「封榜中 · 比赛结束后揭晓」。
         // 与「快照式封榜」区分：这里 freezeAt 为空，前端据此渲染「整榜隐藏」而不是「封榜快照」。
         // 注：只在「已开始且未结束」区间内隐藏（未开赛时本来也没数据）。
+        // 作业（homework）例外：作业强制按 OI 口径计分，但不应连带整榜隐藏——
+        // 作业榜单对学生实时可见（2026-12-23 修复）；快照式封榜（lock_at）仍对作业生效。
         boolean oiRunning = contest.getBeginAt() != null && !now.isBefore(contest.getBeginAt());
         boolean oiHideWholeBoard = "OI".equals(rule) && allowFreeze && oiRunning
+                && !"homework".equalsIgnoreCase(contest.getKind())
                 && endAt != null && now.isBefore(endAt)
                 && !staff && !owner;
         if (oiHideWholeBoard) {
