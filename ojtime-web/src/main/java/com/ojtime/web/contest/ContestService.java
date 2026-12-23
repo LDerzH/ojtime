@@ -149,16 +149,27 @@ public class ContestService {
             qw.and(w -> {
                 w.eq(Contest::getIsPublic, true);
                 if (!joinedContestIds.isEmpty()) {
-                    w.or().in(Contest::getId, joinedContestIds);
+                    w.or(joined -> joined.in(Contest::getId, joinedContestIds)
+                            .and(audience -> audience.isNull(Contest::getHomeworkAudience)
+                                    .or().ne(Contest::getHomeworkAudience, Contest.HOMEWORK_BY_CLASS)));
                 }
                 if (!myClazzIds.isEmpty()) {
-                    // 旧单班列 或 多班关联表 命中均可
-                    List<Long> contestIdsByClazz = contestClazzMapper.selectList(
-                                    new LambdaQueryWrapper<ContestClazz>().in(ContestClazz::getClazzId, myClazzIds))
-                            .stream().map(ContestClazz::getContestId).distinct().toList();
-                    w.or().in(Contest::getClazzId, myClazzIds);
-                    if (!contestIdsByClazz.isEmpty()) {
-                        w.or().in(Contest::getId, contestIdsByClazz);
+                    List<ContestClazz> classLinks = contestClazzMapper.selectList(
+                            new LambdaQueryWrapper<ContestClazz>().in(ContestClazz::getClazzId, myClazzIds));
+                    List<Long> legacyContestIds = classLinks.stream().map(ContestClazz::getContestId).distinct().toList();
+                    w.or(legacy -> legacy.isNull(Contest::getHomeworkAudience).and(classes -> {
+                        classes.in(Contest::getClazzId, myClazzIds);
+                        if (!legacyContestIds.isEmpty()) classes.or().in(Contest::getId, legacyContestIds);
+                    }));
+                    Set<Long> activeClassIds = clazzMapper.selectBatchIds(myClazzIds).stream()
+                            .filter(c -> !Boolean.TRUE.equals(c.getDeleted())).map(Clazz::getId)
+                            .collect(java.util.stream.Collectors.toSet());
+                    List<Long> classHomeworkIds = classLinks.stream()
+                            .filter(link -> activeClassIds.contains(link.getClazzId()))
+                            .map(ContestClazz::getContestId).distinct().toList();
+                    if (!classHomeworkIds.isEmpty()) {
+                        w.or(homework -> homework.eq(Contest::getHomeworkAudience, Contest.HOMEWORK_BY_CLASS)
+                                .in(Contest::getId, classHomeworkIds));
                     }
                 }
             });
@@ -177,6 +188,7 @@ public class ContestService {
             item.setId(c.getId());
             item.setTitle(c.getTitle());
             item.setKind(c.getKind());
+            item.setHomeworkAudience(c.getHomeworkAudience());
             item.setRule(c.getRule());
             item.setBeginAt(c.getBeginAt());
             item.setEndAt(c.getEndAt());
@@ -187,7 +199,7 @@ public class ContestService {
             item.setClazzIds(cids);
             item.setStatus(ContestSupport.computeStatus(c));
             item.setProblemCount(countProblems(c.getId()));
-            item.setParticipantCount(countParticipants(c.getId()));
+            item.setParticipantCount(countParticipants(c));
             item.setBannerUrl(c.getBannerUrl());
             vo.getItems().add(item);
         }
@@ -287,7 +299,8 @@ public class ContestService {
         vo.setBannerUrl(contest.getBannerUrl());
         vo.setOwnerId(contest.getOwnerId());
         vo.setStatus(ContestSupport.computeStatus(contest));
-        vo.setParticipantCount(countParticipants(id));
+        vo.setParticipantCount(countParticipants(contest));
+        vo.setHomeworkAudience(contest.getHomeworkAudience());
         vo.setParticipated(participant);
         vo.setCanViewRanking(privileged || participant);
 
@@ -334,6 +347,9 @@ public class ContestService {
         ContentLimitService.check(LimitSettings.CONTEST_TITLE, title);
         String kind = ContestSupport.normalizeKind(req.getKind());
         String rule = ContestSupport.normalizeRule(req.getRule());
+        boolean homework = "homework".equals(kind);
+        List<Long> classIds = resolveClazzIds(req.getClazzId(), req.getClazzIds());
+        List<Long> students = validateNewHomeworkAudience(homework, req.getHomeworkAudience(), classIds, req.getParticipantIds());
 
         Contest contest = new Contest();
         contest.setTitle(title);
@@ -344,19 +360,21 @@ public class ContestService {
         contest.setEndAt(req.getEndAt());
         contest.setLockAt(ContestSupport.resolveLockAt(req.getFreezeEnabled(), req.getLockAt(),
                 req.getLockMinutesBeforeEnd(), req.getEndAt()));
-        contest.setIsPublic(req.getIsPublic() == null || req.getIsPublic());
-        contest.setAllowRegister(Boolean.TRUE.equals(req.getAllowRegister()));
+        contest.setHomeworkAudience(homework ? homeworkAudience(req.getHomeworkAudience()) : null);
+        contest.setIsPublic(!homework && !Boolean.FALSE.equals(req.getIsPublic()));
+        contest.setAllowRegister(!homework && Boolean.TRUE.equals(req.getAllowRegister()));
         contest.setProblemPublic(Boolean.TRUE.equals(req.getProblemPublic()));
         contest.setHideProblems(req.getHideProblems() == null || req.getHideProblems());
         contest.setAllowLateSubmit(req.getAllowLateSubmit() == null || req.getAllowLateSubmit());
-        contest.setClazzId(resolveClazzId(req.getClazzId()));
+        contest.setClazzId(homework ? null : req.getClazzId());
         // 天梯：缺省计入；显式 false 才排除；作业（homework）恒不计入天梯
         contest.setLadderEnabled(!!"contest".equals(kind) && !Boolean.FALSE.equals(req.getLadderEnabled()));
         contest.setBannerUrl(ContestSupport.normalizeBannerUrl(req.getBannerUrl()));
         contest.setOwnerId(cu.id());
         contest.setDeleted(false);
         contestMapper.insert(contest);
-        saveContestClazz(contest.getId(), resolveClazzIds(req.getClazzId(), req.getClazzIds()));
+        saveContestClazz(contest.getId(), classIds);
+        students.forEach(uid -> addParticipantQuietly(contest.getId(), uid));
 
         replaceProblems(contest.getId(), req.getProblems());
         return getDetail(contest.getId());
@@ -366,7 +384,7 @@ public class ContestService {
     @Transactional
     public ContestDetailVO update(Long id, ContestUpdateRequest req) {
         CurrentUser cu = PermissionService.require(PermKeys.CONTEST_EDIT_OWN, "仅教师或管理员可执行该操作");
-        Contest contest = contestValidator.requireContest(id);
+        Contest contest = requireContestForUpdate(id);
         contestValidator.assertCanWrite(contest, cu);
         AuditContext.before(contest);
 
@@ -377,8 +395,30 @@ public class ContestService {
             contest.setContent(ContestSupport.trim(req.getContent()));
         }
         ContentLimitService.check(LimitSettings.CONTEST_TITLE, contest.getTitle());
-        if (req.getKind() != null && !req.getKind().isBlank()) {
-            contest.setKind(ContestSupport.normalizeKind(req.getKind()));
+        String originalKind = contest.getKind();
+        String kind = req.getKind() == null || req.getKind().isBlank()
+                ? originalKind : ContestSupport.normalizeKind(req.getKind());
+        boolean converting = "homework".equals(kind) && !"homework".equals(originalKind);
+        boolean scoped = contest.getHomeworkAudience() != null;
+        if (scoped && (!"homework".equals(kind) || (req.getHomeworkAudience() != null
+                && !contest.getHomeworkAudience().equals(homeworkAudience(req.getHomeworkAudience()))))) {
+            throw new IllegalArgumentException("作业发布后不能更改布置方式或转为比赛");
+        }
+        contest.setKind(kind);
+        boolean classChange = req.getClazzIds() != null || req.getClazzId() != null;
+        List<Long> classIds = classChange ? resolveClazzIds(req.getClazzId(), req.getClazzIds())
+                : clazzIdsOf(id, contest.getClazzId());
+        if (converting) {
+            if (!Contest.HOMEWORK_BY_CLASS.equals(homeworkAudience(req.getHomeworkAudience()))) {
+                throw new IllegalArgumentException("比赛转为作业时请按班级布置");
+            }
+            contest.setHomeworkAudience(Contest.HOMEWORK_BY_CLASS);
+        }
+        if (contest.isClassHomework() && classIds.isEmpty()) {
+            throw new IllegalArgumentException("请至少选择一个作业班级");
+        }
+        if (contest.isStudentHomework() && !classIds.isEmpty()) {
+            throw new IllegalArgumentException("指定学生的作业不能同时选择班级");
         }
         if (req.getRule() != null && !req.getRule().isBlank()) {
             contest.setRule(ContestSupport.normalizeRule(req.getRule()));
@@ -416,6 +456,13 @@ public class ContestService {
         if (req.getClazzId() != null) {
             contest.setClazzId(resolveClazzId(req.getClazzId()));
         }
+        boolean clearLegacyClass = contest.getClazzId() != null
+                && (contest.getHomeworkAudience() != null || (req.getClazzIds() != null && req.getClazzId() == null));
+        if (clearLegacyClass) contest.setClazzId(null);
+        if (contest.getHomeworkAudience() != null) {
+            contest.setIsPublic(false);
+            contest.setAllowRegister(false);
+        }
         if (req.getLadderEnabled() != null) {
             contest.setLadderEnabled(req.getLadderEnabled());
         }
@@ -438,9 +485,12 @@ public class ContestService {
                     .set(Contest::getBannerUrl, ContestSupport.normalizeBannerUrl(req.getBannerUrl())));
         }
 
-        // 多班：传入 clazzIds（或 clazzId）则全量覆盖关联班级
-        if (req.getClazzIds() != null || req.getClazzId() != null) {
-            saveContestClazz(contest.getId(), resolveClazzIds(req.getClazzId(), req.getClazzIds()));
+        if (clearLegacyClass) {
+            contestMapper.update(null, new LambdaUpdateWrapper<Contest>()
+                    .eq(Contest::getId, id).set(Contest::getClazzId, null));
+        }
+        if (classChange || converting) {
+            saveContestClazz(id, classIds);
         }
 
         if (req.getProblems() != null) {
@@ -467,8 +517,8 @@ public class ContestService {
     @Transactional
     public void register(Long id) {
         CurrentUser cu = AuthUtils.requireUser();
-        Contest contest = contestValidator.requireContest(id);
-        if (!Boolean.TRUE.equals(contest.getAllowRegister())) {
+        Contest contest = requireContestForUpdate(id);
+        if (contest.getHomeworkAudience() != null || !Boolean.TRUE.equals(contest.getAllowRegister())) {
             throw new AccessDeniedException("该比赛未开放自主报名");
         }
         if (contest.getEndAt() != null && OffsetDateTime.now().isAfter(contest.getEndAt())) {
@@ -482,8 +532,12 @@ public class ContestService {
     @Transactional
     public List<ParticipantVO> addParticipants(Long id, List<Long> userIds) {
         CurrentUser cu = PermissionService.require(PermKeys.CONTEST_PARTICIPANT, "仅教师或管理员可执行该操作");
-        Contest contest = contestValidator.requireContest(id);
+        Contest contest = requireContestForUpdate(id);
         contestValidator.assertCanWrite(contest, cu);
+
+        if (contest.isClassHomework()) {
+            throw new IllegalArgumentException("按班级布置的作业请通过班级范围调整参与学生");
+        }
 
         List<Long> ids = userIds == null ? List.of() : userIds.stream().distinct().toList();
         for (Long uid : ids) {
@@ -530,7 +584,7 @@ public class ContestService {
         if (!staff && !eligible) {
             throw new AccessDeniedException("无权查看该比赛的参与者列表");
         }
-        List<ContestParticipant> parts = participantMapper.selectList(
+        List<ContestParticipant> parts = contest.isClassHomework() ? List.of() : participantMapper.selectList(
                 new LambdaQueryWrapper<ContestParticipant>()
                         .eq(ContestParticipant::getContestId, id)
                         .orderByAsc(ContestParticipant::getJoinedAt));
@@ -568,7 +622,9 @@ public class ContestService {
         // 合并「比赛圈定的班级」成员：创建/编辑比赛时选择的班级，其学生也是参赛人。
         // 这类成员没有 contest_participant 报名记录，但可参赛、可上榜，管理界面需一并展示。
         // 已被踢出（排除名单）的班级成员不展示（避免"踢了又回来"）。
-        for (Long cid : clazzIdsOf(contest.getId(), contest.getClazzId())) {
+        List<Long> participantClasses = contest.isClassHomework()
+                ? contestClazzMapper.selectActiveClazzIds(id) : clazzIdsOf(id, contest.getClazzId());
+        for (Long cid : participantClasses) {
             for (Long uid : contestValidator.classMemberUserIds(cid)) {
                 if (uid == null || seen.contains(uid) || excluded.contains(uid)) {
                     continue;
@@ -627,8 +683,15 @@ public class ContestService {
     @Transactional
     public List<ParticipantVO> kickParticipant(Long id, Long userId) {
         CurrentUser cu = PermissionService.require(PermKeys.CONTEST_PARTICIPANT, "仅教师或管理员可执行该操作");
-        Contest contest = contestValidator.requireContest(id);
+        Contest contest = requireContestForUpdate(id);
         contestValidator.assertCanWrite(contest, cu);
+        if (contest.isClassHomework()) {
+            throw new IllegalArgumentException("按班级布置的作业请通过班级范围调整参与学生");
+        }
+        if (contest.isStudentHomework() && countParticipants(contest) <= 1
+                && contestValidator.isParticipant(id, userId)) {
+            throw new IllegalArgumentException("按学生布置的作业至少须保留一位学生");
+        }
         participantMapper.delete(new LambdaQueryWrapper<ContestParticipant>()
                 .eq(ContestParticipant::getContestId, id)
                 .eq(ContestParticipant::getUserId, userId));
@@ -709,6 +772,8 @@ public class ContestService {
 
     /** 某比赛关联的「所有班级」的全体学生 id（去重；供榜单参与者集合）。 */
     public List<Long> contestClassMemberUserIds(Contest contest) {
+        if (contest.isClassHomework()) return contestValidator.homeworkClassStudents(contest);
+        if (contest.isStudentHomework()) return List.of();
         java.util.LinkedHashSet<Long> out = new java.util.LinkedHashSet<>();
         for (Long cid : clazzIdsOf(contest.getId(), contest.getClazzId())) {
             out.addAll(contestValidator.classMemberUserIds(cid));
@@ -779,7 +844,9 @@ public class ContestService {
         return c == null ? 0 : c.intValue();
     }
 
-    private int countParticipants(Long contestId) {
+    private int countParticipants(Contest contest) {
+        if (contest.isClassHomework()) return contestValidator.homeworkClassStudents(contest).size();
+        Long contestId = contest.getId();
         Long c = participantMapper.selectCount(new LambdaQueryWrapper<ContestParticipant>()
                 .eq(ContestParticipant::getContestId, contestId));
         return c == null ? 0 : c.intValue();
@@ -834,6 +901,41 @@ public class ContestService {
             }
         }
         return new java.util.ArrayList<>(set);
+    }
+
+    private Contest requireContestForUpdate(Long id) {
+        Contest contest = contestMapper.selectOne(new LambdaQueryWrapper<Contest>()
+                .eq(Contest::getId, id).eq(Contest::getDeleted, false).last("FOR UPDATE"));
+        if (contest == null) throw new ResourceNotFoundException("比赛不存在: id=" + id);
+        return contest;
+    }
+
+    private static String homeworkAudience(String audience) {
+        if (audience == null || audience.isBlank()) return Contest.HOMEWORK_BY_CLASS;
+        if (Contest.HOMEWORK_BY_CLASS.equals(audience) || Contest.HOMEWORK_BY_STUDENTS.equals(audience)) return audience;
+        throw new IllegalArgumentException("无效的作业布置方式");
+    }
+
+    private List<Long> validateNewHomeworkAudience(boolean homework, String audience, List<Long> classes, List<Long> participantIds) {
+        List<Long> students = participantIds == null ? List.of() : participantIds.stream().distinct().toList();
+        if (!homework) {
+            if (audience != null || !students.isEmpty()) throw new IllegalArgumentException("比赛无需设置作业布置方式");
+            return List.of();
+        }
+        if (Contest.HOMEWORK_BY_CLASS.equals(homeworkAudience(audience))) {
+            if (classes.isEmpty() || !students.isEmpty()) {
+                throw new IllegalArgumentException("按班级布置时请至少选择一个班级");
+            }
+            return List.of();
+        }
+        if (!classes.isEmpty() || students.isEmpty()) {
+            throw new IllegalArgumentException("按学生布置时请至少选择一位学生");
+        }
+        if (students.stream().anyMatch(id -> id == null || id <= 0)
+                || userMapper.selectBatchIds(students).size() != students.size()) {
+            throw new IllegalArgumentException("指定学生名单中有不存在的用户");
+        }
+        return students;
     }
 
     /** 全量覆盖某比赛的关联班级。 */

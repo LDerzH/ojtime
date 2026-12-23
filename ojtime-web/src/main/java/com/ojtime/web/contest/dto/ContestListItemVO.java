@@ -16,6 +16,8 @@ public class ContestListItemVO {
 
     private String kind;
 
+    private String homeworkAudience;
+
     private String rule;
 
     private OffsetDateTime beginAt;

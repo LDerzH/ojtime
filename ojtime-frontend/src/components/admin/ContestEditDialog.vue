@@ -5,9 +5,10 @@ import type { FormInstance, FormRules } from 'element-plus'
 import { ArrowDown, ArrowUp, Delete, WarningFilled } from '@element-plus/icons-vue'
 import { createContest, getContest, updateContest } from '@/api/contest'
 import { listClazz } from '@/api/clazz'
+import { searchUsers } from '@/api/message'
 import { listProblems } from '@/api/problem'
 import { problemOptionLabel, type ProblemOption } from '@/utils/problemOption'
-import type { ClazzListItemVO } from '@/types/api'
+import type { ClazzListItemVO, UserSearchVO } from '@/types/api'
 import { limitOf } from '@/composables/useContentLimits'
 import { uploadFile } from '@/api/file'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
@@ -37,11 +38,18 @@ const formRef = ref<FormInstance>()
 /** 编辑前的原始状态（阶段186：用于天梯提示） */
 const originalEndAt = ref<Date | null>(null)
 const originalLadderEnabled = ref(false)
+const originalKind = ref<string>()
+const originalAudience = ref<'class' | 'students' | null>(null)
+const studentOptions = ref<UserSearchVO[]>([])
+const searchingStudents = ref(false)
+let studentSearchRequest = 0
 
 const form = reactive({
   title: '',
   content: '',
   kind: '' as string,
+  homeworkAudience: 'class' as 'class' | 'students',
+  students: [] as UserSearchVO[],
   rule: 'IOI',
   beginAt: null as Date | null,
   endAt: null as Date | null,
@@ -55,12 +63,32 @@ const form = reactive({
   problemPublic: false,
   hideProblems: true,
   allowLateSubmit: true,
-  clazzId: null as number | null,
   clazzIds: [] as number[],
   problems: [] as ContestProblemDraft[],
   /** 横幅图片 URL（可空 → 默认样式横幅） */
   bannerUrl: '',
 })
+
+const scopedHomework = computed(() => form.kind === 'homework'
+  && (dialogMode.value === 'create' || originalKind.value === 'contest' || originalAudience.value !== null))
+const selectableStudents = computed(() => [...new Map(
+  [...form.students, ...studentOptions.value].map(student => [student.id, student]),
+).values()])
+
+async function searchStudents(keyword: string) {
+  const request = ++studentSearchRequest
+  studentOptions.value = []
+  searchingStudents.value = Boolean(keyword.trim())
+  if (!searchingStudents.value) return
+  try {
+    const results = await searchUsers(keyword.trim())
+    if (request === studentSearchRequest) studentOptions.value = results
+  } catch {
+    // 错误提示由请求拦截器处理
+  } finally {
+    if (request === studentSearchRequest) searchingStudents.value = false
+  }
+}
 
 const rules: FormRules = {
   title: [{ required: true, message: '请填写标题', trigger: 'blur' }],
@@ -185,6 +213,13 @@ function resetForm() {
   form.title = ''
   form.content = ''
   form.kind = ''
+  form.homeworkAudience = 'class'
+  form.students = []
+  originalKind.value = undefined
+  originalAudience.value = null
+  studentSearchRequest++
+  studentOptions.value = []
+  searchingStudents.value = false
   form.rule = 'IOI'
   form.beginAt = null
   form.endAt = null
@@ -197,7 +232,6 @@ function resetForm() {
   form.problemPublic = false
   form.hideProblems = true
   form.allowLateSubmit = true
-  form.clazzId = null
   form.clazzIds = []
   form.problems = []
   formRef.value?.clearValidate()
@@ -223,6 +257,9 @@ async function openEdit(id: number) {
     form.title = d.title
     form.content = d.content ?? ''
     form.kind = d.kind === 'homework' ? 'homework' : 'contest'
+    originalKind.value = form.kind
+    originalAudience.value = d.homeworkAudience ?? null
+    form.homeworkAudience = originalAudience.value ?? 'class'
     form.rule = ['ACM', 'OI', 'IOI', 'LEDO'].includes(d.rule) ? d.rule : 'ACM'
     form.beginAt = d.beginAt ? new Date(d.beginAt) : null
     form.endAt = d.endAt ? new Date(d.endAt) : null
@@ -235,7 +272,6 @@ async function openEdit(id: number) {
     form.problemPublic = d.problemPublic
     form.hideProblems = d.hideProblems !== false
     form.allowLateSubmit = d.allowLateSubmit !== false
-    form.clazzId = d.clazzId
     form.clazzIds = (d.clazzIds && d.clazzIds.length ? [...d.clazzIds] : (d.clazzId != null ? [d.clazzId] : []))
     originalEndAt.value = d.endAt ? new Date(d.endAt) : null
     originalLadderEnabled.value = d.ladderEnabled !== false
@@ -272,6 +308,16 @@ async function handleSave() {
   if (form.freezeEnabled && form.freezeMode === 'relative' && !form.endAt) {
     ElMessage.warning('相对封榜（结束前 N 分钟）需先设置结束时间')
     return
+  }
+  if (scopedHomework.value) {
+    if (form.homeworkAudience === 'class' && !form.clazzIds.length) {
+      ElMessage.warning('请至少选择一个作业班级')
+      return
+    }
+    if (form.homeworkAudience === 'students' && !originalAudience.value && !form.students.length) {
+      ElMessage.warning('请至少选择一位学生')
+      return
+    }
   }
   // 阶段186：已结束的天梯赛被延期，提示天梯不会自动更新
   if (dialogMode.value === 'edit' && originalLadderEnabled.value && originalEndAt.value) {
@@ -314,13 +360,20 @@ async function handleSave() {
       beginAt: form.beginAt ? form.beginAt.toISOString() : undefined,
       endAt: form.endAt ? form.endAt.toISOString() : undefined,
       ...freezePayload,
-      isPublic: form.isPublic,
-      allowRegister: form.allowRegister,
+      isPublic: !scopedHomework.value && form.isPublic,
+      allowRegister: !scopedHomework.value && form.allowRegister,
       problemPublic: form.problemPublic,
       hideProblems: form.hideProblems,
       allowLateSubmit: form.allowLateSubmit,
-      clazzId: form.isPublic ? undefined : (form.clazzId ?? undefined),
-      clazzIds: form.isPublic ? undefined : (form.clazzIds.length ? form.clazzIds : undefined),
+      ...(scopedHomework.value
+        ? {
+            homeworkAudience: form.homeworkAudience,
+            clazzIds: form.homeworkAudience === 'class' ? form.clazzIds : [],
+            ...(form.homeworkAudience === 'students' && dialogMode.value === 'create'
+              ? { participantIds: form.students.map(student => student.id) }
+              : {}),
+          }
+        : { clazzIds: form.isPublic ? undefined : form.clazzIds }),
       // 横幅图片：空串 → 后端置 null（回默认样式）
       bannerUrl: form.bannerUrl.trim(),
       problems,
@@ -367,6 +420,7 @@ defineExpose({ openCreate, openEdit })
       <el-form-item label="类型" prop="kind" required>
         <el-select
           v-model="form.kind"
+          :disabled="originalAudience !== null"
           class="w-full"
           placeholder="⚠️ 必须选择：比赛 还是 作业"
         >
@@ -435,12 +489,12 @@ defineExpose({ openCreate, openEdit })
         </div>
       </el-form-item>
       <el-row :gutter="12">
-        <el-col :span="8">
+        <el-col v-if="!scopedHomework" :span="8">
           <el-form-item label="公开">
             <el-switch v-model="form.isPublic" />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
+        <el-col v-if="!scopedHomework" :span="8">
           <el-form-item label="开放报名">
             <el-switch v-model="form.allowRegister" />
           </el-form-item>
@@ -467,15 +521,31 @@ defineExpose({ openCreate, openEdit })
           </el-form-item>
         </el-col>
       </el-row>
-      <el-form-item label="班级范围">
+      <el-form-item v-if="scopedHomework" label="作业布置方式" required>
+        <el-radio-group v-model="form.homeworkAudience" :disabled="originalAudience !== null">
+          <el-radio-button value="class">按班级</el-radio-button>
+          <el-radio-button v-if="dialogMode === 'create' || originalAudience === 'students'" value="students">指定学生</el-radio-button>
+        </el-radio-group>
+        <div class="hint-inline">作业仅向所选班级或学生开放，不开放自主报名。</div>
+      </el-form-item>
+      <el-form-item v-if="scopedHomework && form.homeworkAudience === 'students'" label="指定学生" :required="!originalAudience">
+        <el-select v-if="!originalAudience" v-model="form.students" multiple filterable remote reserve-keyword
+          value-key="id" :remote-method="searchStudents" :loading="searchingStudents" class="w-full"
+          placeholder="搜索用户名或姓名">
+          <el-option v-for="student in selectableStudents" :key="student.id" :value="student"
+            :label="student.realname ? `${student.realname}（${student.username}）` : student.username" />
+        </el-select>
+        <span v-else>可在作业详情的「管理」页调整名单。</span>
+      </el-form-item>
+      <el-form-item v-if="!scopedHomework || form.homeworkAudience === 'class'" label="班级范围" :required="scopedHomework">
         <el-select
           v-model="form.clazzIds"
           multiple
           collapse-tags
           collapse-tags-tooltip
           clearable
-          :disabled="form.isPublic"
-          :placeholder="form.isPublic ? '公开比赛全站可见，无需限定班级' : '可选，可多选班级；指定后这些班成员可参与'"
+          :disabled="!scopedHomework && form.isPublic"
+          :placeholder="scopedHomework ? '至少选择一个班级' : (form.isPublic ? '公开比赛全站可见，无需限定班级' : '可选，可多选班级；指定后这些班成员可参与')"
           class="w-full"
         >
           <el-option
@@ -485,10 +555,10 @@ defineExpose({ openCreate, openEdit })
             :value="c.id"
           />
         </el-select>
-        <div v-if="form.isPublic" class="hint-inline" style="display:block;margin-top:4px;">
+        <div v-if="!scopedHomework && form.isPublic" class="hint-inline" style="display:block;margin-top:4px;">
           当前为「公开」比赛，全站学生均可见，班级范围不生效。如需限定某个班，请关闭上方「公开」开关。
         </div>
-        <div v-else class="hint-inline" style="display:block;margin-top:4px;">
+        <div v-else-if="!scopedHomework" class="hint-inline" style="display:block;margin-top:4px;">
           当前为「非公开」比赛，仅所选班级成员与已加入的参赛者可见。
         </div>
       </el-form-item>

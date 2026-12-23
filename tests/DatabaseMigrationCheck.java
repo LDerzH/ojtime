@@ -48,6 +48,10 @@ class DatabaseMigrationCheck {
         legacy.update("""
                 UPDATE users SET avatar_rejected_at = now(), avatar_reject_reason = '含有个人信息' WHERE id = ?
                 """, userId);
+        Long legacyHomeworkId = legacy.queryForObject("""
+                INSERT INTO contest(title, kind, is_public, allow_register)
+                VALUES ('历史作业', 'homework', true, true) RETURNING id
+                """, Long.class);
         Flyway upgrade = migrations(legacy);
         upgrade.migrate();
         if (!"test".equals(legacy.queryForObject(
@@ -71,6 +75,12 @@ class DatabaseMigrationCheck {
                 SELECT reason FROM account_review_event WHERE user_id = ? AND kind = 'avatar'
                 """, String.class, userId))) {
             throw new AssertionError("Migration lost an existing moderation record");
+        }
+
+        if (!legacy.queryForObject("""
+                SELECT is_public AND allow_register AND homework_audience IS NULL FROM contest WHERE id = ?
+                """, Boolean.class, legacyHomeworkId)) {
+            throw new AssertionError("Migration changed visibility of an existing assignment");
         }
 
         JdbcTemplate unrelated = database("oj_unrelated");

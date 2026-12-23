@@ -56,6 +56,12 @@ public class ContestCreateRequest {
     /** 关联班级 id 列表（多班；与 clazzId 合并去重）。 */
     private List<Long> clazzIds;
 
+    /** 作业布置方式：class（默认）或 students，发布后固定。 */
+    private String homeworkAudience;
+
+    /** 按学生布置时指定的用户 ID。 */
+    private List<Long> participantIds;
+
     /** 是否计入天梯（Elo 积分）；缺省或 true 计入，false 不计入。 */
     private Boolean ladderEnabled = true;
 

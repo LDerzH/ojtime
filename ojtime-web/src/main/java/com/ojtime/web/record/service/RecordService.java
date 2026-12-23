@@ -186,12 +186,12 @@ public class RecordService {
             // 未传 contestId：服务端自主识别该题挂载的「进行中比赛」。
             // 目的：1) 补全归属，让盲测生效（否则能看到 AC/WA）；
             //       2) 校验参赛资格 —— 非参赛者不得提交比赛题。
-            Long runningCid = resolveRunningContestId(problem.getId());
+            Long runningCid = resolveRunningContestId(problem.getId(), user.getId());
             if (runningCid != null) {
                 boolean staff = PermissionService.has(AuthUtils.requireUser(), PermKeys.PROBLEM_VIEW_STAFF);
                 if (staff) {
                     // 教师/管理员：允许提交，但不挂比赛（不污染比赛成绩）
-                } else if (isContestParticipant(runningCid, user.getId())) {
+                } else if (contestService.isEligibleFor(contestService.findByIdOrNull(runningCid), user.getId())) {
                     record.setContestId(runningCid);
                 } else {
                     throw new AccessDeniedException(
@@ -875,7 +875,7 @@ public class RecordService {
      *
      * @return 比赛 id；无则 null
      */
-    private Long resolveRunningContestId(Long problemId) {
+    private Long resolveRunningContestId(Long problemId, Long userId) {
         if (problemId == null) {
             return null;
         }
@@ -888,35 +888,16 @@ public class RecordService {
                             + "AND (c.end_at IS NULL OR c.end_at > now()) "
                             + "ORDER BY c.id ASC LIMIT 1",
                     Long.class, problemId);
-            return cids.isEmpty() ? null : cids.get(0);
+            for (Long id : cids) {
+                Contest contest = contestService.findByIdOrNull(id);
+                if (contest != null && (contest.getHomeworkAudience() == null || contestService.isEligibleFor(contest, userId))) {
+                    return id;
+                }
+            }
+            return null;
         } catch (Exception e) {
             log.warn("自动识别进行中比赛失败 problemId={} err={}", problemId, e.getMessage());
             return null;
-        }
-    }
-
-    /** 用户对该比赛是否有参赛资格（显式报名，或属于比赛圈定/关联的班级）。 */
-    private boolean isContestParticipant(Long contestId, Long userId) {
-        if (contestId == null || userId == null) {
-            return false;
-        }
-        try {
-            List<Long> hit = jdbcTemplate.queryForList(
-                    "SELECT 1 FROM contest c WHERE c.id = ? AND c.deleted = false AND ("
-                            + "EXISTS (SELECT 1 FROM contest_participant p "
-                            + "        WHERE p.contest_id = c.id AND p.user_id = ?) "
-                            + "OR EXISTS (SELECT 1 FROM contest_clazz cc "
-                            + "        JOIN clazz_member m ON m.clazz_id = cc.clazz_id "
-                            + "        WHERE cc.contest_id = c.id AND m.user_id = ?) "
-                            + "OR (c.clazz_id IS NOT NULL AND EXISTS (SELECT 1 FROM clazz_member m2 "
-                            + "        WHERE m2.clazz_id = c.clazz_id AND m2.user_id = ?))"
-                            + ") LIMIT 1",
-                    Long.class, contestId, userId, userId, userId);
-            return !hit.isEmpty();
-        } catch (Exception e) {
-            log.warn("参赛资格校验失败 contestId={} userId={} err={}",
-                    contestId, userId, e.getMessage());
-            return false;
         }
     }
 

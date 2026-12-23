@@ -18,6 +18,9 @@ import java.time.OffsetDateTime;
 @TableName("contest")
 public class Contest {
 
+    public static final String HOMEWORK_BY_CLASS = "class";
+    public static final String HOMEWORK_BY_STUDENTS = "students";
+
     @TableId(type = IdType.AUTO)
     private Long id;
 
@@ -28,6 +31,17 @@ public class Contest {
 
     /** contest / homework */
     private String kind;
+
+    /** 为空时沿用旧作业或比赛的可见规则。 */
+    private String homeworkAudience;
+
+    public boolean isClassHomework() {
+        return HOMEWORK_BY_CLASS.equals(homeworkAudience);
+    }
+
+    public boolean isStudentHomework() {
+        return HOMEWORK_BY_STUDENTS.equals(homeworkAudience);
+    }
 
     /** ACM / OI / IOI / LEDO（乐多） */
     private String rule;

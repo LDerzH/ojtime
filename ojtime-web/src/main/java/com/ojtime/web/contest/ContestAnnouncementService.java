@@ -132,7 +132,7 @@ public class ContestAnnouncementService {
 
         // 重要公告 → 向所有参赛者下发强制弹窗
         if (urgent) {
-            List<Long> participants = jdbcTemplate.queryForList(
+            List<Long> participants = c.isClassHomework() ? contestValidator.homeworkClassStudents(c) : jdbcTemplate.queryForList(
                     "SELECT user_id FROM contest_participant WHERE contest_id = ?",
                     Long.class, c.getId());
             if (!participants.isEmpty()) {

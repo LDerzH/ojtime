@@ -10,6 +10,7 @@ import com.ojtime.web.clazz.mapper.ClazzMapper;
 import com.ojtime.web.common.ApiResult;
 import com.ojtime.web.contest.ContestService;
 import com.ojtime.web.contest.dto.ContestCreateRequest;
+import com.ojtime.web.contest.entity.Contest;
 import com.ojtime.web.ai.teacher.TeacherAiConfigService;
 import com.ojtime.web.ai.teacher.TrainAiClient;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -142,7 +143,9 @@ public class JourneyController {
             req.setBeginAt(start); req.setEndAt(start.plusMinutes(b.minutes())); req.setIsPublic(false);
             req.setAllowLateSubmit(false); req.setHideProblems(false); req.setLadderEnabled(false);
             for(long id:s.problems()) {var item=new ContestCreateRequest.ProblemItem();item.setProblemId(id);req.getProblems().add(item);}
-            long contest=contests.create(req).getId(); contests.addParticipants(contest,List.of(s.student()));
+            req.setHomeworkAudience(Contest.HOMEWORK_BY_STUDENTS);
+            req.setParticipantIds(List.of(s.student()));
+            long contest=contests.create(req).getId();
             db.update("update contest set journey_student_id=? where id=?",s.student(),contest);
             db.update("insert into journey_assignment(contest_id,teacher_id,student_id,scope,batch_id) values(?,?,?,?,?)",contest,owner,s.student(),scope,b.key());
         }

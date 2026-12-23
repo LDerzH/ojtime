@@ -64,6 +64,8 @@ const contest = ref<ContestDetailVO | null>(null)
 const contestId = computed(() => contest.value?.id)
 /** 是否作业（作业无赛制/榜单相关） */
 const isHomework = computed(() => contest.value?.kind === 'homework')
+const classHomework = computed(() => contest.value?.homeworkAudience === 'class')
+const studentHomework = computed(() => contest.value?.homeworkAudience === 'students')
 /** 当前激活的 Tab（阶段177）：content / problems / discuss；未参与时不显示 Tab 区 */
 const activeTab = ref('content')
 
@@ -275,7 +277,7 @@ async function searchTargetsRemote(keyword: string) {
   try {
     const [users, clazzPage] = await Promise.all([
       searchUsers(kw).catch(() => [] as UserSearchVO[]),
-      listClazz({ keyword: kw, size: 20 }).catch(() => null),
+      studentHomework.value ? null : listClazz({ keyword: kw, size: 20 }).catch(() => null),
     ])
     userOptions.value = users
     clazzSearchOptions.value = clazzPage?.items ?? []
@@ -304,7 +306,7 @@ async function doAddParticipants() {
     const classIds: number[] = []
     for (const k of addSelKeys.value) {
       if (k.startsWith('u:')) targetIds.add(Number(k.slice(2)))
-      else if (k.startsWith('c:')) classIds.push(Number(k.slice(2)))
+      else if (!studentHomework.value && k.startsWith('c:')) classIds.push(Number(k.slice(2)))
     }
     // 2) 展开班级成员（仅学生；跳过班主任 / 教师 / 管理员，避免把老师自己加入参赛）
     for (const cid of classIds) {
@@ -563,7 +565,8 @@ watchEffect(() => {
 
           <!-- 管理 Tab：仅管理员 / 比赛创建者可见（阶段183） -->
           <el-tab-pane v-if="canManage" name="manage" label="管理" class="manage-pane">
-            <div class="manage-add">
+            <p v-if="classHomework" class="manage-muted">按班级布置的作业，可通过「编辑」调整班级范围。</p>
+            <div v-else class="manage-add">
               <el-select
                 v-model="addSelKeys"
                 multiple
@@ -573,7 +576,7 @@ watchEffect(() => {
                 clearable
                 :remote-method="searchTargetsRemote"
                 :loading="userSearching"
-                placeholder="搜索用户名 / 姓名 / 班级加入参赛人"
+                :placeholder="studentHomework ? '搜索用户名或姓名加入学生' : '搜索用户名 / 姓名 / 班级加入参赛人'"
                 class="manage-user-select"
               >
                 <el-option-group v-if="userOptions.length" label="用户">
@@ -584,7 +587,7 @@ watchEffect(() => {
                     :value="'u:' + u.id"
                   />
                 </el-option-group>
-                <el-option-group v-if="clazzSearchOptions.length" label="班级">
+                <el-option-group v-if="!studentHomework && clazzSearchOptions.length" label="班级">
                   <el-option
                     v-for="c in clazzSearchOptions"
                     :key="'c' + c.id"
@@ -624,7 +627,7 @@ watchEffect(() => {
                 </template>
               </el-table-column>
               <!-- @vue-generic {ParticipantVO} -->
-              <el-table-column label="操作" width="110" align="center">
+              <el-table-column v-if="!classHomework" label="操作" width="110" align="center">
                 <template #default="{ row }">
                   <el-button size="small" type="danger" text @click="handleKick(row)">踢出</el-button>
                 </template>

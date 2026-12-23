@@ -223,9 +223,11 @@ public class RankingService {
             excludedUserIds.add(ex.getUserId());
         }
         Set<Long> unrankedUserIds = new LinkedHashSet<>();
+        Set<Long> invitedUserIds = new LinkedHashSet<>();
         Set<Long> userIds = new LinkedHashSet<>();
         for (ContestParticipant cp : participantMapper.selectList(
                 new LambdaQueryWrapper<ContestParticipant>().eq(ContestParticipant::getContestId, contestId))) {
+            invitedUserIds.add(cp.getUserId());
             if (Boolean.FALSE.equals(cp.getRanked())) {
                 unrankedUserIds.add(cp.getUserId());
             } else {
@@ -236,15 +238,16 @@ public class RankingService {
             userIds.add(r.getUserId());
         }
         // 班级范围参与：圈定班级的全体成员也进入榜单（支持多班）
-        for (Long uid : contestService.contestClassMemberUserIds(contest)) {
-            userIds.add(uid);
-        }
+        List<Long> classUsers = contestService.contestClassMemberUserIds(contest);
+        userIds.addAll(classUsers);
         if (includeUnranked) {
             userIds.addAll(unrankedUserIds);
         } else {
             userIds.removeAll(unrankedUserIds);
         }
         userIds.removeAll(excludedUserIds);
+        if (contest.isClassHomework()) userIds.retainAll(new LinkedHashSet<>(classUsers));
+        if (contest.isStudentHomework()) userIds.retainAll(invitedUserIds);
 
         Map<Long, User> userMap = loadUserMap(userIds);
         Map<Long, Problem> problemMap = loadProblemMap(cps);

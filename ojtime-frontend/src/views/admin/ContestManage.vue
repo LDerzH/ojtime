@@ -136,6 +136,7 @@ async function handleDelete(row: ContestListItemVO) {
 
 const participantDialogVisible = ref(false)
 const participantContestId = ref<number | null>(null)
+const classHomeworkRoster = ref(false)
 const participantLoading = ref(false)
 const participants = ref<ParticipantVO[]>([])
 const addIdsText = ref('')
@@ -143,6 +144,7 @@ const addingParticipants = ref(false)
 
 async function openParticipants(row: ContestListItemVO) {
   participantContestId.value = row.id
+  classHomeworkRoster.value = row.homeworkAudience === 'class'
   addIdsText.value = ''
   participantDialogVisible.value = true
   await loadParticipants()
@@ -248,7 +250,7 @@ onMounted(async () => {
         <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
             <el-button v-if="canEditRow()" size="small" :icon="Edit" @click="openEdit(row)">编辑</el-button>
-            <el-button v-if="canParticipantRow()" size="small" :icon="User" @click="openParticipants(row)">报名</el-button>
+            <el-button v-if="canParticipantRow()" size="small" :icon="User" @click="openParticipants(row)">{{ row.kind === 'homework' ? '名单' : '报名' }}</el-button>
             <el-button
               v-if="canDeleteRow()"
               size="small"
@@ -279,8 +281,9 @@ onMounted(async () => {
     <ContestEditDialog ref="editDialogRef" @saved="load" />
 
     <!-- 报名管理 dialog -->
-    <el-dialog v-model="participantDialogVisible" title="报名管理" width="640px" destroy-on-close>
-      <div class="add-row">
+    <el-dialog v-model="participantDialogVisible" title="参与名单" width="640px" destroy-on-close>
+      <p v-if="classHomeworkRoster">按班级布置的作业，可通过「编辑」调整班级范围。</p>
+      <div v-else class="add-row">
         <el-input
           v-model="addIdsText"
           type="textarea"

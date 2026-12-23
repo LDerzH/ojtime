@@ -13,4 +13,10 @@ public interface ContestClazzMapper extends BaseMapper<ContestClazz> {
     /** 某比赛关联的全部班级 id。 */
     @Select("SELECT clazz_id FROM contest_clazz WHERE contest_id = #{contestId}")
     List<Long> selectClazzIds(@Param("contestId") Long contestId);
+
+    @Select("""
+            SELECT link.clazz_id FROM contest_clazz link JOIN clazz c ON c.id = link.clazz_id
+            WHERE link.contest_id = #{contestId} AND NOT c.deleted
+            """)
+    List<Long> selectActiveClazzIds(@Param("contestId") Long contestId);
 }

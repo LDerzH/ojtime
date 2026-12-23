@@ -72,14 +72,7 @@ class ContestValidator {
     Contest requireVisible(Long id) {
         Contest contest = requireContest(id);
         CurrentUser cu = AuthUtils.currentUser();
-        boolean privileged = PermissionService.viewStaff(cu, PermKeys.CONTEST_VIEW_STAFF);
-        if (privileged) {
-            return contest;
-        }
-        if (Boolean.TRUE.equals(contest.getIsPublic())) {
-            return contest;
-        }
-        if (cu != null && isEligible(contest, cu.id())) {
+        if (isVisibleTo(contest, cu)) {
             return contest;
         }
         throw new ResourceNotFoundException("比赛不存在: id=" + id);
@@ -134,9 +127,15 @@ class ContestValidator {
 
     /** 学生是否可参与该比赛：显式报名/指定，或属于比赛圈定的班级。 */
     boolean isEligible(Contest contest, Long userId) {
+        if (userId == null) return false;
+        if (contest.isClassHomework()) {
+            return contestClazzMapper.selectActiveClazzIds(contest.getId()).stream()
+                    .anyMatch(id -> isClassMember(id, userId));
+        }
         if (isParticipant(contest.getId(), userId)) {
             return true;
         }
+        if (contest.isStudentHomework()) return false;
         // 旧单班列
         if (contest.getClazzId() != null && isClassMember(contest.getClazzId(), userId)) {
             return true;
@@ -150,6 +149,11 @@ class ContestValidator {
             }
         }
         return false;
+    }
+
+    List<Long> homeworkClassStudents(Contest contest) {
+        return contestClazzMapper.selectActiveClazzIds(contest.getId()).stream()
+                .flatMap(id -> classMemberUserIds(id).stream()).distinct().toList();
     }
 
     /** 某班级的全部成员用户 id（供榜单聚合班级成员）。 */

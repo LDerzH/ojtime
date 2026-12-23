@@ -599,6 +599,7 @@ export interface ContestListItemVO {
   title: string
   /** contest | homework */
   kind: string
+  homeworkAudience?: 'class' | 'students' | null
   /** ACM | OI */
   rule: string
   beginAt: string
@@ -663,6 +664,7 @@ export interface ContestDetailVO {
   beginAt: string
   endAt: string
   lockAt: string
+  homeworkAudience?: 'class' | 'students' | null
   isPublic: boolean
   allowRegister: boolean
   problemPublic: boolean
@@ -1077,6 +1079,8 @@ export interface ContestCreateRequest {
   freezeEnabled?: boolean
   /** 相对封榜：比赛结束前 N 分钟 */
   lockMinutesBeforeEnd?: number
+  homeworkAudience?: 'class' | 'students'
+  participantIds?: number[]
   isPublic?: boolean
   allowRegister?: boolean
   problemPublic?: boolean
@@ -1108,6 +1112,7 @@ export interface ContestUpdateRequest {
   freezeEnabled?: boolean
   /** 相对封榜：比赛结束前 N 分钟 */
   lockMinutesBeforeEnd?: number
+  homeworkAudience?: 'class' | 'students'
   isPublic?: boolean
   allowRegister?: boolean
   problemPublic?: boolean
