@@ -594,7 +594,7 @@ defineExpose({ openCreate, openEdit })
           </div>
         </div>
         <div class="hint-inline" style="display:block;margin-top:4px;">
-          不填则使用默认样式横幅（深色渐变 + 大标题）。建议图片尺寸 1600 × 400。
+          不填则使用默认样式横幅（深色渐变 + 大标题）。建议宽幅图片（如 2400 × 400），首页与比赛页都会完整显示整张图。
         </div>
       </el-form-item>
 
