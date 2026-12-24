@@ -7,9 +7,11 @@ import RLink from '@/components/RLink.vue'
 import { formatDateTime } from '@/utils/format'
 import {
   deleteAssistantConversation,
+  getAssistantContext,
   getAssistantConversation,
   getAssistantStatus,
   listAssistantConversations,
+  saveAssistantContext,
   teacherAssistantStream,
   type TeacherAssistantConversation,
   type TeacherAssistantStatus,
@@ -37,6 +39,7 @@ interface ChatItem {
 }
 
 const QUICK_PROMPTS = [
+  '「初一B班」最近 14 天的易错点是什么？按易错点给我讲评要点（哪题、错在哪、怎么讲）。',
   '统计「初一B班」最近 14 天的学情：哪些题通过率最低，哪些学生需要重点关注？',
   '查一下「初一B班」最近的考勤和请假情况：谁缺勤最多？哪些学生长期没有每日打卡？',
   '最近一次比赛/作业的题目通过情况如何？哪些题最需要讲评？',
@@ -46,6 +49,33 @@ const QUICK_PROMPTS = [
 
 const status = ref<TeacherAssistantStatus | null>(null)
 const statusLoading = ref(false)
+
+// 自定义上下文（老师自己写的背景/偏好，保存后每次提问都会带上）
+const ctxOpen = ref(false)
+const ctxText = ref('')
+const ctxSaving = ref(false)
+
+async function loadContext() {
+  try {
+    const r = await getAssistantContext()
+    ctxText.value = r?.content ?? ''
+  } catch {
+    /* 拦截器已提示 */
+  }
+}
+
+async function saveCtx() {
+  ctxSaving.value = true
+  try {
+    const r = await saveAssistantContext(ctxText.value)
+    ctxText.value = r?.content ?? ctxText.value ?? ''
+    ElMessage.success('已保存，之后的提问都会带上这段上下文')
+  } catch {
+    /* 拦截器已提示 */
+  } finally {
+    ctxSaving.value = false
+  }
+}
 const conversations = ref<TeacherAssistantConversation[]>([])
 const conversationsLoading = ref(false)
 const currentId = ref<number | null>(null)
@@ -259,6 +289,7 @@ async function send(preset?: string) {
 onMounted(() => {
   void loadStatus()
   void loadConversations()
+  void loadContext()
 })
 
 onBeforeUnmount(() => {
@@ -293,6 +324,30 @@ onBeforeUnmount(() => {
         </RLink>
       </div>
     </el-alert>
+
+    <div class="ctx-bar">
+      <el-button link type="primary" @click="ctxOpen = !ctxOpen">
+        <el-icon><Setting /></el-icon>
+        自定义上下文（可选）{{ ctxText.trim() ? '· 已填写' : '' }}
+      </el-button>
+      <span class="ctx-hint">
+        写给 AI 的固定背景与要求（班级情况、讲课风格、关注点…），保存后每次提问都会带上；只对你自己生效。
+      </span>
+    </div>
+    <div v-if="ctxOpen" class="ctx-panel">
+      <el-input
+        v-model="ctxText"
+        type="textarea"
+        :rows="4"
+        maxlength="2000"
+        show-word-limit
+        placeholder="例如：我教的是初一小班，学生刚学循环，请少用术语；讲评时先给能直接写板书的要点；最近在准备 CSP-J。"
+      />
+      <div class="ctx-actions">
+        <el-button type="primary" size="small" :loading="ctxSaving" @click="saveCtx">保存</el-button>
+        <span class="ctx-hint">清空后保存即取消；留空保存不影响提问。</span>
+      </div>
+    </div>
 
     <el-card shadow="never" class="chat-card" :body-style="{ padding: '0' }">
       <div class="chat-wrap">
@@ -442,6 +497,27 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.ctx-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.ctx-panel {
+  margin-bottom: 12px;
+}
+.ctx-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.ctx-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.6;
+}
 .assistant-page {
   max-width: 1180px;
   margin: 0 auto;

@@ -106,6 +106,7 @@ public class TeacherReadonlyTools {
             case "list_submissions" -> "查询提交记录";
             case "get_submission" -> "查看提交详情";
             case "get_class_stats" -> "统计班级学情";
+            case "get_error_breakdown" -> "逐题错因分布";
             case "get_attendance" -> "查看考勤与请假";
             case "list_messages" -> "查询学生私聊记录";
             case "get_checkin_stats" -> "统计每日签到打卡";
@@ -239,6 +240,7 @@ public class TeacherReadonlyTools {
             case "list_submissions" -> toolListSubmissions(cu, args);
             case "get_submission" -> toolGetSubmission(cu, args);
             case "get_class_stats" -> toolGetClassStats(cu, args);
+            case "get_error_breakdown" -> toolGetErrorBreakdown(cu, args);
             case "get_attendance" -> toolGetAttendance(cu, args);
             case "list_messages" -> toolListMessages(cu, args);
             case "get_checkin_stats" -> toolGetCheckinStats(cu, args);
@@ -893,6 +895,172 @@ public class TeacherReadonlyTools {
 
         return new ToolResult(true, json(out),
                 String.valueOf(cls.get("name")) + " · " + students.size() + " 名学生 · " + w.from() + " ~ " + w.to());
+    }
+
+    // ------------------------------------------------------------------
+    // 工具 6b：逐题错因分布（易错点）
+    // ------------------------------------------------------------------
+
+    private ToolResult toolGetErrorBreakdown(CurrentUser cu, JsonNode args) {
+        Set<Long> myClasses = classIds(cu);
+        Long classId = longArg(args, "classId");
+        Long contestId = longArg(args, "contestId");
+        Long problemId = longArg(args, "problemId");
+        int limit = clamp(intArg(args, "limit", 12), 1, 30);
+
+        Set<Long> students = new LinkedHashSet<>();
+        if (classId != null) {
+            requireMyClass(myClasses, classId);
+            students.addAll(studentsOfClass(cu, classId));
+        } else {
+            students.addAll(studentsOfClasses(cu, myClasses));
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (students.isEmpty()) {
+            out.put("note", "没有可查看的学生（该班级暂无学生，或你没有可查看的班级）");
+            return new ToolResult(true, json(out), "没有可查看的学生");
+        }
+
+        Window w = optionalWindow(args);
+        StringBuilder where = new StringBuilder("r.canceled = false AND r.user_id IN (" + marks(students.size()) + ") ");
+        List<Object> params = new ArrayList<>(students);
+        if (problemId != null) {
+            where.append("AND r.problem_id = ? ");
+            params.add(problemId);
+        }
+        if (contestId != null) {
+            where.append("AND r.contest_id = ? ");
+            params.add(contestId);
+        }
+        if (w != null) {
+            where.append("AND r.created_at >= ?::date AND r.created_at < (?::date + INTERVAL '1 day') ");
+            params.add(w.from().toString());
+            params.add(w.to().toString());
+        }
+
+        Map<String, Object> range = new LinkedHashMap<>();
+        range.put("students", students.size());
+        if (classId != null) range.put("classId", classId);
+        if (contestId != null) range.put("contestId", contestId);
+        if (problemId != null) range.put("problemId", problemId);
+        if (w != null) {
+            range.put("from", w.from().toString());
+            range.put("to", w.to().toString());
+        }
+        out.put("range", range);
+
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT p.id AS problem_id, p.pid, p.title, "
+                        + "COUNT(*) AS submissions, "
+                        + "COUNT(DISTINCT r.user_id) AS submitted_students, "
+                        + "COUNT(DISTINCT r.user_id) FILTER (WHERE r.status = 'AC') AS ac_students, "
+                        + "COUNT(DISTINCT r.user_id) FILTER (WHERE r.status <> 'AC') AS error_students, "
+                        + "COUNT(DISTINCT r.user_id) FILTER (WHERE r.status = 'WA') AS wa_students, "
+                        + "COUNT(DISTINCT r.user_id) FILTER (WHERE r.status = 'CE') AS ce_students, "
+                        + "COUNT(DISTINCT r.user_id) FILTER (WHERE r.status = 'TLE') AS tle_students, "
+                        + "COUNT(DISTINCT r.user_id) FILTER (WHERE r.status = 'RE') AS re_students, "
+                        + "COUNT(*) FILTER (WHERE r.status = 'AC') AS ac_submissions, "
+                        + "COUNT(*) FILTER (WHERE r.status = 'WA') AS wa_submissions, "
+                        + "COUNT(*) FILTER (WHERE r.status = 'CE') AS ce_submissions, "
+                        + "COUNT(*) FILTER (WHERE r.status = 'TLE') AS tle_submissions, "
+                        + "COUNT(*) FILTER (WHERE r.status = 'RE') AS re_submissions, "
+                        + "ROUND(AVG(r.score), 1) AS avg_score "
+                        + "FROM record r JOIN problem p ON p.id = r.problem_id "
+                        + "WHERE " + where
+                        + "GROUP BY p.id, p.pid, p.title "
+                        + "HAVING COUNT(*) FILTER (WHERE r.status <> 'AC') > 0 "
+                        + "ORDER BY COUNT(DISTINCT r.user_id) FILTER (WHERE r.status <> 'AC') DESC, COUNT(*) DESC, p.id ASC "
+                        + "LIMIT " + (limit + 1),
+                params.toArray());
+        boolean hasMore = rows.size() > limit;
+        if (hasMore) {
+            rows = new ArrayList<>(rows.subList(0, limit));
+        }
+
+        List<Map<String, Object>> problems = new ArrayList<>();
+        Map<Long, Map<String, Object>> byId = new LinkedHashMap<>();
+        for (Map<String, Object> r : rows) {
+            long submitted = num(r.get("submitted_students"));
+            long acStu = num(r.get("ac_students"));
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("problemId", num(r.get("problem_id")));
+            m.put("pid", r.get("pid"));
+            m.put("title", r.get("title"));
+            m.put("submittedStudents", submitted);
+            m.put("acStudents", acStu);
+            m.put("errorStudents", num(r.get("error_students")));
+            m.put("passRate", ratioPercent(acStu, submitted));
+            m.put("submissions", num(r.get("submissions")));
+            m.put("acSubmissions", num(r.get("ac_submissions")));
+            m.put("waStudents", num(r.get("wa_students")));
+            m.put("ceStudents", num(r.get("ce_students")));
+            m.put("tleStudents", num(r.get("tle_students")));
+            m.put("reStudents", num(r.get("re_students")));
+            m.put("waSubmissions", num(r.get("wa_submissions")));
+            m.put("ceSubmissions", num(r.get("ce_submissions")));
+            m.put("tleSubmissions", num(r.get("tle_submissions")));
+            m.put("reSubmissions", num(r.get("re_submissions")));
+            m.put("avgScore", r.get("avg_score"));
+            problems.add(m);
+            byId.put(num(r.get("problem_id")), m);
+        }
+
+        // 每种错误状态挑一条代表性提交（最近的），供 get_submission(includeCode=true) 看代码
+        if (!byId.isEmpty()) {
+            List<Object> sp = new ArrayList<>(students);
+            StringBuilder sw = new StringBuilder(
+                    "r.canceled = false AND r.user_id IN (" + marks(students.size()) + ") "
+                            + "AND r.problem_id IN (" + marks(byId.size()) + ") "
+                            + "AND r.status IN ('WA','CE','TLE','RE') ");
+            sp.addAll(byId.keySet());
+            if (contestId != null) {
+                sw.append("AND r.contest_id = ? ");
+                sp.add(contestId);
+            }
+            if (w != null) {
+                sw.append("AND r.created_at >= ?::date AND r.created_at < (?::date + INTERVAL '1 day') ");
+                sp.add(w.from().toString());
+                sp.add(w.to().toString());
+            }
+            for (Map<String, Object> r : jdbc.queryForList(
+                    "SELECT DISTINCT ON (r.problem_id, r.status) r.problem_id, r.status, r.id AS record_id, "
+                            + "r.user_id, u.username, u.realname, r.score, r.time_ms, r.created_at "
+                            + "FROM record r JOIN users u ON u.id = r.user_id "
+                            + "WHERE " + sw
+                            + "ORDER BY r.problem_id, r.status, r.created_at DESC, r.id DESC",
+                    sp.toArray())) {
+                Map<String, Object> target = byId.get(num(r.get("problem_id")));
+                if (target == null) {
+                    continue;
+                }
+                @SuppressWarnings("unchecked")
+                Map<String, Object> samples = (Map<String, Object>) target.computeIfAbsent("samples", k -> new LinkedHashMap<>());
+                Map<String, Object> one = new LinkedHashMap<>();
+                one.put("recordId", num(r.get("record_id")));
+                one.put("student", displayName(r.get("realname"), r.get("username")));
+                one.put("score", r.get("score"));
+                one.put("timeMs", r.get("time_ms"));
+                one.put("createdAt", ts(r.get("created_at")));
+                samples.put(String.valueOf(r.get("status")), one);
+            }
+        }
+
+        Map<String, Object> metricDefs = new LinkedHashMap<>();
+        metricDefs.put("waStudents", "出现过 WA 的学生人数（同一学生多次 WA 只算 1 人）");
+        metricDefs.put("waSubmissions", "WA 提交次数；ce/tle/re 同理");
+        metricDefs.put("errorStudents", "至少有一次未通过（非 AC）提交的学生人数");
+        metricDefs.put("passRate", "AC 人数 ÷ 提交过该题的人数（百分比）；与提交次数无关");
+        metricDefs.put("samples", "每种错误状态挑的一条最近提交（recordId + 学生），可用 get_submission(includeCode=true) 看代码");
+        metricDefs.put("排序", "按 errorStudents 从多到少；hasMore=true 表示还有更多题未列出");
+        out.put("metricDefs", metricDefs);
+        out.put("problems", problems);
+        out.put("hasMore", hasMore);
+
+        String summary = (classId == null ? "全部班级" : "班级 " + classId)
+                + (contestId == null ? "" : " · 比赛 " + contestId)
+                + (w == null ? "" : " · " + w.from() + " ~ " + w.to())
+                + " · " + problems.size() + " 道有错误的题";
+        return new ToolResult(true, json(out), summary);
     }
 
     // ------------------------------------------------------------------
@@ -2291,6 +2459,20 @@ public class TeacherReadonlyTools {
                         "to", prop("string", "结束日期 YYYY-MM-DD（含）"),
                         "days", prop("integer", "最近多少天（与 from/to 二选一，1~180，默认 30）")),
                 List.of("classId")));
+        defs.add(fn("get_error_breakdown",
+                "逐题错因分布（只读，回答「易错点 / 该怎么讲」时优先用它）：在范围内按题给出提交状态分布——"
+                        + "WA / CE / TLE / RE 各有多少学生、多少次提交，AC 人数与通过率，平均分，"
+                        + "并给每种错误状态挑一条代表性提交的 recordId（可用 get_submission(includeCode=true) 看代码）。"
+                        + "按「未通过学生数」从多到少排序，只返回有错误提交的题。",
+                props(
+                        "classId", prop("integer", "班级 id（来自 list_classes）；不传则汇总全部班级"),
+                        "contestId", prop("integer", "只看某场比赛/作业，可空"),
+                        "problemId", prop("integer", "只看某道题（problem.id），可空"),
+                        "from", prop("string", "起始日期 YYYY-MM-DD（含）"),
+                        "to", prop("string", "结束日期 YYYY-MM-DD（含）"),
+                        "days", prop("integer", "最近多少天（与 from/to 二选一，1~180，默认 30）"),
+                        "limit", prop("integer", "返回题数 1~30，默认 12")),
+                List.of()));
         defs.add(fn("get_attendance",
                 "查询班级在时间范围内的考勤（机房签到）情况：每次考勤的班级签到/缺勤/迟到人数、每个学生的出勤与缺勤统计（按缺勤多排序）、请假记录。可按班级或某个学生筛选。",
                 props(

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,10 +36,13 @@ public class TeacherAssistantController {
 
     private final TeacherAssistantService service;
     private final UserRoleService userRoleService;
+    private final TeacherAiContextService contextService;
 
-    public TeacherAssistantController(TeacherAssistantService service, UserRoleService userRoleService) {
+    public TeacherAssistantController(TeacherAssistantService service, UserRoleService userRoleService,
+                                      TeacherAiContextService contextService) {
         this.service = service;
         this.userRoleService = userRoleService;
+        this.contextService = contextService;
     }
 
     /** 当前登录用户必须是教师 / 管理员（请求线程内校验，失败走 HTTP 403）。 */
@@ -48,6 +52,23 @@ public class TeacherAssistantController {
             throw new AccessDeniedException("仅教师或管理员可使用 AI 学情助手");
         }
         return cu;
+    }
+
+    /** 我的自定义上下文（老师自己写的背景/偏好，提问时随系统提示带给 AI）。 */
+    @GetMapping("/context")
+    public ApiResult<?> getContext() {
+        CurrentUser cu = requireStaff();
+        return ApiResult.ok(Map.of("content", contextService.get(cu.id()),
+                "maxChars", TeacherAiContextService.MAX_CHARS));
+    }
+
+    /** 保存我的自定义上下文（传空串即清空）。 */
+    @PutMapping("/context")
+    public ApiResult<?> saveContext(@RequestBody Map<String, Object> body) {
+        CurrentUser cu = requireStaff();
+        Object raw = body == null ? null : body.get("content");
+        String saved = contextService.save(cu.id(), raw == null ? "" : String.valueOf(raw));
+        return ApiResult.ok(Map.of("content", saved, "maxChars", TeacherAiContextService.MAX_CHARS));
     }
 
     /** 助手状态：是否已有可用 AI、实际使用的模型、引导文案。 */
