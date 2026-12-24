@@ -111,6 +111,13 @@ public class SystemSettingService {
             "backup.dir",
             // 防AI作弊配置（仅管理端可见，不对外公开）
             "antiai.enabled", "antiai.defaultVar", "antiai.behaviorPenalty", "antiai.punishEnabled",
+            "antiai.escalation.enabled", "antiai.escalation.since",
+            "antiai.escalation.shortWindowDays", "antiai.escalation.longWindowDays",
+            "antiai.escalation.coalesceMinutes",
+            "antiai.escalation.l2Short", "antiai.escalation.l2Long",
+            "antiai.escalation.l3Short", "antiai.escalation.l3Long",
+            "antiai.escalation.l4Short", "antiai.escalation.l4Long",
+            "antiai.escalation.cheaterDaysL2", "antiai.escalation.cheaterDaysL3",
             // 健康监控告警配置（仅管理端可见；由宿主机 ojtime-healthcheck / ojtime-alert 读取）
             "alert.enabled", "alert.email.enabled", "alert.email.to",
             "alert.wecom.webhook", "alert.serverchan.key", "alert.pushplus.token",

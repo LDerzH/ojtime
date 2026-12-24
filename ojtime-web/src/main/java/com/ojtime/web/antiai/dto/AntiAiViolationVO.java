@@ -53,4 +53,7 @@ public class AntiAiViolationVO {
 
     /** 手动标记原因 */
     private String manualReason;
+
+    /** 升级级别（1=基础处罚 / 2 / 3 / 4） */
+    private Integer escalationLevel;
 }

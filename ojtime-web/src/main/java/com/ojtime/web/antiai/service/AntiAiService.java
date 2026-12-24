@@ -32,11 +32,13 @@ import com.ojtime.web.role.mapper.RoleMapper;
 import com.ojtime.web.setting.SystemSettingService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -67,6 +69,22 @@ public class AntiAiService {
     private static final String WEEKLY_MARK_AND_CANCEL = "取消本次提交并标记作弊者一周";
     private final ContestMapper contestMapper;
     private final ForceNoticeService forceNotices;
+    private final JdbcTemplate jdbcTemplate;
+
+    // ---- 命中自动升级阶梯（参数均在 system_setting，可随时调/关）----
+    private static final String K_ESC_ENABLED = "antiai.escalation.enabled";
+    private static final String K_ESC_SINCE = "antiai.escalation.since";
+    private static final String K_ESC_SHORT_DAYS = "antiai.escalation.shortWindowDays";
+    private static final String K_ESC_LONG_DAYS = "antiai.escalation.longWindowDays";
+    private static final String K_ESC_COALESCE = "antiai.escalation.coalesceMinutes";
+    private static final String K_ESC_L2_SHORT = "antiai.escalation.l2Short";
+    private static final String K_ESC_L2_LONG = "antiai.escalation.l2Long";
+    private static final String K_ESC_L3_SHORT = "antiai.escalation.l3Short";
+    private static final String K_ESC_L3_LONG = "antiai.escalation.l3Long";
+    private static final String K_ESC_L4_SHORT = "antiai.escalation.l4Short";
+    private static final String K_ESC_L4_LONG = "antiai.escalation.l4Long";
+    private static final String K_ESC_DAYS_L2 = "antiai.escalation.cheaterDaysL2";
+    private static final String K_ESC_DAYS_L3 = "antiai.escalation.cheaterDaysL3";
 
     public AntiAiService(AntiAiViolationMapper violationMapper,
                          SystemSettingService settingService,
@@ -78,7 +96,8 @@ public class AntiAiService {
                          UserRoleService userRoleService,
                          RoleService roleService,
                          RolePermissionResolver rolePermissions,
-                         ContestMapper contestMapper, ForceNoticeService forceNotices) {
+                         ContestMapper contestMapper, ForceNoticeService forceNotices,
+                         JdbcTemplate jdbcTemplate) {
         this.violationMapper = violationMapper;
         this.settingService = settingService;
         this.problemMapper = problemMapper;
@@ -91,6 +110,7 @@ public class AntiAiService {
         this.rolePermissions = rolePermissions;
         this.contestMapper = contestMapper;
         this.forceNotices = forceNotices;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     // ------------------------------------------------------------------
@@ -137,7 +157,7 @@ public class AntiAiService {
         violation.setCodeSnippet(code.substring(0, Math.min(code.length(), 500)));
         violation.setSource("auto");
         cancelRecord(recordId);
-        applyWeeklyMark(violation);
+        applyWeeklyMark(violation, true);
 
         return true;
     }
@@ -289,6 +309,7 @@ public class AntiAiService {
             item.setCreatedAt(v.getCreatedAt());
             item.setSource(v.getSource());
             item.setManualReason(v.getManualReason());
+            item.setEscalationLevel(v.getEscalationLevel());
             item.setRevoked(Boolean.TRUE.equals(v.getRevoked()));
             item.setRevokedAt(v.getRevokedAt());
             item.setRevokedBy(v.getRevokedBy());
@@ -350,6 +371,7 @@ public class AntiAiService {
         vo.setCreatedAt(v.getCreatedAt());
         vo.setSource(v.getSource());
         vo.setManualReason(v.getManualReason());
+        vo.setEscalationLevel(v.getEscalationLevel());
         vo.setRevoked(Boolean.TRUE.equals(v.getRevoked()));
         vo.setRevokedAt(v.getRevokedAt());
         vo.setRevokedBy(v.getRevokedBy());
@@ -497,7 +519,7 @@ public class AntiAiService {
         violation.setUserId(userId);
         violation.setSource("manual");
         violation.setManualReason(reason);
-        applyWeeklyMark(violation);
+        applyWeeklyMark(violation, false);
 
         log.info("用户被手动标记为作弊者：user={} admin={} reason={}", userId, adminId, reason);
     }
@@ -623,28 +645,279 @@ public class AntiAiService {
         return permissions.contains(PermKeys.IDENTITY_TEACHER) || permissions.contains(PermKeys.IDENTITY_ADMIN);
     }
 
-    private void applyWeeklyMark(AntiAiViolation violation) {
+    private void applyWeeklyMark(AntiAiViolation violation, boolean allowEscalation) {
         Long userId = violation.getUserId();
         OffsetDateTime now = OffsetDateTime.now();
+        boolean canceledSubmission = violation.getRecordId() != null;
+        violation.setCreatedAt(now);
+        violation.setRevoked(false);
+        violation.setActionTaken(canceledSubmission ? WEEKLY_MARK_AND_CANCEL : WEEKLY_MARK);
+        violation.setEscalationLevel(1);
+        // 先落库再判级：判级要统计「含本条」的窗口内有效命中数
+        violationMapper.insert(violation);
+
+        int level = allowEscalation ? resolveEscalationLevel(userId, now) : 1;
+        int cheaterDays = cheaterDaysFor(level);
         userMapper.update(null, new LambdaUpdateWrapper<User>()
                 .eq(User::getId, userId)
                 .set(User::getFlaggedCheater, true)
-                .set(User::getCheaterUntil, now.plusHours(168)));
-        violation.setCreatedAt(now);
-        violation.setRevoked(false);
-        boolean canceledSubmission = violation.getRecordId() != null;
-        violation.setActionTaken(canceledSubmission ? WEEKLY_MARK_AND_CANCEL : WEEKLY_MARK);
-        violationMapper.insert(violation);
+                .set(User::getCheaterUntil, now.plusHours(24L * cheaterDays)));
+        if (level > 1) {
+            violationMapper.update(null, new LambdaUpdateWrapper<AntiAiViolation>()
+                    .eq(AntiAiViolation::getId, violation.getId())
+                    .set(AntiAiViolation::getEscalationLevel, level));
+            violation.setEscalationLevel(level);
+        }
 
         ForceNoticeCreateRequest notice = new ForceNoticeCreateRequest();
         notice.setTitle("AI 作弊警告");
         String submissionMessage = canceledSubmission ? "本次提交 #" + violation.getRecordId() + " 已取消，成绩不计入统计。" : "";
-        notice.setContent(submissionMessage + "你的账号已被标记为作弊者一周。请立即停止使用 AI 生成的代码完成作业或比赛。"
+        String markMessage = (level > 1)
+                ? "你的账号已被标记为作弊者" + cheaterDays + "天（升级处理：L" + level + "）。"
+                : "你的账号已被标记为作弊者一周。";
+        notice.setContent(submissionMessage + markMessage + "请立即停止使用 AI 生成的代码完成作业或比赛。"
                 + "如继续使用 AI 代码作弊，将会通报全班。");
         notice.setTargetType("user");
         notice.setTargetIds(List.of(userId));
         notice.setLevel("urgent");
         forceNotices.createAsSystem(notice, null);
+
+        if (level > 1) {
+            escalate(violation, level, usernameOf(userId));
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 内部：命中自动升级阶梯（L1~L4）
+    // ------------------------------------------------------------------
+
+    /** 升级总开关（默认关，开/关只需改 system_setting 一行）。 */
+    public boolean escalationEnabled() {
+        return parseBool(settingService.getRaw(K_ESC_ENABLED), false);
+    }
+
+    /** 灰名天数：L1=7、L2=cheaterDaysL2(14)、L3/L4=cheaterDaysL3(30)。 */
+    int cheaterDaysFor(int level) {
+        int days = switch (level) {
+            case 2 -> escalationInt(K_ESC_DAYS_L2, 14, 1);
+            case 3, 4 -> escalationInt(K_ESC_DAYS_L3, 30, 1);
+            default -> 7;
+        };
+        return Math.min(days, 3650);
+    }
+
+    /**
+     * 判级：按短/长窗口内「有效命中次数」返回 L1~L4。
+     *
+     * <p>有效命中 = 未撤销的违规记录，且 {@code antiai.escalation.since} 之后的；
+     * 同一题目 coalesceMinutes 分钟内的连击合并计 1 次（避免一分钟内 20 连交直接打满 L4）。</p>
+     */
+    int resolveEscalationLevel(Long userId, OffsetDateTime now) {
+        if (userId == null || !escalationEnabled()) {
+            return 1;
+        }
+        OffsetDateTime shortFrom = now.minusDays(escalationInt(K_ESC_SHORT_DAYS, 7, 1));
+        OffsetDateTime longFrom = now.minusDays(escalationInt(K_ESC_LONG_DAYS, 30, 1));
+        OffsetDateTime since = escalationSince();
+
+        LambdaQueryWrapper<AntiAiViolation> qw = new LambdaQueryWrapper<AntiAiViolation>()
+                .eq(AntiAiViolation::getUserId, userId)
+                .and(w -> w.eq(AntiAiViolation::getRevoked, false)
+                        .or().isNull(AntiAiViolation::getRevoked))
+                .orderByAsc(AntiAiViolation::getCreatedAt)
+                .orderByAsc(AntiAiViolation::getId);
+        if (since != null) {
+            qw.ge(AntiAiViolation::getCreatedAt, since);
+        }
+        List<AntiAiViolation> rows = violationMapper.selectList(qw);
+        if (rows == null || rows.isEmpty()) {
+            return 1;
+        }
+
+        int coalesceMinutes = escalationInt(K_ESC_COALESCE, 30, 0);
+        Map<Long, OffsetDateTime> lastCounted = new HashMap<>();
+        int shortCount = 0;
+        int longCount = 0;
+        for (AntiAiViolation v : rows) {
+            OffsetDateTime at = v.getCreatedAt();
+            if (at == null) {
+                continue;
+            }
+            Long pid = v.getProblemId();
+            if (pid != null) {
+                OffsetDateTime last = lastCounted.get(pid);
+                if (coalesceMinutes > 0 && last != null && at.isBefore(last.plusMinutes(coalesceMinutes))) {
+                    continue;
+                }
+                lastCounted.put(pid, at);
+            }
+            if (!at.isBefore(shortFrom)) {
+                shortCount++;
+            }
+            if (!at.isBefore(longFrom)) {
+                longCount++;
+            }
+        }
+        if (shortCount >= escalationInt(K_ESC_L4_SHORT, 5, 1)
+                || longCount >= escalationInt(K_ESC_L4_LONG, 8, 1)) {
+            return 4;
+        }
+        if (shortCount >= escalationInt(K_ESC_L3_SHORT, 3, 1)
+                || longCount >= escalationInt(K_ESC_L3_LONG, 4, 1)) {
+            return 3;
+        }
+        if (shortCount >= escalationInt(K_ESC_L2_SHORT, 2, 1)
+                || longCount >= escalationInt(K_ESC_L2_LONG, 3, 1)) {
+            return 2;
+        }
+        return 1;
+    }
+
+    /**
+     * 按级别执行升级动作（不禁言：禁言/停权由管理员人工决定）。
+     *
+     * <p>L2：通知班主任；L3：额外全班通报（不点名）；L4：额外取消该场比赛中该用户全部提交 + 通知站长转人工。</p>
+     */
+    private void escalate(AntiAiViolation violation, int level, String username) {
+        Long userId = violation.getUserId();
+        List<Long> clazzIds = classIdsOf(userId);
+        List<Long> teacherIds = ownerIdsOf(clazzIds);
+
+        if (!teacherIds.isEmpty()) {
+            ForceNoticeCreateRequest t = new ForceNoticeCreateRequest();
+            t.setTitle("AI 作弊提醒");
+            t.setContent("贵班学生 " + username + " 连续多次提交疑似由 AI 生成的代码（命中平台防 AI 检测），"
+                    + "系统已按规则升级处理（L" + level + "）。请关注并提醒其独立完成作业。");
+            t.setTargetType("user");
+            t.setTargetIds(teacherIds);
+            t.setLevel("normal");
+            forceNotices.createAsSystem(t, null);
+        }
+
+        if (level >= 3 && !clazzIds.isEmpty()) {
+            ForceNoticeCreateRequest c = new ForceNoticeCreateRequest();
+            c.setTitle("AI 作弊通报");
+            c.setContent("本班有同学因连续多次提交疑似由 AI 生成的代码，已被平台检测并按规则升级处理。"
+                    + "请同学们独立完成作业，诚信应考。");
+            c.setTargetType("clazz");
+            c.setTargetIds(clazzIds);
+            c.setLevel("urgent");
+            forceNotices.createAsSystem(c, null);
+        }
+
+        if (level >= 4) {
+            if (violation.getContestId() != null) {
+                cancelContestRecords(userId, violation.getContestId());
+            }
+            Long ownerId = siteOwnerId();
+            if (ownerId != null) {
+                ForceNoticeCreateRequest o = new ForceNoticeCreateRequest();
+                o.setTitle("AI 作弊升级待处理");
+                o.setContent("用户 " + username + "（uid=" + userId + "）已达到 AI 作弊升级 L4（转人工）。"
+                        + (violation.getContestId() != null ? "已取消其本场比赛中尚未取消的提交（可在 AI 作弊记录中撤销恢复）。" : "")
+                        + "是否停权/调整角色请人工复核后手动执行。");
+                o.setTargetType("user");
+                o.setTargetIds(List.of(ownerId));
+                o.setLevel("urgent");
+                forceNotices.createAsSystem(o, null);
+            }
+        }
+
+        log.warn("AI 作弊升级：user={} violation={} level={} clazz={} teachers={}",
+                userId, violation.getId(), level, clazzIds, teacherIds);
+    }
+
+    /** L4：取消某用户在某场比赛中尚未取消的提交（教师/管理员独立取消过的保持不动）。 */
+    private void cancelContestRecords(Long userId, Long contestId) {
+        if (userId == null || contestId == null) {
+            return;
+        }
+        List<Record> rows = recordMapper.selectList(new LambdaQueryWrapper<Record>()
+                .eq(Record::getUserId, userId)
+                .eq(Record::getContestId, contestId)
+                .and(w -> w.eq(Record::getCanceled, false).or().isNull(Record::getCanceled))
+                .ne(Record::getStatus, "CANCELED"));
+        for (Record r : rows) {
+            cancelRecord(r.getId());
+        }
+    }
+
+    private String usernameOf(Long userId) {
+        User u = userMapper.selectById(userId);
+        return (u != null && u.getUsername() != null && !u.getUsername().isBlank())
+                ? u.getUsername() : ("#" + userId);
+    }
+
+    /** 用户所在（未删除）班级 id 列表。 */
+    private List<Long> classIdsOf(Long userId) {
+        if (jdbcTemplate == null || userId == null) {
+            return List.of();
+        }
+        try {
+            return jdbcTemplate.queryForList(
+                    "SELECT c.id FROM clazz_member cm JOIN clazz c ON c.id = cm.clazz_id "
+                            + "WHERE cm.user_id = ? AND NOT c.deleted", Long.class, userId);
+        } catch (Exception e) {
+            log.warn("查询用户班级失败：user={} err={}", userId, e.toString());
+            return List.of();
+        }
+    }
+
+    /** 班级的班主任（clazz.owner_id）去重列表。 */
+    private List<Long> ownerIdsOf(List<Long> clazzIds) {
+        if (jdbcTemplate == null || clazzIds == null || clazzIds.isEmpty()) {
+            return List.of();
+        }
+        String marks = clazzIds.stream().map(id -> "?").collect(Collectors.joining(","));
+        try {
+            return jdbcTemplate.queryForList(
+                    "SELECT DISTINCT owner_id FROM clazz WHERE id IN (" + marks + ") AND NOT deleted",
+                    Long.class, clazzIds.toArray());
+        } catch (Exception e) {
+            log.warn("查询班主任失败：clazz={} err={}", clazzIds, e.toString());
+            return List.of();
+        }
+    }
+
+    /** 站长（users.is_owner）id。 */
+    private Long siteOwnerId() {
+        if (jdbcTemplate == null) {
+            return null;
+        }
+        try {
+            List<Long> ids = jdbcTemplate.queryForList(
+                    "SELECT id FROM users WHERE is_owner = true AND NOT is_system ORDER BY id LIMIT 1", Long.class);
+            return ids.isEmpty() ? null : ids.get(0);
+        } catch (Exception e) {
+            log.warn("查询站长失败：err={}", e.toString());
+            return null;
+        }
+    }
+
+    private int escalationInt(String key, int def, int min) {
+        try {
+            String raw = settingService.getRaw(key);
+            if (raw == null || raw.isBlank()) {
+                return def;
+            }
+            return Math.max(min, Integer.parseInt(raw.trim()));
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    /** 判级起点（不追溯历史）：空 = 不限。 */
+    private OffsetDateTime escalationSince() {
+        String raw = settingService.getRaw(K_ESC_SINCE);
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return OffsetDateTime.parse(raw.trim());
+        } catch (Exception e) {
+            log.warn("antiai.escalation.since 解析失败（按未设置处理）：{}", raw);
+            return null;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -654,6 +927,11 @@ public class AntiAiService {
     private void restorePenalty(AntiAiViolation violation) {
         if (WEEKLY_MARK_AND_CANCEL.equals(violation.getActionTaken())) {
             restoreCanceledRecord(violation.getRecordId());
+            // L4 附带取消的该场其它提交一并恢复
+            if (violation.getEscalationLevel() != null && violation.getEscalationLevel() >= 4
+                    && violation.getContestId() != null) {
+                restoreContestRecords(violation.getUserId(), violation.getContestId());
+            }
             return;
         }
         if (isWeeklyMark(violation)) return;
@@ -762,6 +1040,8 @@ public class AntiAiService {
                         .eq(Record::getContestId, contestId)
                         .eq(Record::getCanceled, true));
         for (Record r : records) {
+            // 教师/管理员独立取消过的提交保持不动
+            if (r.getCanceledBy() != null) continue;
             if (hasActiveCancellation(r.getId())) continue;
             if (r.getOrigStatus() != null) {
                 r.setStatus(r.getOrigStatus());

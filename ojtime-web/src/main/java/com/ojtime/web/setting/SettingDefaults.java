@@ -268,6 +268,25 @@ final class SettingDefaults {
         m.put("antiai.behaviorPenalty", "20");
         // 是否自动执行处罚（关 = 只记录不处罚，便于观察/灰度）
         m.put("antiai.punishEnabled", "true");
+        // ---- 防AI作弊 · 命中自动升级阶梯（L1~L4；默认关，改 enabled 一行为一键回滚）----
+        m.put("antiai.escalation.enabled", "false");
+        // 判级起点（不追溯历史）：ISO 带偏移时间，如 2026-12-24T15:30:00+08:00；空 = 不限
+        m.put("antiai.escalation.since", "");
+        // 短/长窗口天数
+        m.put("antiai.escalation.shortWindowDays", "7");
+        m.put("antiai.escalation.longWindowDays", "30");
+        // 同题连击合并：N 分钟内同题多个命中只计 1 次
+        m.put("antiai.escalation.coalesceMinutes", "30");
+        // 各级阀值：短窗口 / 长窗口内有效命中数
+        m.put("antiai.escalation.l2Short", "2");
+        m.put("antiai.escalation.l2Long", "3");
+        m.put("antiai.escalation.l3Short", "3");
+        m.put("antiai.escalation.l3Long", "4");
+        m.put("antiai.escalation.l4Short", "5");
+        m.put("antiai.escalation.l4Long", "8");
+        // 灰名天数：L1=7（固定）、L2、L3/L4
+        m.put("antiai.escalation.cheaterDaysL2", "14");
+        m.put("antiai.escalation.cheaterDaysL3", "30");
 
         // ---- 174 测评机配置化（安全保护 / 默认限制 / 调度，热加载）----
         // 安全保护：exec 输出上限字节（输出 fsizize/读截断改为按答案动态计算）

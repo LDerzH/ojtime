@@ -8,6 +8,7 @@ import com.ojtime.web.antiai.service.AntiAiService;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.forcenotice.ForceNoticeService;
+import com.ojtime.web.forcenotice.dto.ForceNoticeCreateRequest;
 import com.ojtime.web.record.entity.Record;
 import com.ojtime.web.record.entity.User;
 import com.ojtime.web.record.mapper.RecordMapper;
@@ -16,9 +17,11 @@ import com.ojtime.web.role.RolePermissionResolver;
 import com.ojtime.web.setting.SystemSettingService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 
@@ -33,7 +36,7 @@ class AntiAiExemptionTest {
     private final RolePermissionResolver roles = mock(RolePermissionResolver.class);
     private final ForceNoticeService notices = mock(ForceNoticeService.class);
     private final AntiAiService service = new AntiAiService(violations, settings, null, users,
-            records, null, null, null, null, roles, null, notices);
+            records, null, null, null, null, roles, null, notices, null);
 
     @Test
     void matchedTeacherAndAdministratorSubmissionsHaveNoSideEffects() {
@@ -64,6 +67,67 @@ class AntiAiExemptionTest {
         ordered.verify(violations).insert(argThat((AntiAiViolation row) ->
                 row.getRecordId().equals(6L) && row.getActionTaken().contains("取消本次提交")));
         ordered.verify(notices).createAsSystem(any(), isNull());
+    }
+
+    @Test
+    void rapidHitsOnSameProblemAreCoalescedIntoOneCount() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "test"), User.class);
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "test"), Record.class);
+        when(settings.getRaw("antiai.defaultVar")).thenReturn("test_var");
+        when(settings.getRaw("antiai.escalation.enabled")).thenReturn("true");
+        when(roles.effectivePermissions(9L, null)).thenReturn(Set.of(PermKeys.PROBLEM_SUBMIT));
+        Record queued = new Record();
+        queued.setId(6L);
+        queued.setStatus("WAITING");
+        queued.setScore(0);
+        when(records.selectOne(any())).thenReturn(queued);
+
+        // 同一题 30 分钟内 4 连击 → 合并为 1 次 → 仍 L1
+        OffsetDateTime base = OffsetDateTime.now().minusMinutes(50);
+        when(violations.selectList(any())).thenReturn(List.of(
+                violation(9L, 500L, base),
+                violation(9L, 500L, base.plusMinutes(1)),
+                violation(9L, 500L, base.plusMinutes(2)),
+                violation(9L, 500L, base.plusMinutes(29))));
+
+        assertTrue(service.detectAndPunish(null, 6L, 9L, null, "int test_var;"));
+        verify(violations, never()).update(any(), any());
+    }
+
+    @Test
+    void secondCountedHitEscalatesToLevelTwoWithLongerMark() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "test"), User.class);
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "test"), Record.class);
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "test"), AntiAiViolation.class);
+        when(settings.getRaw("antiai.defaultVar")).thenReturn("test_var");
+        when(settings.getRaw("antiai.escalation.enabled")).thenReturn("true");
+        when(roles.effectivePermissions(9L, null)).thenReturn(Set.of(PermKeys.PROBLEM_SUBMIT));
+        Record queued = new Record();
+        queued.setId(6L);
+        queued.setStatus("WAITING");
+        queued.setScore(0);
+        when(records.selectOne(any())).thenReturn(queued);
+
+        OffsetDateTime now = OffsetDateTime.now();
+        when(violations.selectList(any())).thenReturn(List.of(
+                violation(9L, 500L, now.minusHours(3)),
+                violation(9L, 600L, now.minusMinutes(1))));
+
+        assertTrue(service.detectAndPunish(null, 6L, 9L, null, "int test_var;"));
+        verify(violations).update(any(), any());
+        ArgumentCaptor<ForceNoticeCreateRequest> cap = ArgumentCaptor.forClass(ForceNoticeCreateRequest.class);
+        verify(notices).createAsSystem(cap.capture(), isNull());
+        assertTrue(cap.getValue().getContent().contains("L2"));
+        assertTrue(cap.getValue().getContent().contains("14天"));
+    }
+
+    private static AntiAiViolation violation(Long userId, Long problemId, OffsetDateTime at) {
+        AntiAiViolation v = new AntiAiViolation();
+        v.setUserId(userId);
+        v.setProblemId(problemId);
+        v.setCreatedAt(at);
+        v.setRevoked(false);
+        return v;
     }
 
     @Test
