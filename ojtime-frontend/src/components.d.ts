@@ -12,6 +12,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AcCelebrate: typeof import('./components/AcCelebrate.vue')['default']
+    AccountReviewHistory: typeof import('./components/AccountReviewHistory.vue')['default']
     AdminNavigation: typeof import('./components/layout/AdminNavigation.vue')['default']
     AdminTextPreview: typeof import('./components/admin/AdminTextPreview.vue')['default']
     AiChatCore: typeof import('./components/AiChatCore.vue')['default']
@@ -95,6 +96,7 @@ declare module 'vue' {
     ElSelect: typeof import('element-plus/es')['ElSelect']
     ElSkeleton: typeof import('element-plus/es')['ElSkeleton']
     ElSlider: typeof import('element-plus/es')['ElSlider']
+    ElSpace: typeof import('element-plus/es')['ElSpace']
     ElSwitch: typeof import('element-plus/es')['ElSwitch']
     ElTable: typeof import('element-plus/es')['ElTable']
     ElTableColumn: typeof import('element-plus/es')['ElTableColumn']
@@ -120,6 +122,7 @@ declare module 'vue' {
     MarkdownView: typeof import('./components/MarkdownView.vue')['default']
     MuteUserDialog: typeof import('./components/admin/MuteUserDialog.vue')['default']
     MyAiConfig: typeof import('./components/admin/MyAiConfig.vue')['default']
+    MyMuteHistory: typeof import('./components/MyMuteHistory.vue')['default']
     MyStatusTag: typeof import('./components/MyStatusTag.vue')['default']
     ObjectiveAnswersEditor: typeof import('./components/admin/ObjectiveAnswersEditor.vue')['default']
     ObjectiveDock: typeof import('./components/ObjectiveDock.vue')['default']
@@ -153,6 +156,7 @@ declare module 'vue' {
     ShopClassCatalogDialog: typeof import('./components/admin/ShopClassCatalogDialog.vue')['default']
     SiteSettingsSection: typeof import('./components/admin/SiteSettingsSection.vue')['default']
     SolutionBodyEditor: typeof import('./components/SolutionBodyEditor.vue')['default']
+    SolutionReviewHistory: typeof import('./components/SolutionReviewHistory.vue')['default']
     SpecialtyProblemPicker: typeof import('./components/SpecialtyProblemPicker.vue')['default']
     StatusTag: typeof import('./components/StatusTag.vue')['default']
     TrainingEditDialog: typeof import('./components/admin/TrainingEditDialog.vue')['default']

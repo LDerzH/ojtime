@@ -118,6 +118,7 @@ public class SystemSettingService {
             "antiai.escalation.l3Short", "antiai.escalation.l3Long",
             "antiai.escalation.l4Short", "antiai.escalation.l4Long",
             "antiai.escalation.cheaterDaysL2", "antiai.escalation.cheaterDaysL3",
+            "antiai.escalation.askTeacherBeforeBroadcast", "antiai.escalation.broadcastExpireDays",
             // 健康监控告警配置（仅管理端可见；由宿主机 ojtime-healthcheck / ojtime-alert 读取）
             "alert.enabled", "alert.email.enabled", "alert.email.to",
             "alert.wecom.webhook", "alert.serverchan.key", "alert.pushplus.token",

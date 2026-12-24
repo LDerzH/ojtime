@@ -197,6 +197,8 @@ public final class RolePermissions {
         s.add(PermKeys.RECORD_VIEW_STAFF);
         s.add(PermKeys.RECORD_SCORE_MANAGE);
         s.add(PermKeys.FORCE_NOTICE_SEND);
+        // 防AI作弊：班主任确认本班「是否通报 / 是否点名」（L3 升级前询问）
+        s.add(PermKeys.ANTI_AI_BROADCAST);
         // 进度看板（教师可看自己所带班级的学生进度）
         s.add(PermKeys.STATS_VIEW);
         // 哇点 / 商城（改造前为 permission >= 10，教师即可）
@@ -284,6 +286,7 @@ public final class RolePermissions {
         s.add(PermKeys.ANTI_AI_REVOKE);
         s.add(PermKeys.ANTI_AI_MARK);
         s.add(PermKeys.ANTI_AI_VIEW);
+        s.add(PermKeys.ANTI_AI_BROADCAST);
         return Collections.unmodifiableSet(s);
     }
 

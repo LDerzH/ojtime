@@ -150,6 +150,7 @@ public final class PermCatalog {
                 new PermItem(PermKeys.ANTI_AI_VIEW, "查看 AI 作弊记录"),
                 new PermItem(PermKeys.ANTI_AI_MARK, "手动标记 AI 作弊"),
                 new PermItem(PermKeys.ANTI_AI_REVOKE, "撤销 AI 作弊标记和处罚"),
+                new PermItem(PermKeys.ANTI_AI_BROADCAST, "确认 AI 作弊全班通报（是否通报/是否点名）"),
                 new PermItem(PermKeys.FORCE_NOTICE_SEND, "发送班级强制通知"),
                 new PermItem(PermKeys.FORCE_NOTICE_ALL, "全站强制通知及历史"),
                 new PermItem(PermKeys.STATS_VIEW, "学生进度看板")

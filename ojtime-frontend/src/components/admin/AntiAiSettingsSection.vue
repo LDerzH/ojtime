@@ -17,6 +17,18 @@ const defaultVar = defineModel<string>('defaultVar', { required: true })
 const behaviorPenalty = defineModel<number>('behaviorPenalty', { required: true })
 const punishEnabled = defineModel<boolean>('punishEnabled', { required: true })
 
+// ---- 命中自动升级阶梯（antiai.escalation.*）----
+const escalationEnabled = defineModel<boolean>('escalationEnabled', { required: true })
+const escShortDays = defineModel<number>('escShortDays', { required: true })
+const escL2 = defineModel<number>('escL2', { required: true })
+const escL3 = defineModel<number>('escL3', { required: true })
+const escL4 = defineModel<number>('escL4', { required: true })
+const escDaysL2 = defineModel<number>('escDaysL2', { required: true })
+const escDaysL3 = defineModel<number>('escDaysL3', { required: true })
+const escCoalesce = defineModel<number>('escCoalesce', { required: true })
+const askTeacher = defineModel<boolean>('askTeacher', { required: true })
+const broadcastExpireDays = defineModel<number>('broadcastExpireDays', { required: true })
+
 /** 变量名合法性提示：仅字母数字下划线，且不能以数字开头 */
 const varNameValid = computed(() => /^[A-Za-z_][A-Za-z0-9_]*$/.test(defaultVar.value.trim()))
 </script>
@@ -63,6 +75,50 @@ const varNameValid = computed(() => /^[A-Za-z_][A-Za-z0-9_]*$/.test(defaultVar.v
         关闭：只记录违规（可在「AI作弊记录」查看），由老师人工处理
       </span>
     </el-form-item>
+
+    <el-form-item label="命中自动升级">
+      <el-switch v-model="escalationEnabled" />
+      <span class="hint">
+        开启后按窗口内有效命中次数升级：L1 灰名7天（原行为）· L2 灰名14天+通知班主任 ·
+        L3 灰名30天+（先问班主任再全班通报）· L4 转人工（取消本场提交+通知站长）
+      </span>
+    </el-form-item>
+
+    <template v-if="escalationEnabled">
+      <el-form-item label="窗口与阈值">
+        <div class="ladder-grid">
+          <label>短窗口（天）<el-input-number v-model="escShortDays" :min="1" :max="90" size="small" /></label>
+          <label>L2 阈值<el-input-number v-model="escL2" :min="2" :max="100" size="small" /></label>
+          <label>L3 阈值<el-input-number v-model="escL3" :min="2" :max="100" size="small" /></label>
+          <label>L4 阈值<el-input-number v-model="escL4" :min="2" :max="100" size="small" /></label>
+          <label>同题连击合并（分钟）<el-input-number v-model="escCoalesce" :min="0" :max="1440" size="small" /></label>
+        </div>
+        <span class="hint">
+          短窗口内有效命中数达到阈值即升对应级别；同一题 N 分钟内的连续命中只计 1 次（0 = 不合并）
+        </span>
+      </el-form-item>
+
+      <el-form-item label="灰名天数">
+        <div class="ladder-grid">
+          <label>L2（天）<el-input-number v-model="escDaysL2" :min="1" :max="365" size="small" /></label>
+          <label>L3/L4（天）<el-input-number v-model="escDaysL3" :min="1" :max="365" size="small" /></label>
+        </div>
+        <span class="hint">L1 固定 7 天（原行为）</span>
+      </el-form-item>
+
+      <el-form-item label="全班通报先问班主任">
+        <el-switch v-model="askTeacher" />
+        <span class="hint">
+          开启：L3 不直接通报，发待确认给班主任（在「AI 通报确认」页），由老师决定是否通报 / 是否点名。<br />
+          关闭：回到旧行为（自动匿名通报，不点名）
+        </span>
+      </el-form-item>
+
+      <el-form-item label="待确认有效期">
+        <el-input-number v-model="broadcastExpireDays" :min="1" :max="60" />
+        <span class="hint">超过此天数班主任未处理，则自动作废（不通报）</span>
+      </el-form-item>
+    </template>
   </div>
 </template>
 
@@ -95,5 +151,17 @@ const varNameValid = computed(() => /^[A-Za-z_][A-Za-z0-9_]*$/.test(defaultVar.v
   margin-top: 4px;
   font-size: 12px;
   color: var(--oj-danger);
+}
+.ladder-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  font-size: 12px;
+  color: var(--oj-text-muted);
+}
+.ladder-grid label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 </style>

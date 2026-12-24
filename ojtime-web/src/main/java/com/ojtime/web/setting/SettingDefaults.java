@@ -287,6 +287,10 @@ final class SettingDefaults {
         // 灰名天数：L1=7（固定）、L2、L3/L4
         m.put("antiai.escalation.cheaterDaysL2", "14");
         m.put("antiai.escalation.cheaterDaysL3", "30");
+        // L3 全班通报前先问班主任（是否通报 / 是否点名）；false = 回到旧的自动匿名通报
+        m.put("antiai.escalation.askTeacherBeforeBroadcast", "true");
+        // 待班主任确认的有效期（天）：超期未确认 = 不通报
+        m.put("antiai.escalation.broadcastExpireDays", "14");
 
         // ---- 174 测评机配置化（安全保护 / 默认限制 / 调度，热加载）----
         // 安全保护：exec 输出上限字节（输出 fsizize/读截断改为按答案动态计算）

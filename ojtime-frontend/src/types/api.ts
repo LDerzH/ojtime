@@ -4280,6 +4280,8 @@ export interface AntiAiViolationVO {
   revokedByUsername?: string | null
   /** 撤销原因 */
   revokeReason?: string | null
+  /** 升级级别（1=基础处罚 / 2 / 3 / 4） */
+  escalationLevel?: number | null
 }
 
 /** AI 作弊违规记录分页（AntiAiViolationPageVO） */
@@ -4288,6 +4290,40 @@ export interface AntiAiViolationPageVO {
   page: number
   size: number
   items: AntiAiViolationVO[]
+}
+
+// ---------------------------------------------------------------------------
+// AI 作弊全班通报确认（L3 升级前询问班主任）
+// ---------------------------------------------------------------------------
+
+/** 通报确认记录（AntiAiBroadcastVO） */
+export interface AntiAiBroadcastVO {
+  id: number
+  violationId: number
+  userId: number
+  username?: string | null
+  realname?: string | null
+  clazzId: number
+  clazzName?: string | null
+  teacherId?: number | null
+  teacherUsername?: string | null
+  /** PENDING / SENT / DECLINED / EXPIRED */
+  status: string
+  /** 已通报时：是否点名 */
+  showName?: boolean | null
+  decidedBy?: number | null
+  decidedByUsername?: string | null
+  decidedAt?: string | null
+  createdAt?: string | null
+  expiresAt?: string | null
+}
+
+/** 通报确认分页（AntiAiBroadcastPageVO） */
+export interface AntiAiBroadcastPageVO {
+  total: number
+  page: number
+  size: number
+  items: AntiAiBroadcastVO[]
 }
 
 // ---------------------------------------------------------------------------

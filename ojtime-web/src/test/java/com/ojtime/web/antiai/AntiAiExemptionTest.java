@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.ojtime.web.antiai.entity.AntiAiViolation;
 import com.ojtime.web.antiai.mapper.AntiAiViolationMapper;
+import com.ojtime.web.antiai.service.AntiAiBroadcastService;
 import com.ojtime.web.antiai.service.AntiAiService;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
@@ -18,6 +19,7 @@ import com.ojtime.web.setting.SystemSettingService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -36,7 +38,7 @@ class AntiAiExemptionTest {
     private final RolePermissionResolver roles = mock(RolePermissionResolver.class);
     private final ForceNoticeService notices = mock(ForceNoticeService.class);
     private final AntiAiService service = new AntiAiService(violations, settings, null, users,
-            records, null, null, null, null, roles, null, notices, null);
+            records, null, null, null, null, roles, null, notices, null, null);
 
     @Test
     void matchedTeacherAndAdministratorSubmissionsHaveNoSideEffects() {
@@ -128,6 +130,47 @@ class AntiAiExemptionTest {
         v.setCreatedAt(at);
         v.setRevoked(false);
         return v;
+    }
+
+    @Test
+    void levelThreeAsksTeacherInsteadOfAutoBroadcasting() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "test"), User.class);
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "test"), Record.class);
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "test"), AntiAiViolation.class);
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.queryForList(anyString(), eq(Long.class), any(Object[].class)))
+                .thenAnswer(inv -> ((String) inv.getArgument(0)).contains("clazz_member") ? List.of(8L) : List.of(77L));
+        AntiAiBroadcastService broadcasts = mock(AntiAiBroadcastService.class);
+        AntiAiService svc = new AntiAiService(violations, settings, null, users,
+                records, null, null, null, null, roles, null, notices, jdbc, broadcasts);
+
+        when(settings.getRaw("antiai.defaultVar")).thenReturn("test_var");
+        when(settings.getRaw("antiai.escalation.enabled")).thenReturn("true");
+        when(roles.effectivePermissions(9L, null)).thenReturn(Set.of(PermKeys.PROBLEM_SUBMIT));
+        Record queued = new Record();
+        queued.setId(6L);
+        queued.setStatus("WAITING");
+        queued.setScore(0);
+        when(records.selectOne(any())).thenReturn(queued);
+
+        OffsetDateTime now = OffsetDateTime.now();
+        when(violations.selectList(any())).thenReturn(List.of(
+                violation(9L, 501L, now.minusHours(5)),
+                violation(9L, 502L, now.minusHours(4)),
+                violation(9L, 503L, now.minusMinutes(5))));
+
+        assertTrue(svc.detectAndPunish(null, 6L, 9L, null, "int test_var;"));
+
+        // L3：先问班主任，而不是自动发全班通报
+        ArgumentCaptor<String> studentName = ArgumentCaptor.forClass(String.class);
+        verify(broadcasts).requestApproval(any(), anyList(), studentName.capture());
+        assertEquals("#9", studentName.getValue());
+        // 只给学生发强制警告（没有自动 clazz 通报）
+        ArgumentCaptor<ForceNoticeCreateRequest> cap = ArgumentCaptor.forClass(ForceNoticeCreateRequest.class);
+        verify(notices).createAsSystem(cap.capture(), isNull());
+        assertEquals("user", cap.getValue().getTargetType());
+        assertTrue(cap.getValue().getContent().contains("L3"));
+        assertTrue(cap.getValue().getContent().contains("30天"));
     }
 
     @Test

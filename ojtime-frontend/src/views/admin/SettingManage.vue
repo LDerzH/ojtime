@@ -119,6 +119,17 @@ const antiAiEnabled = ref(true)
 const antiAiDefaultVar = ref('answer_buffer')
 const antiAiBehaviorPenalty = ref(20)
 const antiAiPunishEnabled = ref(true)
+// 命中自动升级阶梯（antiai.escalation.*）
+const antiAiEscEnabled = ref(false)
+const antiAiEscShortDays = ref(7)
+const antiAiEscL2 = ref(2)
+const antiAiEscL3 = ref(3)
+const antiAiEscL4 = ref(5)
+const antiAiEscDaysL2 = ref(14)
+const antiAiEscDaysL3 = ref(30)
+const antiAiEscCoalesce = ref(30)
+const antiAiAskTeacher = ref(true)
+const antiAiBroadcastExpireDays = ref(14)
 
 // 邮件设置卡片所需的原始设置（由单次 adminGetSettings 结果透传）
 const mailSettings = ref<Record<string, string>>({})
@@ -227,6 +238,16 @@ async function load() {
     antiAiDefaultVar.value = data['antiai.defaultVar'] ?? 'answer_buffer'
     antiAiBehaviorPenalty.value = numeric(data['antiai.behaviorPenalty'], 20)
     antiAiPunishEnabled.value = (data['antiai.punishEnabled'] ?? 'true') !== 'false'
+    antiAiEscEnabled.value = (data['antiai.escalation.enabled'] ?? 'false') === 'true'
+    antiAiEscShortDays.value = numeric(data['antiai.escalation.shortWindowDays'], 7)
+    antiAiEscL2.value = numeric(data['antiai.escalation.l2Short'], 2)
+    antiAiEscL3.value = numeric(data['antiai.escalation.l3Short'], 3)
+    antiAiEscL4.value = numeric(data['antiai.escalation.l4Short'], 5)
+    antiAiEscDaysL2.value = numeric(data['antiai.escalation.cheaterDaysL2'], 14)
+    antiAiEscDaysL3.value = numeric(data['antiai.escalation.cheaterDaysL3'], 30)
+    antiAiEscCoalesce.value = numeric(data['antiai.escalation.coalesceMinutes'], 30)
+    antiAiAskTeacher.value = (data['antiai.escalation.askTeacherBeforeBroadcast'] ?? 'true') !== 'false'
+    antiAiBroadcastExpireDays.value = numeric(data['antiai.escalation.broadcastExpireDays'], 14)
     ladderIncludeKinds.value = (data['ladder.includeKinds'] ?? 'contest')
       .split(',')
       .map((s) => s.trim())
@@ -296,6 +317,16 @@ async function save() {
       'antiai.defaultVar': antiAiDefaultVar.value.trim() || 'answer_buffer',
       'antiai.behaviorPenalty': String(antiAiBehaviorPenalty.value),
       'antiai.punishEnabled': antiAiPunishEnabled.value ? 'true' : 'false',
+      'antiai.escalation.enabled': antiAiEscEnabled.value ? 'true' : 'false',
+      'antiai.escalation.shortWindowDays': String(antiAiEscShortDays.value),
+      'antiai.escalation.l2Short': String(antiAiEscL2.value),
+      'antiai.escalation.l3Short': String(antiAiEscL3.value),
+      'antiai.escalation.l4Short': String(antiAiEscL4.value),
+      'antiai.escalation.cheaterDaysL2': String(antiAiEscDaysL2.value),
+      'antiai.escalation.cheaterDaysL3': String(antiAiEscDaysL3.value),
+      'antiai.escalation.coalesceMinutes': String(antiAiEscCoalesce.value),
+      'antiai.escalation.askTeacherBeforeBroadcast': antiAiAskTeacher.value ? 'true' : 'false',
+      'antiai.escalation.broadcastExpireDays': String(antiAiBroadcastExpireDays.value),
     })
     settingsStore.apply(data)
     ElMessage.success('系统设置已保存')
@@ -436,6 +467,16 @@ onBeforeUnmount(() => {
           v-model:defaultVar="antiAiDefaultVar"
           v-model:behaviorPenalty="antiAiBehaviorPenalty"
           v-model:punishEnabled="antiAiPunishEnabled"
+          v-model:escalationEnabled="antiAiEscEnabled"
+          v-model:escShortDays="antiAiEscShortDays"
+          v-model:escL2="antiAiEscL2"
+          v-model:escL3="antiAiEscL3"
+          v-model:escL4="antiAiEscL4"
+          v-model:escDaysL2="antiAiEscDaysL2"
+          v-model:escDaysL3="antiAiEscDaysL3"
+          v-model:escCoalesce="antiAiEscCoalesce"
+          v-model:askTeacher="antiAiAskTeacher"
+          v-model:broadcastExpireDays="antiAiBroadcastExpireDays"
         />
 
         <el-form-item>

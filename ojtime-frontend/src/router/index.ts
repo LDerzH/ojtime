@@ -672,6 +672,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'AI作弊记录', perm: 'antiai.view' },
       },
       {
+        path: 'admin/anti-ai-broadcasts',
+        name: 'admin-anti-ai-broadcasts',
+        component: () => import('@/views/admin/AntiAiBroadcastManage.vue'),
+        meta: { title: 'AI通报确认', perm: 'antiai.broadcast' },
+      },
+      {
         path: 'admin/review-todo',
         redirect: redirectAdminTab({
           reply: '/admin/reply-reviews', pm: '/admin/pm-reviews',

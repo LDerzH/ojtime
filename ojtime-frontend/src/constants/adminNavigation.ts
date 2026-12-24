@@ -59,6 +59,7 @@ export const adminNavigation: { label: string; links: AdminLink[] }[] = [
       { label: '角色权限', to: '/admin/roles' },
       { label: '禁言管理', to: '/admin/mute' },
       { label: 'AI 作弊记录', to: '/admin/anti-ai' },
+      { label: 'AI 通报确认', to: '/admin/anti-ai-broadcasts', permission: 'antiai.broadcast' },
       { label: '私信记录', to: '/admin/pm' },
       { label: 'AI 对话记录', to: '/admin/ai-conversations' },
       { label: 'OJ 积分', to: '/admin/oj-rating' },

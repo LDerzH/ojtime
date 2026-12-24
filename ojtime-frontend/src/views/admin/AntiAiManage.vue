@@ -303,6 +303,14 @@ onMounted(load)
           <el-tag v-else size="small">自动</el-tag>
         </template>
       </el-table-column>
+      <el-table-column label="级别" width="80">
+        <template #default="{ row }">
+          <el-tag v-if="(row.escalationLevel ?? 1) >= 4" type="danger" size="small">L{{ row.escalationLevel }}</el-tag>
+          <el-tag v-else-if="(row.escalationLevel ?? 1) === 3" type="danger" size="small" effect="light">L3</el-tag>
+          <el-tag v-else-if="(row.escalationLevel ?? 1) === 2" type="warning" size="small">L2</el-tag>
+          <el-tag v-else type="info" size="small">L1</el-tag>
+        </template>
+      </el-table-column>
       <el-table-column prop="createdAt" label="时间" width="170">
         <template #default="{ row }">
           {{ formatDateTime(row.createdAt) }}

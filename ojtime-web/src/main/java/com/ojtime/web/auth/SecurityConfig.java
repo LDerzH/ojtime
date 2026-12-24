@@ -167,7 +167,8 @@ public class SecurityConfig {
                         // 真正的权限判定交给各接口内部的 PermissionService.require(权限点)。
                         // 纯学生（仅发帖/题解/私信/AI 4 点）在 URL 层即被拒。
                         .requestMatchers("/api/admin/anti-ai/**")
-                        .access(anyOfGate(PermKeys.ANTI_AI_VIEW, PermKeys.ANTI_AI_MARK, PermKeys.ANTI_AI_REVOKE))
+                        .access(anyOfGate(PermKeys.ANTI_AI_VIEW, PermKeys.ANTI_AI_MARK, PermKeys.ANTI_AI_REVOKE,
+                                PermKeys.ANTI_AI_BROADCAST))
                         .requestMatchers("/api/admin/force-notices", "/api/admin/force-notices/**")
                         .access(anyOfGate(PermKeys.FORCE_NOTICE_SEND))
                         .requestMatchers("/api/admin/**").access(anyManagementGate())

@@ -313,6 +313,8 @@ public final class PermKeys {
     public static final String ANTI_AI_VIEW = "antiai.view";
     public static final String ANTI_AI_MARK = "antiai.mark";
     public static final String ANTI_AI_REVOKE = "antiai.revoke";
+    /** 处理「AI 作弊全班通报待确认」（班主任确认是否通报 / 是否点名） */
+    public static final String ANTI_AI_BROADCAST = "antiai.broadcast";
     public static final String FORCE_NOTICE_SEND = "force.notice.send";
     public static final String FORCE_NOTICE_ALL = "force.notice.all";
 }

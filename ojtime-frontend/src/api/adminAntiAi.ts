@@ -1,5 +1,5 @@
 import request from './request'
-import type { AntiAiViolationPageVO, AntiAiViolationVO } from '@/types/api'
+import type { AntiAiBroadcastPageVO, AntiAiViolationPageVO, AntiAiViolationVO } from '@/types/api'
 
 /**
  * 防AI作弊管理接口（/api/admin/anti-ai）。
@@ -42,4 +42,22 @@ export function markCheater(userId: number, reason?: string) {
 /** 解除用户作弊者标记 */
 export function unmarkCheater(userId: number) {
   return request.post<unknown, void>(`/admin/anti-ai/users/${userId}/unmark`)
+}
+
+// ---------------------------------------------------------------------------
+// L3 全班通报前的班主任确认
+// ---------------------------------------------------------------------------
+
+/** 通报确认列表（班主任只能看到本人班级；管理员看全部） */
+export function listAntiAiBroadcasts(params: {
+  page?: number
+  size?: number
+  status?: 'all' | 'PENDING' | 'SENT' | 'DECLINED' | 'EXPIRED'
+}) {
+  return request.get<unknown, AntiAiBroadcastPageVO>('/admin/anti-ai/broadcasts', { params })
+}
+
+/** 确认是否通报全班、是否点名 */
+export function decideAntiAiBroadcast(id: number, broadcast: boolean, showName = false) {
+  return request.post<unknown, void>(`/admin/anti-ai/broadcasts/${id}/decide`, { broadcast, showName })
 }

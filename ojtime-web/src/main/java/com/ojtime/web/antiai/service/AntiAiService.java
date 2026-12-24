@@ -70,6 +70,7 @@ public class AntiAiService {
     private final ContestMapper contestMapper;
     private final ForceNoticeService forceNotices;
     private final JdbcTemplate jdbcTemplate;
+    private final AntiAiBroadcastService broadcastService;
 
     // ---- 命中自动升级阶梯（参数均在 system_setting，可随时调/关）----
     private static final String K_ESC_ENABLED = "antiai.escalation.enabled";
@@ -85,6 +86,8 @@ public class AntiAiService {
     private static final String K_ESC_L4_LONG = "antiai.escalation.l4Long";
     private static final String K_ESC_DAYS_L2 = "antiai.escalation.cheaterDaysL2";
     private static final String K_ESC_DAYS_L3 = "antiai.escalation.cheaterDaysL3";
+    /** 全班通报前先问班主任（true=问；false=回到旧的自动匿名通报） */
+    private static final String K_ESC_ASK_TEACHER = "antiai.escalation.askTeacherBeforeBroadcast";
 
     public AntiAiService(AntiAiViolationMapper violationMapper,
                          SystemSettingService settingService,
@@ -97,7 +100,7 @@ public class AntiAiService {
                          RoleService roleService,
                          RolePermissionResolver rolePermissions,
                          ContestMapper contestMapper, ForceNoticeService forceNotices,
-                         JdbcTemplate jdbcTemplate) {
+                         JdbcTemplate jdbcTemplate, AntiAiBroadcastService broadcastService) {
         this.violationMapper = violationMapper;
         this.settingService = settingService;
         this.problemMapper = problemMapper;
@@ -111,6 +114,7 @@ public class AntiAiService {
         this.contestMapper = contestMapper;
         this.forceNotices = forceNotices;
         this.jdbcTemplate = jdbcTemplate;
+        this.broadcastService = broadcastService;
     }
 
     // ------------------------------------------------------------------
@@ -782,8 +786,13 @@ public class AntiAiService {
         Long userId = violation.getUserId();
         List<Long> clazzIds = classIdsOf(userId);
         List<Long> teacherIds = ownerIdsOf(clazzIds);
+        boolean askTeacher = parseBool(settingService.getRaw(K_ESC_ASK_TEACHER), true)
+                && broadcastService != null;
 
-        if (!teacherIds.isEmpty()) {
+        // L3 起：不直接全班通报，改为先问班主任（是否通报、是否点名）
+        if (level >= 3 && !clazzIds.isEmpty() && askTeacher) {
+            broadcastService.requestApproval(violation, clazzIds, username);
+        } else if (!teacherIds.isEmpty()) {
             ForceNoticeCreateRequest t = new ForceNoticeCreateRequest();
             t.setTitle("AI 作弊提醒");
             t.setContent("贵班学生 " + username + " 连续多次提交疑似由 AI 生成的代码（命中平台防 AI 检测），"
@@ -794,7 +803,7 @@ public class AntiAiService {
             forceNotices.createAsSystem(t, null);
         }
 
-        if (level >= 3 && !clazzIds.isEmpty()) {
+        if (level >= 3 && !clazzIds.isEmpty() && !askTeacher) {
             ForceNoticeCreateRequest c = new ForceNoticeCreateRequest();
             c.setTitle("AI 作弊通报");
             c.setContent("本班有同学因连续多次提交疑似由 AI 生成的代码，已被平台检测并按规则升级处理。"
