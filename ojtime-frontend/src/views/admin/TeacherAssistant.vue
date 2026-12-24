@@ -20,7 +20,7 @@ import {
  * 教师 AI 学情助手（路由 /admin/teach-assistant，2026-12-24）。
  *
  * 教师使用自己在「我的 AI 配置」里填写的模型，以多轮对话方式只读查看名下班级学生的
- * 提交情况；服务端通过白名单只读工具查询并在每次调用时校验师生归属。
+ * 提交、考勤、打卡、私聊与讨论区发帖等情况；服务端通过白名单只读工具查询并在每次调用时校验师生归属。
  * 界面复用现有 AI 答疑的视觉风格与 SSE 事件模型（本页只做教师侧，独立于学生 AI 答疑）。
  */
 
@@ -39,6 +39,8 @@ const QUICK_PROMPTS = [
   '总结我名下各班级最近 7 天的提交情况，指出共性问题',
   '统计「初一B班」最近 14 天的学情：哪些题通过率最低，哪些学生需要重点关注？',
   '按班级列出最近 7 天完全没有提交作业的学生，并给出跟进建议',
+  '查一下「初一B班」最近的考勤和请假情况：谁缺勤最多？哪些学生长期没有每日打卡？',
+  '看看「初一B班」学生最近的私聊记录里，大家在讨论什么学习问题或困难？',
 ]
 
 const status = ref<TeacherAssistantStatus | null>(null)
@@ -270,7 +272,7 @@ onBeforeUnmount(() => {
       <div class="oj-eyebrow">admin.teach-assistant</div>
       <h1 class="page-title">AI 学情助手</h1>
       <p class="page-desc">
-        用你自己配置的 AI 只读查看名下班级学生的提交情况，帮你总结学情、归类共性错因、给出针对性教学建议。
+        用你自己配置的 AI 只读查看名下班级学生的提交、考勤签到、每日打卡、私聊记录、讨论区发帖等情况，帮你总结学情、了解学生状态、归类共性错因、给出针对性教学建议。
         AI 只能查看和统计，不能修改任何数据；每次查询都会校验学生是否在你名下并记录审计。
       </p>
     </div>
@@ -415,7 +417,7 @@ onBeforeUnmount(() => {
               resize="none"
               maxlength="8000"
               :disabled="sending || !available"
-              placeholder="例如：总结初一B班最近一周的提交情况，哪些题最需要重点讲？"
+              placeholder="例如：总结初一B班最近一周的提交情况，哪些题最需要重点讲？谁考勤缺得最多？"
               @keydown.enter.exact.prevent="send()"
             />
             <el-button v-if="sending" type="danger" plain @click="stop">停止</el-button>
@@ -430,7 +432,7 @@ onBeforeUnmount(() => {
             </el-button>
           </div>
           <div class="composer-hint">
-            Enter 发送，Shift+Enter 换行 · 仅查询你名下班级的数据，结论请以提交记录为准
+            Enter 发送，Shift+Enter 换行 · 仅查询你名下班级的数据（提交/考勤/打卡/私聊/发帖），结论请以原始记录为准
           </div>
         </section>
       </div>

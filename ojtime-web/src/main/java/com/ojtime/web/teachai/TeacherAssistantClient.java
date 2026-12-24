@@ -39,8 +39,11 @@ public class TeacherAssistantClient {
 
     private static final Logger log = LoggerFactory.getLogger(TeacherAssistantClient.class);
 
-    /** 单次上游调用的输出上限（推理模型的思考也占 token）。 */
-    public static final int MAX_TOKENS = 4096;
+    /** 单次上游调用的输出上限（推理模型的思考过程也占 token，4096 对带思考的长报告偏小）。 */
+    public static final int MAX_TOKENS = 16384;
+
+    /** 上游若拒绝当前 max_tokens（HTTP 400），依次降级重试的取值。 */
+    private static final int[] MAX_TOKENS_STEPS = {16384, 8192, 4096};
 
     private final ObjectMapper objectMapper;
 
@@ -88,13 +91,40 @@ public class TeacherAssistantClient {
     public RoundResult stream(AiProvider provider, List<Map<String, Object>> messages,
                               List<Map<String, Object>> tools,
                               BiConsumer<String, String> onDelta) {
+        UpstreamHttpException last = null;
+        for (int i = 0; i < MAX_TOKENS_STEPS.length; i++) {
+            try {
+                return streamOnce(provider, messages, tools, onDelta, MAX_TOKENS_STEPS[i]);
+            } catch (UpstreamHttpException e) {
+                // 只有「尚未开始流式输出」的 400（参数被拒）才安全重试，不会重复回调增量
+                if (i + 1 < MAX_TOKENS_STEPS.length && e.status() == 400 && looksLikeMaxTokensError(e.body())) {
+                    last = e;
+                    log.info("教师助手：上游拒绝 max_tokens={}，降级为 {} 重试",
+                            MAX_TOKENS_STEPS[i], MAX_TOKENS_STEPS[i + 1]);
+                    continue;
+                }
+                throw e;
+            }
+        }
+        throw last == null ? new BadGatewayException("调用失败") : last;
+    }
+
+    private static boolean looksLikeMaxTokensError(String body) {
+        String b = body == null ? "" : body.toLowerCase();
+        return b.contains("max_tokens") || b.contains("max tokens") || b.contains("max_output")
+                || b.contains("maximum") || b.contains("too large") || b.contains("exceeds");
+    }
+
+    private RoundResult streamOnce(AiProvider provider, List<Map<String, Object>> messages,
+                                   List<Map<String, Object>> tools,
+                                   BiConsumer<String, String> onDelta, int maxTokens) {
         String url = chatCompletionsUrl(provider.getBaseUrl());
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", provider.getModel());
         body.put("messages", messages);
         body.put("stream", true);
-        body.put("max_tokens", MAX_TOKENS);
+        body.put("max_tokens", maxTokens);
         if (tools != null && !tools.isEmpty()) {
             body.put("tools", tools);
             body.put("tool_choice", "auto");

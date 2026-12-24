@@ -69,7 +69,7 @@ public class TeacherAssistantService {
     private static final int TITLE_MAX_LEN = 30;
     private static final int PREVIEW_MAX_LEN = 60;
     /** 单次提问最多允许的工具调用轮次；超过后强制模型直接作答。 */
-    private static final int MAX_TOOL_ROUNDS = 5;
+    private static final int MAX_TOOL_ROUNDS = 8;
     /** 单条工具结果进入上下文的字符上限。 */
     private static final int MAX_TOOL_RESULT_CHARS = 14000;
     /** 会话列表返回的最大条数。 */
@@ -115,7 +115,7 @@ public class TeacherAssistantService {
             AiProvider p = providers.get(0);
             vo.setProviderName(p.getName());
             vo.setModel(p.getModel());
-            vo.setMessage("已就绪：将使用你配置的 " + p.getModel() + " 读取你名下班级的提交数据（只读）");
+            vo.setMessage("已就绪：将使用你配置的 " + p.getModel() + " 读取你名下班级的提交、考勤、打卡、私聊等数据（只读）");
         } else {
             vo.setMessage("还没有可用的 AI：请先到「我的 AI 配置」填写并启用你的模型（或联系管理员授权站点 AI）");
         }
@@ -284,6 +284,16 @@ public class TeacherAssistantService {
         while (true) {
             rounds++;
             boolean allowTools = toolsEnabled && rounds <= MAX_TOOL_ROUNDS;
+            // 工具轮次用尽：在最后一轮前明确要求模型直接作答，避免它继续按调查计划思考而耗尽输出预算
+            if (toolsEnabled && rounds == MAX_TOOL_ROUNDS + 1) {
+                messages.add(textMessage("user",
+                        "【系统提示】工具调用轮次已达上限（" + MAX_TOOL_ROUNDS + " 轮），不能再调用工具。"
+                                + "请立即基于以上已获取的数据直接输出完整的最终中文分析报告："
+                                + "先给结论，再列依据（学生姓名、recordId、题目 pid、messageId 等），最后给可执行的教学建议。"
+                                + "数据不足之处如实说明，不要编造。"));
+                emit.accept("tool", Map.of("phase", "end", "name", "round_limit", "label", "工具轮次已达上限，强制输出结论",
+                        "ok", true, "summary", "第 " + MAX_TOOL_ROUNDS + " 轮后要求模型直接作答"));
+            }
             TeacherAssistantClient.RoundResult rr;
             try {
                 rr = client.stream(p, messages, allowTools ? toolDefs : null,
@@ -311,10 +321,21 @@ public class TeacherAssistantService {
                 throw new BadGatewayException(describeHttpError(e));
             }
 
-            if (rr.toolCalls().isEmpty()) {
+            log.info("教师助手轮次 provider={} model={} round={} allowTools={} finishReason={} contentLen={} reasoningLen={} toolCalls={}",
+                    p.getName(), p.getModel(), rounds, allowTools, rr.finishReason(),
+                    rr.content() == null ? 0 : rr.content().length(),
+                    rr.reasoning() == null ? 0 : rr.reasoning().length(), rr.toolCalls().size());
+
+            if (rr.toolCalls().isEmpty() || !allowTools) {
                 String out = rr.content();
+                boolean truncated = "length".equalsIgnoreCase(rr.finishReason());
                 if ((out == null || out.isBlank()) && rr.reasoning() != null && !rr.reasoning().isBlank()) {
-                    out = "（模型本次未给出最终回答，以下是它的思考过程）\n\n" + rr.reasoning();
+                    out = (truncated
+                            ? "（模型本次输出达到长度上限被截断，未能给出最终回答，以下是它的思考过程）\n\n"
+                            : "（模型本次未给出最终回答，以下是它的思考过程）\n\n") + rr.reasoning();
+                }
+                if ((out == null || out.isBlank()) && !rr.toolCalls().isEmpty()) {
+                    out = "（模型在工具调用轮次达到上限后仍请求调用工具，未能给出最终回答，请把问题拆小或稍后重试）";
                 }
                 if (out == null || out.isBlank()) {
                     throw new BadGatewayException("模型返回内容为空");
@@ -368,14 +389,16 @@ public class TeacherAssistantService {
     private String systemPrompt(CurrentUser cu) {
         String today = LocalDate.now(ZONE).toString();
         return "你是一名信息学奥赛（OI / CSP-J/S）教练的教学助理，服务对象是 " + cu.username() + " 老师。\n"
-                + "你的职责：根据学生的编程提交数据，帮老师总结学情、归类共性错因、给出分层教学与练习建议。\n"
+                + "你的职责：根据学生的编程提交、考勤签到、站内私聊、讨论区发帖等数据，帮老师总结学情、了解学生状态与参与度、归类共性错因、给出分层教学与练习建议。\n"
+                + "可只读查询的数据范围（仅限当前老师名下的班级与学生）：提交记录与源码、班级考勤（签到/缺勤/迟到/请假）、每日打卡签到、学生参与的站内私聊记录、学生发布的讨论帖与题解。\n"
                 + "规则：\n"
-                + "1. 你只能通过提供的只读工具查询当前老师名下班级的数据；不要编造任何数字、姓名或提交记录，工具没有返回的信息就如实说不知道。\n"
-                + "2. 给出结论时注明依据（学生姓名、提交 recordId、题目 pid 或标题）。\n"
+                + "1. 你只能通过提供的只读工具查询当前老师名下班级的数据；不要编造任何数字、姓名或记录，工具没有返回的信息就如实说不知道。\n"
+                + "2. 给出结论时注明依据（学生姓名、提交 recordId、题目 pid、私聊 messageId、考勤 sessionId 等）。\n"
                 + "3. 所有工具都是只读的，你不能修改任何数据。老师要求你改成绩、删记录、发通知等写操作时，明确说明你只能查看和统计。\n"
-                + "4. 只回答与教学、学情、题目、提交相关的问题，无关问题礼貌拒绝。\n"
-                + "5. 回答用中文，先给结论，再给依据和可执行的教学建议（例如需要重点讲的题、需要单独跟进的学生、建议练习的题型）。\n"
-                + "6. 今天是 " + today + "（Asia/Shanghai）。\n"
+                + "4. 私聊记录属于敏感数据：只在老师明确询问或与学习情况直接相关时引用，引用时注明 messageId，不对与学情无关的私人闲聊做评价或扩散。\n"
+                + "5. 只回答与教学、学情、题目、提交、考勤、学生参与度相关的问题，无关问题礼貌拒绝。\n"
+                + "6. 回答用中文，先给结论，再给依据和可执行的教学建议（例如需要重点讲的题、需要单独跟进的学生、建议练习的题型）。\n"
+                + "7. 今天是 " + today + "（Asia/Shanghai）。\n"
                 + "当前老师名下的班级：" + tools.describeScope(cu) + "\n"
                 + "工具查询只覆盖上述班级；老师要求查看其他班级或学生时，说明无权查看。";
     }

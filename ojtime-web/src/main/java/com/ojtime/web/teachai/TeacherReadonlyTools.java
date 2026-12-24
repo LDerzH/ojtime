@@ -107,6 +107,10 @@ public class TeacherReadonlyTools {
             case "list_submissions" -> "查询提交记录";
             case "get_submission" -> "查看提交详情";
             case "get_class_stats" -> "统计班级学情";
+            case "get_attendance" -> "查看考勤与请假";
+            case "list_messages" -> "查询学生私聊记录";
+            case "get_checkin_stats" -> "统计每日签到打卡";
+            case "list_student_posts" -> "查看学生发帖与题解";
             default -> "调用工具";
         };
     }
@@ -210,7 +214,7 @@ public class TeacherReadonlyTools {
         if (rows.size() > OVERVIEW_MAX_STUDENTS) {
             sb.append("（学生较多，仅列出前 ").append(OVERVIEW_MAX_STUDENTS).append(" 人）\n");
         }
-        sb.append("提示：如需某学生详细档案、提交列表或班级统计，请让老师把问题缩小到具体班级/学生/时间范围。");
+        sb.append("提示：当前为「预取数据快照」模式，仅包含上述学生提交概况；考勤、每日打卡、私聊记录、讨论区发帖等明细需要模型支持工具调用，请向老师说明这一点。");
         // 再兜一层长度上限，防止极端情况下撑爆上下文
         if (sb.length() > 9000) {
             return sb.substring(0, 9000) + "\n…（快照过长已截断）";
@@ -230,6 +234,10 @@ public class TeacherReadonlyTools {
             case "list_submissions" -> toolListSubmissions(cu, args);
             case "get_submission" -> toolGetSubmission(cu, args);
             case "get_class_stats" -> toolGetClassStats(cu, args);
+            case "get_attendance" -> toolGetAttendance(cu, args);
+            case "list_messages" -> toolListMessages(cu, args);
+            case "get_checkin_stats" -> toolGetCheckinStats(cu, args);
+            case "list_student_posts" -> toolListStudentPosts(cu, args);
             default -> throw new ToolAccessException("未知工具：" + name);
         };
     }
@@ -428,6 +436,51 @@ public class TeacherReadonlyTools {
             recentSubmissions.add(submissionBrief(r));
         }
 
+        // 考勤 / 每日打卡 / 私聊活跃度（仅统计当前老师名下班级的考勤，避免越界）
+        Map<String, Object> activity = new LinkedHashMap<>();
+        Set<Long> myClasses = classIds(cu);
+        if (!myClasses.isEmpty()) {
+            String presentExpr = "(s.correction = 'ABSENT') IS NOT TRUE AND (s.correction = 'PRESENT' OR s.signed_at IS NOT NULL)";
+            List<Object> ap = new ArrayList<>();
+            ap.add(userId);
+            ap.addAll(myClasses);
+            ap.add(from.toString());
+            ap.add(to.toString());
+            Map<String, Object> att = queryOne(
+                    "SELECT COUNT(*) AS sessions, COUNT(*) FILTER (WHERE " + presentExpr + ") AS present, "
+                            + "COUNT(*) FILTER (WHERE (" + presentExpr + ") IS NOT TRUE) AS absent, "
+                            + "COUNT(*) FILTER (WHERE s.signed_at IS NOT NULL AND s.signed_at > a.deadline) AS late "
+                            + "FROM clazz_attendance_student s JOIN clazz_attendance a ON a.id = s.session_id "
+                            + "WHERE s.user_id = ? AND a.clazz_id IN (" + marks(myClasses.size()) + ") "
+                            + "AND a.started_at >= ?::date AND a.started_at < (?::date + INTERVAL '1 day')",
+                    ap.toArray());
+            Map<String, Object> attOut = new LinkedHashMap<>();
+            attOut.put("sessions", att == null ? 0 : num(att.get("sessions")));
+            attOut.put("present", att == null ? 0 : num(att.get("present")));
+            attOut.put("absent", att == null ? 0 : num(att.get("absent")));
+            attOut.put("late", att == null ? 0 : num(att.get("late")));
+            activity.put("attendance", attOut);
+        }
+        Map<String, Object> ck = queryOne(
+                "SELECT COUNT(*) AS checkins, MAX(checkin_date) AS last_checkin_date FROM checkin_record "
+                        + "WHERE user_id = ? AND checkin_date >= ?::date AND checkin_date <= ?::date",
+                userId, from.toString(), to.toString());
+        Map<String, Object> latestCk = queryOne(
+                "SELECT continuous_days FROM checkin_record WHERE user_id = ? ORDER BY checkin_date DESC LIMIT 1", userId);
+        Map<String, Object> ckOut = new LinkedHashMap<>();
+        ckOut.put("checkins", ck == null ? 0 : num(ck.get("checkins")));
+        ckOut.put("lastCheckinDate", ck == null ? null : String.valueOf(ck.get("last_checkin_date")));
+        ckOut.put("continuousDays", latestCk == null ? 0 : num(latestCk.get("continuous_days")));
+        activity.put("checkin", ckOut);
+        Map<String, Object> pm = queryOne(
+                "SELECT COUNT(*) FILTER (WHERE from_id = ?) AS sent, COUNT(*) FILTER (WHERE to_id = ?) AS received "
+                        + "FROM pm_message WHERE deleted_at IS NULL AND (from_id = ? OR to_id = ?) "
+                        + "AND created_at >= ?::date AND created_at < (?::date + INTERVAL '1 day')",
+                userId, userId, userId, userId, from.toString(), to.toString());
+        activity.put("privateMessages", Map.of(
+                "sent", pm == null ? 0 : num(pm.get("sent")),
+                "received", pm == null ? 0 : num(pm.get("received"))));
+
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("student", Map.of(
                 "userId", num(user.get("id")),
@@ -443,6 +496,7 @@ public class TeacherReadonlyTools {
         out.put("statusCounts", statusCounts);
         out.put("aiAssistedCounts", aidCounts);
         out.put("byDifficulty", byDifficulty);
+        out.put("activity", activity);
         out.put("recentContests", recentContests);
         out.put("recentSubmissions", recentSubmissions);
         String name = displayName(user.get("realname"), user.get("username"));
@@ -741,6 +795,493 @@ public class TeacherReadonlyTools {
 
         return new ToolResult(true, json(out),
                 String.valueOf(cls.get("name")) + " · " + students.size() + " 名学生 · " + w.from() + " ~ " + w.to());
+    }
+
+    // ------------------------------------------------------------------
+    // 工具 7：班级考勤与请假
+    // ------------------------------------------------------------------
+
+    private ToolResult toolGetAttendance(CurrentUser cu, JsonNode args) {
+        Set<Long> myClasses = classIds(cu);
+        Long classId = longArg(args, "classId");
+        Long userId = longArg(args, "userId");
+        List<Long> scopeClasses;
+        if (classId != null) {
+            requireMyClass(myClasses, classId);
+            scopeClasses = List.of(classId);
+        } else {
+            scopeClasses = new ArrayList<>(myClasses);
+        }
+        if (userId != null) {
+            requireMyStudent(cu, userId);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (scopeClasses.isEmpty()) {
+            out.put("attendanceSessions", List.of());
+            out.put("studentAttendance", List.of());
+            out.put("leaves", List.of());
+            out.put("note", "你名下暂无班级，无法查看考勤数据。");
+            return new ToolResult(true, json(out), "名下暂无班级");
+        }
+        Window w = window(args, 30);
+        String ph = marks(scopeClasses.size());
+        String presentExpr = "(s.correction = 'ABSENT') IS NOT TRUE AND (s.correction = 'PRESENT' OR s.signed_at IS NOT NULL)";
+
+        // 指定学生时，先取该学生每次考勤的个人状态（避免影响每场考勤的班级汇总）
+        Map<Long, Map<String, Object>> ownBySession = new HashMap<>();
+        if (userId != null) {
+            List<Object> op = new ArrayList<>();
+            op.add(userId);
+            op.addAll(scopeClasses);
+            op.add(w.from().toString());
+            op.add(w.to().toString());
+            for (Map<String, Object> r : jdbc.queryForList(
+                    "SELECT s.session_id, s.signed_at, s.correction, s.seat, s.reported_name, s.login_at "
+                            + "FROM clazz_attendance_student s JOIN clazz_attendance a ON a.id = s.session_id "
+                            + "WHERE s.user_id = ? AND a.clazz_id IN (" + ph + ") "
+                            + "AND a.started_at >= ?::date AND a.started_at < (?::date + INTERVAL '1 day')",
+                    op.toArray())) {
+                ownBySession.put(num(r.get("session_id")), r);
+            }
+        }
+
+        List<Object> sp = new ArrayList<>(scopeClasses);
+        sp.add(w.from().toString());
+        sp.add(w.to().toString());
+        List<Map<String, Object>> sessions = new ArrayList<>();
+        for (Map<String, Object> r : jdbc.queryForList(
+                "SELECT a.id, a.clazz_id, c.name AS class_name, a.started_at, a.deadline, "
+                        + "COUNT(s.user_id) AS total_students, "
+                        + "COUNT(s.user_id) FILTER (WHERE " + presentExpr + ") AS present_count, "
+                        + "COUNT(s.user_id) FILTER (WHERE (" + presentExpr + ") IS NOT TRUE) AS absent_count, "
+                        + "COUNT(s.user_id) FILTER (WHERE s.signed_at IS NOT NULL AND s.signed_at > a.deadline) AS late_count "
+                        + "FROM clazz_attendance a JOIN clazz c ON c.id = a.clazz_id AND c.deleted = false "
+                        + "LEFT JOIN clazz_attendance_student s ON s.session_id = a.id "
+                        + "WHERE a.clazz_id IN (" + ph + ") "
+                        + "AND a.started_at >= ?::date AND a.started_at < (?::date + INTERVAL '1 day') "
+                        + "GROUP BY a.id, a.clazz_id, c.name, a.started_at, a.deadline "
+                        + "ORDER BY a.started_at DESC LIMIT 30", sp.toArray())) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            long sid = num(r.get("id"));
+            m.put("sessionId", sid);
+            m.put("classId", num(r.get("clazz_id")));
+            m.put("className", r.get("class_name"));
+            m.put("startedAt", ts(r.get("started_at")));
+            m.put("deadline", ts(r.get("deadline")));
+            m.put("totalStudents", num(r.get("total_students")));
+            m.put("present", num(r.get("present_count")));
+            m.put("absent", num(r.get("absent_count")));
+            m.put("late", num(r.get("late_count")));
+            if (userId != null) {
+                Map<String, Object> own = ownBySession.get(sid);
+                if (own == null) {
+                    m.put("studentStatus", "未参与本次考勤");
+                } else {
+                    String corr = own.get("correction") == null ? null : String.valueOf(own.get("correction"));
+                    boolean signed = own.get("signed_at") != null;
+                    boolean present = !"ABSENT".equals(corr) && ("PRESENT".equals(corr) || signed);
+                    Map<String, Object> sm = new LinkedHashMap<>();
+                    sm.put("status", present ? "PRESENT" : "ABSENT");
+                    sm.put("signedAt", ts(own.get("signed_at")));
+                    sm.put("correction", corr);
+                    sm.put("seat", own.get("seat"));
+                    m.put("studentStatus", sm);
+                }
+            }
+            sessions.add(m);
+        }
+        out.put("range", Map.of("from", w.from().toString(), "to", w.to().toString()));
+        out.put("attendanceSessions", sessions);
+
+        List<Object> up = new ArrayList<>(scopeClasses);
+        up.add(w.from().toString());
+        up.add(w.to().toString());
+        StringBuilder usql = new StringBuilder(
+                "SELECT s.user_id, u.username, u.realname, COUNT(*) AS sessions, "
+                        + "COUNT(*) FILTER (WHERE " + presentExpr + ") AS present_count, "
+                        + "COUNT(*) FILTER (WHERE (" + presentExpr + ") IS NOT TRUE) AS absent_count, "
+                        + "COUNT(*) FILTER (WHERE s.signed_at IS NOT NULL AND s.signed_at > a.deadline) AS late_count, "
+                        + "COUNT(*) FILTER (WHERE s.correction IS NOT NULL) AS corrected_count "
+                        + "FROM clazz_attendance_student s JOIN clazz_attendance a ON a.id = s.session_id "
+                        + "JOIN users u ON u.id = s.user_id "
+                        + "WHERE a.clazz_id IN (" + ph + ") "
+                        + "AND a.started_at >= ?::date AND a.started_at < (?::date + INTERVAL '1 day') ");
+        if (userId != null) {
+            usql.append("AND s.user_id = ? ");
+            up.add(userId);
+        }
+        usql.append("GROUP BY s.user_id, u.username, u.realname ORDER BY absent_count DESC, s.user_id LIMIT 80");
+        List<Map<String, Object>> studentAttendance = new ArrayList<>();
+        for (Map<String, Object> r : jdbc.queryForList(usql.toString(), up.toArray())) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("userId", num(r.get("user_id")));
+            m.put("username", r.get("username"));
+            m.put("realname", r.get("realname"));
+            m.put("sessions", num(r.get("sessions")));
+            m.put("present", num(r.get("present_count")));
+            m.put("absent", num(r.get("absent_count")));
+            m.put("late", num(r.get("late_count")));
+            m.put("corrected", num(r.get("corrected_count")));
+            studentAttendance.add(m);
+        }
+        out.put("studentAttendance", studentAttendance);
+
+        List<Object> lp = new ArrayList<>(scopeClasses);
+        lp.add(w.from().toString());
+        lp.add(w.to().toString());
+        StringBuilder lsql = new StringBuilder(
+                "SELECT l.id, l.clazz_id, c.name AS class_name, l.user_id, u.username, u.realname, l.reason, l.status, "
+                        + "l.session_id, l.begins_at, l.ends_at, l.created_at "
+                        + "FROM clazz_attendance_leave l JOIN users u ON u.id = l.user_id JOIN clazz c ON c.id = l.clazz_id "
+                        + "WHERE l.clazz_id IN (" + ph + ") "
+                        + "AND COALESCE(l.begins_at, l.created_at) >= ?::date "
+                        + "AND COALESCE(l.begins_at, l.created_at) < (?::date + INTERVAL '1 day') ");
+        if (userId != null) {
+            lsql.append("AND l.user_id = ? ");
+            lp.add(userId);
+        }
+        lsql.append("ORDER BY l.created_at DESC LIMIT 30");
+        List<Map<String, Object>> leaves = new ArrayList<>();
+        for (Map<String, Object> r : jdbc.queryForList(lsql.toString(), lp.toArray())) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("leaveId", num(r.get("id")));
+            m.put("classId", num(r.get("clazz_id")));
+            m.put("className", r.get("class_name"));
+            m.put("userId", num(r.get("user_id")));
+            m.put("username", r.get("username"));
+            m.put("realname", r.get("realname"));
+            m.put("reason", r.get("reason"));
+            m.put("status", r.get("status"));
+            m.put("sessionId", r.get("session_id") == null ? null : num(r.get("session_id")));
+            m.put("beginsAt", ts(r.get("begins_at")));
+            m.put("endsAt", ts(r.get("ends_at")));
+            m.put("createdAt", ts(r.get("created_at")));
+            leaves.add(m);
+        }
+        out.put("leaves", leaves);
+        out.put("note", "present = 已签到或老师标记出席；absent = 未签到且未被标记出席；late = 签到时间晚于截止时间；corrected = 被老师人工修正过。");
+        String summary = classId == null
+                ? "全部班级 · " + sessions.size() + " 次考勤 · " + w.from() + " ~ " + w.to()
+                : sessions.size() + " 次考勤 · " + w.from() + " ~ " + w.to();
+        return new ToolResult(true, json(out), summary);
+    }
+
+    // ------------------------------------------------------------------
+    // 工具 8：学生私聊记录
+    // ------------------------------------------------------------------
+
+    private ToolResult toolListMessages(CurrentUser cu, JsonNode args) {
+        Set<Long> myClasses = classIds(cu);
+        Long userId = longArg(args, "userId");
+        Long classId = longArg(args, "classId");
+        Long peerId = longArg(args, "peerId");
+        String keyword = strArg(args, "keyword");
+        int limit = clamp(intArg(args, "limit", 30), 1, 100);
+
+        Set<Long> effective = new LinkedHashSet<>();
+        if (userId != null) {
+            requireMyStudent(cu, userId);
+            effective.add(userId);
+        } else if (classId != null) {
+            requireMyClass(myClasses, classId);
+            effective.addAll(studentsOfClass(cu, classId));
+        } else {
+            effective.addAll(studentsOfClasses(cu, myClasses));
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (effective.isEmpty()) {
+            out.put("count", 0);
+            out.put("totalMatched", 0);
+            out.put("messages", List.of());
+            out.put("note", "你名下没有可查看的学生。");
+            return new ToolResult(true, json(out), "没有可查看的学生");
+        }
+        Window w = window(args, 14);
+        List<Object> params = new ArrayList<>();
+        StringBuilder cond = new StringBuilder(" WHERE m.deleted_at IS NULL ");
+        if (peerId != null) {
+            cond.append("AND ((m.from_id = ? AND m.to_id IN (").append(marks(effective.size()))
+                    .append(")) OR (m.to_id = ? AND m.from_id IN (").append(marks(effective.size())).append("))) ");
+            params.add(peerId);
+            params.addAll(effective);
+            params.add(peerId);
+            params.addAll(effective);
+        } else {
+            cond.append("AND (m.from_id IN (").append(marks(effective.size()))
+                    .append(") OR m.to_id IN (").append(marks(effective.size())).append(")) ");
+            params.addAll(effective);
+            params.addAll(effective);
+        }
+        cond.append("AND m.created_at >= ?::date AND m.created_at < (?::date + INTERVAL '1 day') ");
+        params.add(w.from().toString());
+        params.add(w.to().toString());
+        if (keyword != null) {
+            cond.append("AND m.content ILIKE ? ESCAPE '\\' ");
+            params.add("%" + escapeLike(keyword) + "%");
+        }
+
+        Map<String, Object> cntRow = queryOne("SELECT COUNT(*) AS cnt FROM pm_message m" + cond, params.toArray());
+        long total = cntRow == null ? 0 : num(cntRow.get("cnt"));
+
+        List<Object> qp = new ArrayList<>(params);
+        qp.add(limit + 1);
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT m.id, m.from_id, u1.username AS from_username, u1.realname AS from_realname, "
+                        + "m.to_id, u2.username AS to_username, u2.realname AS to_realname, "
+                        + "LEFT(m.content, 300) AS content, LENGTH(m.content) AS content_length, "
+                        + "m.problem_id, m.conversation_id, m.read_at, m.created_at, "
+                        + "(m.file_id IS NOT NULL) AS has_file, m.file_name "
+                        + "FROM pm_message m JOIN users u1 ON u1.id = m.from_id JOIN users u2 ON u2.id = m.to_id"
+                        + cond + "ORDER BY m.created_at DESC, m.id DESC LIMIT ?", qp.toArray());
+        boolean truncated = rows.size() > limit;
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (int i = 0; i < rows.size() && i < limit; i++) {
+            Map<String, Object> r = rows.get(i);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("messageId", num(r.get("id")));
+            m.put("fromUserId", num(r.get("from_id")));
+            m.put("fromName", displayName(r.get("from_realname"), r.get("from_username")));
+            m.put("fromUsername", r.get("from_username"));
+            m.put("toUserId", num(r.get("to_id")));
+            m.put("toName", displayName(r.get("to_realname"), r.get("to_username")));
+            m.put("toUsername", r.get("to_username"));
+            long clen = r.get("content_length") == null ? 0 : num(r.get("content_length"));
+            m.put("content", r.get("content") == null ? "" : r.get("content"));
+            m.put("contentLength", clen);
+            m.put("contentTruncated", clen > 300);
+            m.put("hasFile", Boolean.TRUE.equals(r.get("has_file")));
+            m.put("fileName", r.get("file_name"));
+            m.put("problemId", r.get("problem_id") == null ? null : num(r.get("problem_id")));
+            m.put("read", r.get("read_at") != null);
+            m.put("createdAt", ts(r.get("created_at")));
+            list.add(m);
+        }
+        out.put("count", list.size());
+        out.put("totalMatched", total);
+        out.put("truncated", truncated);
+        out.put("range", Map.of("from", w.from().toString(), "to", w.to().toString()));
+        out.put("messages", list);
+        out.put("note", "仅包含与当前老师名下学生相关的站内私聊（已删除的不返回）；单条正文最多显示 300 字，contentTruncated=true 表示原文更长。");
+        if (list.isEmpty()) {
+            out.put("hint", "该时间范围/筛选条件下没有私聊记录，可放宽 days 或去掉 keyword。");
+        }
+        return new ToolResult(true, json(out), "返回 " + list.size() + " 条私聊（匹配 " + total + " 条）");
+    }
+
+    // ------------------------------------------------------------------
+    // 工具 9：每日签到打卡统计
+    // ------------------------------------------------------------------
+
+    private ToolResult toolGetCheckinStats(CurrentUser cu, JsonNode args) {
+        Set<Long> myClasses = classIds(cu);
+        Long userId = longArg(args, "userId");
+        Long classId = longArg(args, "classId");
+        Set<Long> effective = new LinkedHashSet<>();
+        if (userId != null) {
+            requireMyStudent(cu, userId);
+            effective.add(userId);
+        } else if (classId != null) {
+            requireMyClass(myClasses, classId);
+            effective.addAll(studentsOfClass(cu, classId));
+        } else {
+            effective.addAll(studentsOfClasses(cu, myClasses));
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (effective.isEmpty()) {
+            out.put("students", List.of());
+            out.put("note", "你名下没有可查看的学生。");
+            return new ToolResult(true, json(out), "没有可查看的学生");
+        }
+        Window w = window(args, 30);
+        long days = java.time.temporal.ChronoUnit.DAYS.between(w.from(), w.to()) + 1;
+
+        List<Object> p = new ArrayList<>();
+        p.add(w.from().toString());
+        p.add(w.to().toString());
+        p.addAll(effective);
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT u.id AS user_id, u.username, u.realname, COUNT(cr.id) AS checkins, "
+                        + "MAX(cr.checkin_date) AS last_checkin_date "
+                        + "FROM users u LEFT JOIN checkin_record cr ON cr.user_id = u.id "
+                        + "AND cr.checkin_date >= ?::date AND cr.checkin_date <= ?::date "
+                        + "WHERE u.id IN (" + marks(effective.size()) + ") "
+                        + "GROUP BY u.id, u.username, u.realname ORDER BY checkins ASC, u.username LIMIT 100",
+                p.toArray());
+
+        Map<Long, Map<String, Object>> latest = new HashMap<>();
+        List<Object> lp = new ArrayList<>();
+        lp.add(w.to().toString());
+        lp.addAll(effective);
+        for (Map<String, Object> r : jdbc.queryForList(
+                "SELECT DISTINCT ON (user_id) user_id, continuous_days FROM checkin_record "
+                        + "WHERE checkin_date <= ?::date AND user_id IN (" + marks(effective.size()) + ") "
+                        + "ORDER BY user_id, checkin_date DESC", lp.toArray())) {
+            latest.put(num(r.get("user_id")), r);
+        }
+
+        List<Map<String, Object>> students = new ArrayList<>();
+        long totalCheckins = 0;
+        int checkedIn = 0;
+        for (Map<String, Object> r : rows) {
+            long uid = num(r.get("user_id"));
+            long cnt = r.get("checkins") == null ? 0 : num(r.get("checkins"));
+            totalCheckins += cnt;
+            if (cnt > 0) {
+                checkedIn++;
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("userId", uid);
+            m.put("username", r.get("username"));
+            m.put("realname", r.get("realname"));
+            m.put("checkins", cnt);
+            Map<String, Object> lt = latest.get(uid);
+            m.put("continuousDays", lt == null ? 0 : num(lt.get("continuous_days")));
+            m.put("lastCheckinDate", r.get("last_checkin_date") == null ? null : String.valueOf(r.get("last_checkin_date")));
+            students.add(m);
+        }
+        out.put("range", Map.of("from", w.from().toString(), "to", w.to().toString(), "days", days));
+        out.put("studentCount", effective.size());
+        out.put("checkedInStudents", checkedIn);
+        out.put("totalCheckins", totalCheckins);
+        out.put("students", students);
+        if (userId != null) {
+            List<Map<String, Object>> records = new ArrayList<>();
+            for (Map<String, Object> r : jdbc.queryForList(
+                    "SELECT checkin_date, continuous_days, luck_name, created_at FROM checkin_record "
+                            + "WHERE user_id = ? AND checkin_date >= ?::date AND checkin_date <= ?::date "
+                            + "ORDER BY checkin_date DESC LIMIT 60",
+                    userId, w.from().toString(), w.to().toString())) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("date", String.valueOf(r.get("checkin_date")));
+                m.put("continuousDays", num(r.get("continuous_days")));
+                m.put("luckName", r.get("luck_name"));
+                m.put("createdAt", ts(r.get("created_at")));
+                records.add(m);
+            }
+            out.put("recentCheckins", records);
+        }
+        out.put("note", "checkins = 时间范围内签到天数；continuousDays = 最近一次连续签到天数；students 按 checkins 升序，靠前的是打卡最少的学生。");
+        return new ToolResult(true, json(out),
+                checkedIn + "/" + effective.size() + " 人有签到 · " + w.from() + " ~ " + w.to());
+    }
+
+    // ------------------------------------------------------------------
+    // 工具 10：学生讨论区发帖与题解
+    // ------------------------------------------------------------------
+
+    private ToolResult toolListStudentPosts(CurrentUser cu, JsonNode args) {
+        Set<Long> myClasses = classIds(cu);
+        Long userId = longArg(args, "userId");
+        Long classId = longArg(args, "classId");
+        String keyword = strArg(args, "keyword");
+        String type = strArg(args, "type");
+        int limit = clamp(intArg(args, "limit", 30), 1, 60);
+
+        Set<Long> effective = new LinkedHashSet<>();
+        if (userId != null) {
+            requireMyStudent(cu, userId);
+            effective.add(userId);
+        } else if (classId != null) {
+            requireMyClass(myClasses, classId);
+            effective.addAll(studentsOfClass(cu, classId));
+        } else {
+            effective.addAll(studentsOfClasses(cu, myClasses));
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (effective.isEmpty()) {
+            out.put("count", 0);
+            out.put("posts", List.of());
+            out.put("note", "你名下没有可查看的学生。");
+            return new ToolResult(true, json(out), "没有可查看的学生");
+        }
+        boolean wantDiscussion = type == null || !"solution".equalsIgnoreCase(type);
+        boolean wantSolution = type == null || !"discussion".equalsIgnoreCase(type);
+        if (!wantDiscussion && !wantSolution) {
+            throw new IllegalArgumentException("type 只能是 discussion / solution");
+        }
+        Window w = window(args, 30);
+        List<Map<String, Object>> merged = new ArrayList<>();
+
+        if (wantDiscussion) {
+            List<Object> dp = new ArrayList<>(effective);
+            dp.add(w.from().toString());
+            dp.add(w.to().toString());
+            StringBuilder dsql = new StringBuilder(
+                    "SELECT 'discussion' AS kind, d.id AS post_id, d.title, LEFT(COALESCE(d.content, ''), 240) AS snippet, "
+                            + "d.category, NULL::varchar AS status, d.problem_id, p.pid AS problem_pid, "
+                            + "p.title AS problem_title, d.author_id AS user_id, u.username, u.realname, "
+                            + "d.created_at, d.views, "
+                            + "(SELECT COUNT(*) FROM discussion_reply r WHERE r.discussion_id = d.id AND r.deleted = false) AS replies "
+                            + "FROM discussion d JOIN users u ON u.id = d.author_id LEFT JOIN problem p ON p.id = d.problem_id "
+                            + "WHERE d.deleted = false AND d.author_id IN (" + marks(effective.size()) + ") "
+                            + "AND d.created_at >= ?::date AND d.created_at < (?::date + INTERVAL '1 day') ");
+            if (keyword != null) {
+                dsql.append("AND (d.title ILIKE ? ESCAPE '\\' OR COALESCE(d.content, '') ILIKE ? ESCAPE '\\') ");
+                String pat = "%" + escapeLike(keyword) + "%";
+                dp.add(pat);
+                dp.add(pat);
+            }
+            dsql.append("ORDER BY d.created_at DESC LIMIT ?");
+            dp.add(limit + 1);
+            for (Map<String, Object> r : jdbc.queryForList(dsql.toString(), dp.toArray())) {
+                merged.add(postBrief(r));
+            }
+        }
+        if (wantSolution) {
+            List<Object> sp = new ArrayList<>(effective);
+            sp.add(w.from().toString());
+            sp.add(w.to().toString());
+            StringBuilder ssql = new StringBuilder(
+                    "SELECT 'solution' AS kind, s.id AS post_id, s.title, LEFT(COALESCE(s.content, ''), 240) AS snippet, "
+                            + "''::varchar AS category, s.status, s.problem_id, p.pid AS problem_pid, "
+                            + "p.title AS problem_title, s.author_id AS user_id, u.username, u.realname, "
+                            + "s.created_at, s.views, "
+                            + "(SELECT COUNT(*) FROM solution_reply r WHERE r.solution_id = s.id AND r.deleted = false) AS replies "
+                            + "FROM solution s JOIN users u ON u.id = s.author_id LEFT JOIN problem p ON p.id = s.problem_id "
+                            + "WHERE s.deleted = false AND s.author_id IN (" + marks(effective.size()) + ") "
+                            + "AND s.created_at >= ?::date AND s.created_at < (?::date + INTERVAL '1 day') ");
+            if (keyword != null) {
+                ssql.append("AND (s.title ILIKE ? ESCAPE '\\' OR COALESCE(s.content, '') ILIKE ? ESCAPE '\\') ");
+                String pat = "%" + escapeLike(keyword) + "%";
+                sp.add(pat);
+                sp.add(pat);
+            }
+            ssql.append("ORDER BY s.created_at DESC LIMIT ?");
+            sp.add(limit + 1);
+            for (Map<String, Object> r : jdbc.queryForList(ssql.toString(), sp.toArray())) {
+                merged.add(postBrief(r));
+            }
+        }
+        merged.sort((a, b) -> String.valueOf(b.get("createdAt")).compareTo(String.valueOf(a.get("createdAt"))));
+        boolean truncated = merged.size() > limit;
+        List<Map<String, Object>> posts = new ArrayList<>(merged.subList(0, Math.min(limit, merged.size())));
+
+        out.put("count", posts.size());
+        out.put("truncated", truncated);
+        out.put("range", Map.of("from", w.from().toString(), "to", w.to().toString()));
+        out.put("posts", posts);
+        out.put("note", "kind=discussion 为讨论区帖子，kind=solution 为题解；仅统计当前老师名下学生发布的内容。");
+        return new ToolResult(true, json(out), "返回 " + posts.size() + " 条发帖/题解" + (truncated ? "（已截断）" : ""));
+    }
+
+    private Map<String, Object> postBrief(Map<String, Object> r) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("kind", r.get("kind"));
+        m.put("postId", num(r.get("post_id")));
+        m.put("title", r.get("title"));
+        m.put("snippet", r.get("snippet"));
+        m.put("category", r.get("category"));
+        m.put("status", r.get("status"));
+        m.put("problemId", r.get("problem_id") == null ? null : num(r.get("problem_id")));
+        m.put("problemPid", r.get("problem_pid"));
+        m.put("problemTitle", r.get("problem_title"));
+        m.put("userId", num(r.get("user_id")));
+        m.put("username", r.get("username"));
+        m.put("studentName", displayName(r.get("realname"), r.get("username")));
+        m.put("createdAt", ts(r.get("created_at")));
+        m.put("views", r.get("views") == null ? 0 : num(r.get("views")));
+        m.put("replies", r.get("replies") == null ? 0 : num(r.get("replies")));
+        return m;
     }
 
     // ------------------------------------------------------------------
@@ -1104,7 +1645,7 @@ public class TeacherReadonlyTools {
                         "keyword", prop("string", "按用户名或姓名模糊过滤，可空")),
                 List.of()));
         defs.add(fn("get_student_profile",
-                "查看某个学生（必须在我名下班级）的学情档案：时间范围内的提交次数、AC 次数、AC 题数、状态分布、按难度分布、AI 辅助使用次数、最近参加的作业/比赛、最近提交记录。",
+                "查看某个学生（必须在我名下班级）的学情档案：时间范围内的提交次数、AC 次数、AC 题数、状态分布、按难度分布、AI 辅助使用次数、考勤出勤/缺勤/迟到、每日签到打卡、私聊收发条数、最近参加的作业/比赛、最近提交记录。",
                 props(
                         "userId", prop("integer", "学生 userId（来自 list_students）"),
                         "days", prop("integer", "统计最近多少天，1~180，默认 30")),
@@ -1134,6 +1675,48 @@ public class TeacherReadonlyTools {
                         "to", prop("string", "结束日期 YYYY-MM-DD（含）"),
                         "days", prop("integer", "最近多少天（与 from/to 二选一，1~180，默认 30）")),
                 List.of("classId")));
+        defs.add(fn("get_attendance",
+                "查询我名下班级在时间范围内的考勤（机房签到）情况：每次考勤的班级签到/缺勤/迟到人数、每个学生的出勤与缺勤统计（按缺勤多排序）、请假记录。可按班级或某个学生筛选。",
+                props(
+                        "classId", prop("integer", "班级 id（来自 list_my_classes）；不传则汇总我全部班级"),
+                        "userId", prop("integer", "只看某个学生（必须在我名下班级），可空"),
+                        "from", prop("string", "起始日期 YYYY-MM-DD（含）"),
+                        "to", prop("string", "结束日期 YYYY-MM-DD（含）"),
+                        "days", prop("integer", "最近多少天（与 from/to 二选一，1~180，默认 30）")),
+                List.of()));
+        defs.add(fn("list_messages",
+                "查询站内私聊记录（只读）：仅返回与当前老师名下学生相关的消息（学生发出的或收到的），包含发送者、接收者、正文摘要（最多 300 字）、是否含附件、是否已读、时间。可按学生、班级、聊天对象、关键词、时间范围筛选。",
+                props(
+                        "userId", prop("integer", "只看某个学生参与的私聊（必须在我名下班级）"),
+                        "classId", prop("integer", "只看某个班级学生参与的私聊（必须是我名下班级）"),
+                        "peerId", prop("integer", "只看这些学生与某个指定用户的私聊（用户 id），可空"),
+                        "keyword", prop("string", "按消息正文关键词模糊过滤，可空"),
+                        "from", prop("string", "起始日期 YYYY-MM-DD（含）"),
+                        "to", prop("string", "结束日期 YYYY-MM-DD（含）"),
+                        "days", prop("integer", "最近多少天（与 from/to 二选一，1~180，默认 14）"),
+                        "limit", prop("integer", "返回条数 1~100，默认 30")),
+                List.of()));
+        defs.add(fn("get_checkin_stats",
+                "统计我名下学生的每日签到打卡情况（站点打卡）：时间范围内每人签到天数、最近连续签到天数、最后签到日期；可按班级或某个学生筛选。可识别长期不打卡/断签的学生。",
+                props(
+                        "classId", prop("integer", "班级 id（来自 list_my_classes）；不传则统计我全部班级"),
+                        "userId", prop("integer", "只看某个学生（必须在我名下班级），可空"),
+                        "from", prop("string", "起始日期 YYYY-MM-DD（含）"),
+                        "to", prop("string", "结束日期 YYYY-MM-DD（含）"),
+                        "days", prop("integer", "最近多少天（与 from/to 二选一，1~180，默认 30）")),
+                List.of()));
+        defs.add(fn("list_student_posts",
+                "查询我名下学生在讨论区发布的帖子与题解（只读）：标题、内容摘要、所属题目、发布时间、浏览数与回复数。可按学生、班级、类型、关键词、时间范围筛选。",
+                props(
+                        "userId", prop("integer", "只看某个学生（必须在我名下班级）"),
+                        "classId", prop("integer", "只看某个班级的学生（必须是我名下班级）"),
+                        "type", prop("string", "discussion=只看讨论帖，solution=只看题解；不传为全部"),
+                        "keyword", prop("string", "按标题或正文关键词模糊过滤，可空"),
+                        "from", prop("string", "起始日期 YYYY-MM-DD（含）"),
+                        "to", prop("string", "结束日期 YYYY-MM-DD（含）"),
+                        "days", prop("integer", "最近多少天（与 from/to 二选一，1~180，默认 30）"),
+                        "limit", prop("integer", "返回条数 1~60，默认 30")),
+                List.of()));
         return defs;
     }
 
