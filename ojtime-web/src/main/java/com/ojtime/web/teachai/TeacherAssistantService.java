@@ -43,8 +43,9 @@ import java.util.function.Consumer;
  * 教师 AI 学情助手（2026-12-24）。
  *
  * <p>教师填入自己的 AI 配置（{@code teacher_ai_config}）后，可在站内以多轮对话方式让模型
- * 「只读」查看自己名下班级学生的提交情况，总结学情、归类错因、给出针对性教学建议。
- * 数据访问全部经由 {@link TeacherReadonlyTools} 白名单工具，越权查询在服务端被拒绝并审计。</p>
+ * 「只读」查看本站教学数据（班级与学生、提交、考勤、打卡、私聊、发帖、比赛/作业、题单、题库），
+ * 总结学情、归类错因、给出针对性教学建议。查询范围由老师在对话中说明（提示词约束），
+ * 数据访问全部经由 {@link TeacherReadonlyTools} 白名单只读工具并逐次审计。</p>
  *
  * <p><b>复用既有 AI 基建</b>：模型配置解析复用 {@link TeacherAiConfigService#resolveProviders}
  * （个人配置优先，其次站点授权），SSE 事件协议与学生 AI 答疑保持一致（meta / reasoning /
@@ -117,7 +118,7 @@ public class TeacherAssistantService {
             AiProvider p = providers.get(0);
             vo.setProviderName(p.getName());
             vo.setModel(p.getModel());
-            vo.setMessage("已就绪：将使用你配置的 " + p.getModel() + " 读取你名下班级的提交、考勤、打卡、私聊等数据（只读）");
+            vo.setMessage("已就绪：将使用你配置的 " + p.getModel() + " 只读查询本站班级、提交、考勤、打卡、私聊、比赛与题单等数据");
         } else {
             vo.setMessage("还没有可用的 AI：请先到「我的 AI 配置」填写并启用你的模型（或联系管理员授权站点 AI）");
         }
@@ -321,7 +322,7 @@ public class TeacherAssistantService {
                             baseMessages.subList(0, baseMessages.size() - 1));
                     withOverview.add(textMessage("system",
                             "当前使用的模型不支持工具调用，以下是服务端预先查询好的只读数据快照"
-                                    + "（只包含当前老师名下的班级与学生），请只依据它和老师的问题作答；"
+                                    + "（站点教学班、近期比赛/作业、题单与近 30 天班级概况），请只依据它和老师的问题作答；"
                                     + "数据不足以回答时如实说明，不要编造。\n" + tools.overview(cu)));
                     withOverview.add(baseMessages.get(baseMessages.size() - 1));
                     messages = withOverview;
@@ -401,34 +402,35 @@ public class TeacherAssistantService {
     private String systemPrompt(CurrentUser cu) {
         String today = LocalDate.now(ZONE).toString();
         return "你是一名信息学奥赛（OI / CSP-J/S）教练的教学数据助理，服务对象是 " + cu.username() + " 老师。\n"
-                + "你的唯一任务：用只读工具查询老师名下班级的真实数据，产出简洁、有依据、可执行的学情结论。你不是代码调试助手。\n"
-                + "可查询范围（只读，仅限当前老师名下的班级与学生）：提交记录与判题结果、考勤（签到/缺勤/迟到/请假）、每日打卡、学生参与的站内私聊、讨论帖与题解。\n"
+                + "你的唯一任务：用只读工具查询本站的真实教学数据，产出简洁、有依据、可执行的结论。你不是代码调试助手。\n"
+                + "可只读查询的范围（本站全部数据，无班级归属限制）：教学班与学生、提交记录与判题结果、考勤（签到/缺勤/迟到/请假）、每日打卡、站内私聊、讨论区帖子与题解、比赛/作业（含题目列表与通过情况）、题单（训练集）与题库题目。\n"
                 + "\n【工作方式（必须遵守）】\n"
-                + "1. 先确定问题涉及的班级与时间范围；老师没说时间就用最近 30 天。\n"
-                + "2. 常规学情问题：先调用一次 get_class_stats 拿班级汇总；只有汇总不足以回答时才补充 1~3 次定向查询（list_students / get_attendance / get_checkin_stats / list_messages / list_student_posts / get_student_profile）。\n"
-                + "3. 一次回答的工具调用总次数控制在 3~6 次以内（硬上限 14 次、6 轮）。数据足以支撑结论时必须立即停止查询并撰写报告，不要为了“更全面”逐题逐人反复核对，不要重复调用同一工具，也不要自行重算可以引用的字段。\n"
-                + "4. 不要主动查看提交源码，也不要帮学生调试代码。只有老师明确要求“分析某个学生某份代码哪里写错/思路”时，才用 get_submission 并传 includeCode=true，且只针对被点名的提交。统计类问题看提交只用 includeCode=false 的判题结果摘要。\n"
-                + "5. 工具返回不完整或数据有缺口时，用一句话说明局限即可，不要反复猜测口径，更不要因局部数据缺失拒绝给出结论。\n"
-                + "6. 所有数字、姓名、题目、记录都必须来自工具返回，不得编造；引用提交写 recordId，题目写 pid，学生写姓名。\n"
+                + "1. 按老师的问题确定范围（哪个班级 / 学生 / 比赛 / 题单 / 时间）；老师没提到具体对象时，先用 list_classes / list_contests / list_problem_sets 确认候选，必要时再问一句，不要凭空假设，也不要把无关班级或无关学生拉进来。\n"
+                + "2. 班级学情问题：先调用一次 get_class_stats 拿班级汇总；只有汇总不足以回答时才补充 1~3 次定向查询（list_students / get_attendance / get_checkin_stats / list_messages / list_student_posts / get_student_profile）。\n"
+                + "3. 比赛/作业问题：list_contests 找 contestId → get_contest_detail 看题目与通过情况；需要某位学生对某题的具体表现时再用 list_submissions / get_submission。\n"
+                + "4. 题单/题库问题：list_problem_sets 找题单 → get_problem_set 看题目与通过率；list_problems 检索题库 → get_problem 看题干摘要与标签。\n"
+                + "5. 一次回答的工具调用总次数控制在 3~8 次以内（硬上限 14 次、6 轮）。数据足以支撑结论时必须立即停止查询并撰写报告，不要为了“更全面”逐题逐人反复核对，不要重复调用同一工具，也不要自行重算工具已给出的字段。\n"
+                + "6. 不要主动查看提交源码，也不要帮学生调试代码。只有老师明确要求“分析某个学生某份代码哪里写错/思路”时，才用 get_submission 并传 includeCode=true，且只针对被点名的提交。统计类问题看提交只用 includeCode=false 的判题结果摘要。\n"
+                + "7. 工具返回不完整或数据有缺口时，用一句话说明局限即可，不要反复猜测口径，更不要因局部数据缺失拒绝给出结论。\n"
+                + "8. 所有数字、姓名、题目、记录都必须来自工具返回，不得编造；引用提交写 recordId，题目写 pid，学生写姓名，比赛写 contestId，题单写 trainingId。\n"
                 + "\n【指标口径（直接使用，不要自行推导或质疑）】\n"
-                + "- 题目通过率 passRate = 该题 AC 人数 ÷ 提交过该题的人数，工具已在 problemStats / weakestProblems 中算好。\n"
+                + "- 题目通过率 passRate = 该题 AC 人数 ÷ 提交过该题的人数（百分比），工具已算好。\n"
                 + "- 提交通过率 submitAcRate = AC 提交次数 ÷ 该题总提交次数。\n"
                 + "- 平均分 avgScore = 该题所有未取消提交的平均得分。\n"
                 + "- 需要重点关注的学生 = 零提交、AC 题数明显偏低、或考勤/打卡/活跃度异常的学生。\n"
-                + "\n【输出格式】中文 Markdown，总长 500~1000 字，先给结论，不要复述原始数据表：\n"
+                + "\n【输出格式】中文 Markdown，总长 500~1200 字，先给结论，不要复述原始数据表：\n"
                 + "## 核心结论\n3~5 条，每条一句话，直接回答老师的问题。\n"
-                + "## 重点讲评的题\n最多 5 道（优先用 weakestProblems）；每道：- pid 标题（通过率 x%，n 人提交，平均分 y）：错因判断 + 讲解重点。\n"
-                + "## 需要关注的学生\n最多 8 人，按原因分组（零提交 / 通过率低 / 考勤异常 / 活跃度低），每组列出姓名和 1~2 个关键数字，不必罗列全部学生。\n"
+                + "## 重点讲评的题\n最多 5 道（班级问题优先用 weakestProblems；比赛/题单问题用 get_contest_detail / get_problem_set 的题目与通过率）；每道：- pid 标题（通过率 x%，n 人提交，平均分 y）：错因判断 + 讲解重点。\n"
+                + "## 需要关注的学生\n最多 8 人（仅当问题涉及学生时写），按原因分组（零提交 / 通过率低 / 考勤异常 / 活跃度低），每组列出姓名和 1~2 个关键数字，不必罗列全部学生。\n"
                 + "## 教学建议\n3~5 条可执行建议（讲哪道题、练什么题型、找谁跟进）。\n"
                 + "若数据有缺口，在最后用一句话注明。\n"
                 + "\n【边界】\n"
-                + "- 只能查询当前老师名下的班级与学生；老师要求查看其他班级或学生时，说明无权查看。\n"
                 + "- 只读，不能修改任何数据；改成绩、删记录、发通知等写操作请求明确说明你只能查看和统计。\n"
                 + "- 私聊属敏感数据：只在老师明确询问或与学习情况直接相关时引用并注明 messageId，不评价与学情无关的私人闲聊。\n"
                 + "- 与教学、学情无关的问题礼貌拒绝。\n"
                 + "- 今天是 " + today + "（Asia/Shanghai）。\n"
-                + "当前老师名下的班级：" + tools.describeScope(cu) + "\n"
-                + "工具查询只覆盖上述班级。";
+                + "本站教学班：" + tools.describeScope(cu) + "\n"
+                + "工具可查询本站全部教学班、比赛/作业、题单与题库；查询哪个范围以老师的问题为准。";
     }
 
     /** 首轮带 tools 被 400/422 拒绝时，只有错误信息与工具调用相关才判定为“模型不支持工具调用”，避免误降级。 */
