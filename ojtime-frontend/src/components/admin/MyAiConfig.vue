@@ -127,8 +127,9 @@ onMounted(load)
     </header>
 
     <p class="tip">
-      个人训练里的「AI 拟题」和「生成学习路线」会使用这里配置的 AI。每位教师使用自己的配置，
-      不共享站点 AI。任何兼容 OpenAI 协议的服务都可以填在这里。
+      个人训练里的「AI 拟题」「生成学习路线」以及「AI 学情助手」都会使用这里配置的 AI。
+      每位教师使用自己的配置，不共享站点 AI。任何兼容 OpenAI 协议的服务都可以填在这里；
+      AI 学情助手需要模型支持工具调用（function calling），不支持时会自动降级为预取数据模式。
     </p>
 
     <el-form label-width="110px" class="form">

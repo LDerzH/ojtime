@@ -592,6 +592,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '我的 AI 配置', perm: ['identity.teacher', 'identity.admin'] },
       },
       {
+        // 2026-12-24：教师 AI 学情助手（用教师自己的 AI 配置只读查看名下学生提交）
+        path: 'admin/teach-assistant',
+        name: 'admin-teach-assistant',
+        component: () => import('@/views/admin/TeacherAssistant.vue'),
+        meta: { title: 'AI 学情助手', perm: ['identity.teacher', 'identity.admin'] },
+      },
+      {
         // AI 造题（172）：独立功能页，教师 / 管理员可见
         path: 'admin/ai-maker',
         name: 'admin-ai-maker',
