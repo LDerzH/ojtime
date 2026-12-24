@@ -132,6 +132,13 @@ let clazzLoaded = false
 // ---------------------------------------------------------------------------
 
 const bannerUploading = ref(false)
+/** 隐藏的 file input：由「上传图片」按钮点击触发选择文件 */
+const bannerFileInput = ref<HTMLInputElement | null>(null)
+
+function pickBannerImage() {
+  if (bannerUploading.value) return
+  bannerFileInput.value?.click()
+}
 
 async function onBannerUpload(e: Event) {
   const input = e.target as HTMLInputElement
@@ -571,17 +578,16 @@ defineExpose({ openCreate, openEdit })
             clearable
             :disabled="bannerUploading"
           />
-          <label class="banner-upload-btn">
-            <input
-              type="file"
-              accept="image/*"
-              class="banner-file"
-              @change="onBannerUpload"
-            />
-            <el-button :loading="bannerUploading" size="default">
-              {{ bannerUploading ? '上传中' : '上传图片' }}
-            </el-button>
-          </label>
+          <input
+            ref="bannerFileInput"
+            type="file"
+            accept="image/*"
+            class="banner-file"
+            @change="onBannerUpload"
+          />
+          <el-button :loading="bannerUploading" size="default" @click="pickBannerImage">
+            {{ bannerUploading ? '上传中' : '上传图片' }}
+          </el-button>
           <el-button v-if="form.bannerUrl" text @click="clearBanner">清除</el-button>
           <div class="banner-preview">
             <img v-if="form.bannerUrl" :src="form.bannerUrl" alt="横幅预览" />
@@ -654,17 +660,6 @@ defineExpose({ openCreate, openEdit })
 
 .banner-field .el-input {
   flex: 1 1 320px;
-}
-
-.banner-upload-btn {
-  display: inline-block;
-}
-
-/* label 里放了 el-button 时，点击会被按钮吃掉（button 属交互元素，label 不会把点击
-   转发给隐藏的 input），导致「上传图片」点了没反应。让按钮不吃指针事件，点击落到
-   图片 label 上再由 label 触发 file input。 */
-.banner-upload-btn :deep(.el-button) {
-  pointer-events: none;
 }
 
 .banner-file {
