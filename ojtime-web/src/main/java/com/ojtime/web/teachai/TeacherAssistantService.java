@@ -70,9 +70,9 @@ public class TeacherAssistantService {
     private static final int TITLE_MAX_LEN = 30;
     private static final int PREVIEW_MAX_LEN = 60;
     /** 单次提问最多允许的工具调用轮次；超过后强制模型直接作答。 */
-    private static final int MAX_TOOL_ROUNDS = 8;
+    private static final int MAX_TOOL_ROUNDS = 10;
     /** 单次提问最多执行的白名单工具调用次数（各轮累加）；超过后强制模型直接作答。 */
-    private static final int MAX_TOOL_CALLS = 24;
+    private static final int MAX_TOOL_CALLS = 30;
     /** 单条工具结果进入上下文的字符上限（须不小于工具侧上限，避免正常结果被二次截断）。 */
     private static final int MAX_TOOL_RESULT_CHARS = 32000;
     /** 会话列表返回的最大条数。 */
@@ -425,8 +425,13 @@ public class TeacherAssistantService {
                    引用只摘 1~3 行关键片段，不要整段贴代码；说清「错在哪一行、为什么错」。
                    - CE 占比高的，要看报错信息并归类（语法错 / 变量未声明 / 少或多分号 / 中英文标点混用 / 数组越界…），指出最常见的 2~3 类。
                    - TLE 的看算法复杂度或死循环；WA 的看边界、数据类型、条件写反或漏判。
-                5. 需要更多查询是允许的：一次分析通常 8~15 次工具调用（硬上限 24 次、8 轮）。
+                5. 需要更多查询是允许的：一次分析通常 8~15 次工具调用（硬上限 30 次、10 轮）。
                    数据够支撑结论就立刻停手写报告，不要逐题逐人反复核对，不要重复调同一个工具，也不要自己重算工具已经给出的字段。
+                   把额度花在刀刃上：先保证「结论 + 易错点 + 怎么讲」拿全，再补名单这类次要信息。
+                5b. 常见名单技巧（省轮次）：
+                   - 「这场谁没交 / 零提交」= list_students(classId) 的名单 − list_submissions(contestId, classId, limit=50) 里出现的人；
+                     时间窗内没有任何提交的用 get_class_stats 的 inactiveStudents（一次就能拿到）。
+                   - 同一道题不同状态（WA / CE）的样例 recordId 已经在 get_error_breakdown 里给了，直接用，不要自己翻 list_submissions 找。
                 6. 时间跨度超过一周，或老师提到「最近 / 进步 / 退步 / 对比」时：与上一段同样长度的窗口对比（哪些题通过率变了、谁进步或退步），并写明对比的两个时间窗。
                 7. 老师说「给领导 / 给家长 / 对外」时：改成 1~2 句定性结论（学得怎样、认不认真、有没有进步），不带数字、术语、人名。
 
@@ -441,6 +446,7 @@ public class TeacherAssistantService {
                 - 数据有缺口（被 limit 截断、题目隐藏、时间段没数据）就在相应结论后补一句，别猜。
 
                 【输出格式】中文 Markdown，先给结论，不复述原始 JSON：
+                - 不要在正文里写「我先查一下…」「接下来我查看…」这类过程旁白，也不要复述工具调用的动作；工具调用期间不要输出文字，最后一次性给报告。
                 - 第一行写范围与数据时点（见上）。
                 - 按老师问的问题组织；笼统问学情时用：
                   ## 核心结论
