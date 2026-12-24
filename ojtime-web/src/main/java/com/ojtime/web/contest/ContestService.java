@@ -136,7 +136,44 @@ public class ContestService {
             qw.apply("lower(title) LIKE lower({0})", "%" + keyword.trim() + "%");
         }
 
-        CurrentUser cu = AuthUtils.currentUser();
+        applyVisibilityFilter(qw, AuthUtils.currentUser());
+        qw.orderByDesc(Contest::getCreatedAt);
+        Page<Contest> result = contestMapper.selectPage(new Page<>(p, s), qw);
+
+        ContestPageVO vo = new ContestPageVO();
+        vo.setTotal(result.getTotal());
+        vo.setPage(result.getCurrent());
+        vo.setSize(result.getSize());
+
+        for (Contest c : result.getRecords()) {
+            ContestListItemVO item = new ContestListItemVO();
+            item.setId(c.getId());
+            item.setTitle(c.getTitle());
+            item.setKind(c.getKind());
+            item.setHomeworkAudience(c.getHomeworkAudience());
+            item.setRule(c.getRule());
+            item.setBeginAt(c.getBeginAt());
+            item.setEndAt(c.getEndAt());
+            item.setIsPublic(c.getIsPublic());
+            item.setAllowRegister(c.getAllowRegister());
+            item.setClazzId(c.getClazzId());
+            List<Long> cids = clazzIdsOf(c.getId(), c.getClazzId());
+            item.setClazzIds(cids);
+            item.setStatus(ContestSupport.computeStatus(c));
+            item.setProblemCount(countProblems(c.getId()));
+            item.setParticipantCount(countParticipants(c));
+            item.setBannerUrl(c.getBannerUrl());
+            vo.getItems().add(item);
+        }
+        return vo;
+    }
+
+    /**
+     * 叠加「可见范围」过滤条件：教职工（contest.view.staff）不加限制；学生/游客
+     * 只看公开比赛、已参与（报名/指定）的比赛、以及所属班级圈定的比赛/作业。
+     * 列表（{@link #list}）与横幅轮播（{@link #listBanners}）共用同一口径。
+     */
+    private void applyVisibilityFilter(LambdaQueryWrapper<Contest> qw, CurrentUser cu) {
         boolean privileged = PermissionService.viewStaff(cu, PermKeys.CONTEST_VIEW_STAFF);
         if (!privileged) {
             // 学生/匿名：只看公开赛、已参与（报名/指定）的赛、或所属班级圈定的赛
@@ -174,36 +211,6 @@ public class ContestService {
                 }
             });
         }
-
-        qw.orderByDesc(Contest::getCreatedAt);
-        Page<Contest> result = contestMapper.selectPage(new Page<>(p, s), qw);
-
-        ContestPageVO vo = new ContestPageVO();
-        vo.setTotal(result.getTotal());
-        vo.setPage(result.getCurrent());
-        vo.setSize(result.getSize());
-
-        for (Contest c : result.getRecords()) {
-            ContestListItemVO item = new ContestListItemVO();
-            item.setId(c.getId());
-            item.setTitle(c.getTitle());
-            item.setKind(c.getKind());
-            item.setHomeworkAudience(c.getHomeworkAudience());
-            item.setRule(c.getRule());
-            item.setBeginAt(c.getBeginAt());
-            item.setEndAt(c.getEndAt());
-            item.setIsPublic(c.getIsPublic());
-            item.setAllowRegister(c.getAllowRegister());
-            item.setClazzId(c.getClazzId());
-            List<Long> cids = clazzIdsOf(c.getId(), c.getClazzId());
-            item.setClazzIds(cids);
-            item.setStatus(ContestSupport.computeStatus(c));
-            item.setProblemCount(countProblems(c.getId()));
-            item.setParticipantCount(countParticipants(c));
-            item.setBannerUrl(c.getBannerUrl());
-            vo.getItems().add(item);
-        }
-        return vo;
     }
 
     // ------------------------------------------------------------------
@@ -211,22 +218,24 @@ public class ContestService {
     // ------------------------------------------------------------------
 
     /**
-     * 未开始 + 进行中的公开比赛（最多 10 条），进行中排前面，其余按 beginAt 升序。
+     * 未开始 + 进行中的比赛（最多 10 条，按可见范围过滤），进行中排前面，其余按 beginAt 升序。
      *
-     * <p>公开接口，游客可访问。只看 is_public=true 且 deleted=false 的、
-     * 且 kind=contest（作业不参与比赛横幅）。</p>
+     * <p>公开接口，游客可访问，可见范围与 {@link #list} 一致（见
+     * {@link #applyVisibilityFilter}）：公开比赛人人可见；非公开比赛仅范围内成员
+     * （所属班级、已报名/指定参与者、教职工）可见；游客只看公开比赛。
+     * 只看 deleted=false 且 kind=contest（作业不参与比赛横幅）。</p>
      */
     public List<ContestBannerVO> listBanners() {
         OffsetDateTime now = OffsetDateTime.now();
         LambdaQueryWrapper<Contest> qw = new LambdaQueryWrapper<>();
         qw.eq(Contest::getDeleted, false)
-                .eq(Contest::getIsPublic, true)
                 .eq(Contest::getKind, "contest")
                 .isNotNull(Contest::getBeginAt)
                 .isNotNull(Contest::getEndAt)
-                .and(w -> w.isNull(Contest::getEndAt).or().ge(Contest::getEndAt, now))
-                .orderByAsc(Contest::getBeginAt)
-                .last("LIMIT 10");
+                .and(w -> w.isNull(Contest::getEndAt).or().ge(Contest::getEndAt, now));
+
+        applyVisibilityFilter(qw, AuthUtils.currentUser());
+        qw.orderByAsc(Contest::getBeginAt).last("LIMIT 10");
 
         List<Contest> contests = contestMapper.selectList(qw);
         List<ContestBannerVO> running = new ArrayList<>();
