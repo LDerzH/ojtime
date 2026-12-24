@@ -7,6 +7,7 @@ import markedKatex from 'marked-katex-extension'
 import DOMPurify from 'dompurify'
 import 'katex/dist/katex.min.css'
 import { highlightCode } from '@/utils/highlight'
+import { fixCjkEmphasis } from '@/utils/cjkEmphasis'
 import {
   buildLineNumberedHtml,
   countCodeLines,
@@ -469,7 +470,7 @@ function normalizeAiReply(content: string): string {
 const html = computed(() => {
   const md = props.content ?? ''
   if (!md) return ''
-  const source = props.aiReply ? normalizeAiReply(md) : md
+  const source = fixCjkEmphasis(props.aiReply ? normalizeAiReply(md) : md)
   const raw = marked.parse(source, { async: false, breaks: !!props.aiReply }) as string
   return DOMPurify.sanitize(raw, { ADD_TAGS: ['math'], ADD_ATTR: ['xmlns', 'class', 'style', 'target', 'rel'] })
 })
