@@ -629,7 +629,7 @@ defineExpose({ openCreate, openEdit })
         </div>
       </el-form-item>
 
-      <el-form-item label="首页横幅（可选）">
+      <el-form-item label="首页横幅">
         <div class="banner-field">
           <el-input
             v-model="form.homeBannerUrl"
@@ -653,7 +653,7 @@ defineExpose({ openCreate, openEdit })
           </div>
         </div>
         <div class="hint-inline" style="display:block;margin-top:4px;">
-          想让首页轮播换一张构图不同的图，就在这里上传；首页区接近 3:1，建议 1200 × 400 左右。不填则首页沿用上面那张横幅。
+          可选。想让首页轮播换一张构图不同的图，就在这里上传；首页区接近 3:1，建议 1200 × 400 左右。不填则首页沿用上面那张横幅。
         </div>
       </el-form-item>
 
