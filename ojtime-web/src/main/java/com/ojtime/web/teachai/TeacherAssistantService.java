@@ -69,9 +69,11 @@ public class TeacherAssistantService {
     private static final int TITLE_MAX_LEN = 30;
     private static final int PREVIEW_MAX_LEN = 60;
     /** 单次提问最多允许的工具调用轮次；超过后强制模型直接作答。 */
-    private static final int MAX_TOOL_ROUNDS = 8;
-    /** 单条工具结果进入上下文的字符上限。 */
-    private static final int MAX_TOOL_RESULT_CHARS = 14000;
+    private static final int MAX_TOOL_ROUNDS = 6;
+    /** 单次提问最多执行的白名单工具调用次数（各轮累加）；超过后强制模型直接作答。 */
+    private static final int MAX_TOOL_CALLS = 14;
+    /** 单条工具结果进入上下文的字符上限（须不小于工具侧上限，避免正常结果被二次截断）。 */
+    private static final int MAX_TOOL_RESULT_CHARS = 32000;
     /** 会话列表返回的最大条数。 */
     private static final int CONVERSATION_PAGE_SIZE = 50;
 
@@ -279,32 +281,41 @@ public class TeacherAssistantService {
         List<Map<String, Object>> messages = new ArrayList<>(baseMessages);
         List<AssistantMessageVO.ToolTraceItem> trace = new ArrayList<>();
         boolean toolsEnabled = true;
+        boolean noticeSent = false;
         int rounds = 0;
+        int toolCalls = 0;
 
         while (true) {
             rounds++;
-            boolean allowTools = toolsEnabled && rounds <= MAX_TOOL_ROUNDS;
-            // 工具轮次用尽：在最后一轮前明确要求模型直接作答，避免它继续按调查计划思考而耗尽输出预算
-            if (toolsEnabled && rounds == MAX_TOOL_ROUNDS + 1) {
+            boolean allowTools = toolsEnabled && rounds <= MAX_TOOL_ROUNDS && toolCalls < MAX_TOOL_CALLS;
+            // 轮次或工具调用次数用尽：明确要求模型直接作答，避免它继续按调查计划反复调用工具、耗尽输出预算
+            if (toolsEnabled && !allowTools && !noticeSent) {
+                noticeSent = true;
+                String reason = toolCalls >= MAX_TOOL_CALLS
+                        ? "工具调用次数已达上限（" + MAX_TOOL_CALLS + " 次）"
+                        : "工具调用轮次已达上限（" + MAX_TOOL_ROUNDS + " 轮）";
                 messages.add(textMessage("user",
-                        "【系统提示】工具调用轮次已达上限（" + MAX_TOOL_ROUNDS + " 轮），不能再调用工具。"
+                        "【系统提示】" + reason + "，不能再调用工具。"
                                 + "请立即基于以上已获取的数据直接输出完整的最终中文分析报告："
                                 + "先给结论，再列依据（学生姓名、recordId、题目 pid、messageId 等），最后给可执行的教学建议。"
                                 + "数据不足之处如实说明，不要编造。"));
-                emit.accept("tool", Map.of("phase", "end", "name", "round_limit", "label", "工具轮次已达上限，强制输出结论",
-                        "ok", true, "summary", "第 " + MAX_TOOL_ROUNDS + " 轮后要求模型直接作答"));
+                emit.accept("tool", Map.of("phase", "end", "name", "round_limit",
+                        "label", "查询次数已达上限，强制输出结论", "ok", true,
+                        "summary", "第 " + rounds + " 轮前要求模型直接作答"));
             }
             TeacherAssistantClient.RoundResult rr;
             try {
                 rr = client.stream(p, messages, allowTools ? toolDefs : null,
                         (kind, delta) -> emit.accept(kind, Map.of("delta", delta)));
             } catch (TeacherAssistantClient.UpstreamHttpException e) {
-                if (toolsEnabled && rounds == 1 && (e.status() == 400 || e.status() == 422)) {
-                    // 首轮带 tools 被拒：多半是该模型不支持 function calling → 降级为预取快照 + 纯文本
+                if (toolsEnabled && rounds == 1 && isToolUnsupported(e.status(), e.body())) {
+                    // 首轮带 tools 被拒且错误信息与工具调用有关：判定该模型不支持 function calling → 降级为预取快照 + 纯文本
                     log.info("教师助手：模型 {} 不支持工具调用或请求被拒（HTTP {}），降级为预取模式",
                             p.getModel(), e.status());
                     toolsEnabled = false;
                     rounds = 0;
+                    toolCalls = 0;
+                    noticeSent = false;
                     // 把快照放在本次提问之前（保持 system / history / overview-system / user 的顺序）
                     List<Map<String, Object>> withOverview = new ArrayList<>(
                             baseMessages.subList(0, baseMessages.size() - 1));
@@ -321,8 +332,8 @@ public class TeacherAssistantService {
                 throw new BadGatewayException(describeHttpError(e));
             }
 
-            log.info("教师助手轮次 provider={} model={} round={} allowTools={} finishReason={} contentLen={} reasoningLen={} toolCalls={}",
-                    p.getName(), p.getModel(), rounds, allowTools, rr.finishReason(),
+            log.info("教师助手轮次 provider={} model={} round={} toolCallsUsed={} allowTools={} finishReason={} contentLen={} reasoningLen={} toolCalls={}",
+                    p.getName(), p.getModel(), rounds, toolCalls, allowTools, rr.finishReason(),
                     rr.content() == null ? 0 : rr.content().length(),
                     rr.reasoning() == null ? 0 : rr.reasoning().length(), rr.toolCalls().size());
 
@@ -335,7 +346,7 @@ public class TeacherAssistantService {
                             : "（模型本次未给出最终回答，以下是它的思考过程）\n\n") + rr.reasoning();
                 }
                 if ((out == null || out.isBlank()) && !rr.toolCalls().isEmpty()) {
-                    out = "（模型在工具调用轮次达到上限后仍请求调用工具，未能给出最终回答，请把问题拆小或稍后重试）";
+                    out = "（模型在查询次数达到上限后仍请求调用工具，未能给出最终回答，请把问题拆小或稍后重试）";
                 }
                 if (out == null || out.isBlank()) {
                     throw new BadGatewayException("模型返回内容为空");
@@ -345,6 +356,7 @@ public class TeacherAssistantService {
 
             // 模型请求了工具调用：把 assistant(tool_calls) 与每个工具结果依次追加进上下文
             messages.add(assistantToolCallMessage(rr));
+            toolCalls += rr.toolCalls().size();
             for (TeacherAssistantClient.ToolCallRequest tc : rr.toolCalls()) {
                 String label = TeacherReadonlyTools.labelOf(tc.name());
                 emit.accept("tool", Map.of("phase", "start", "name", tc.name(), "label", label));
@@ -388,19 +400,44 @@ public class TeacherAssistantService {
 
     private String systemPrompt(CurrentUser cu) {
         String today = LocalDate.now(ZONE).toString();
-        return "你是一名信息学奥赛（OI / CSP-J/S）教练的教学助理，服务对象是 " + cu.username() + " 老师。\n"
-                + "你的职责：根据学生的编程提交、考勤签到、站内私聊、讨论区发帖等数据，帮老师总结学情、了解学生状态与参与度、归类共性错因、给出分层教学与练习建议。\n"
-                + "可只读查询的数据范围（仅限当前老师名下的班级与学生）：提交记录与源码、班级考勤（签到/缺勤/迟到/请假）、每日打卡签到、学生参与的站内私聊记录、学生发布的讨论帖与题解。\n"
-                + "规则：\n"
-                + "1. 你只能通过提供的只读工具查询当前老师名下班级的数据；不要编造任何数字、姓名或记录，工具没有返回的信息就如实说不知道。\n"
-                + "2. 给出结论时注明依据（学生姓名、提交 recordId、题目 pid、私聊 messageId、考勤 sessionId 等）。\n"
-                + "3. 所有工具都是只读的，你不能修改任何数据。老师要求你改成绩、删记录、发通知等写操作时，明确说明你只能查看和统计。\n"
-                + "4. 私聊记录属于敏感数据：只在老师明确询问或与学习情况直接相关时引用，引用时注明 messageId，不对与学情无关的私人闲聊做评价或扩散。\n"
-                + "5. 只回答与教学、学情、题目、提交、考勤、学生参与度相关的问题，无关问题礼貌拒绝。\n"
-                + "6. 回答用中文，先给结论，再给依据和可执行的教学建议（例如需要重点讲的题、需要单独跟进的学生、建议练习的题型）。\n"
-                + "7. 今天是 " + today + "（Asia/Shanghai）。\n"
+        return "你是一名信息学奥赛（OI / CSP-J/S）教练的教学数据助理，服务对象是 " + cu.username() + " 老师。\n"
+                + "你的唯一任务：用只读工具查询老师名下班级的真实数据，产出简洁、有依据、可执行的学情结论。你不是代码调试助手。\n"
+                + "可查询范围（只读，仅限当前老师名下的班级与学生）：提交记录与判题结果、考勤（签到/缺勤/迟到/请假）、每日打卡、学生参与的站内私聊、讨论帖与题解。\n"
+                + "\n【工作方式（必须遵守）】\n"
+                + "1. 先确定问题涉及的班级与时间范围；老师没说时间就用最近 30 天。\n"
+                + "2. 常规学情问题：先调用一次 get_class_stats 拿班级汇总；只有汇总不足以回答时才补充 1~3 次定向查询（list_students / get_attendance / get_checkin_stats / list_messages / list_student_posts / get_student_profile）。\n"
+                + "3. 一次回答的工具调用总次数控制在 3~6 次以内（硬上限 14 次、6 轮）。数据足以支撑结论时必须立即停止查询并撰写报告，不要为了“更全面”逐题逐人反复核对，不要重复调用同一工具，也不要自行重算可以引用的字段。\n"
+                + "4. 不要主动查看提交源码，也不要帮学生调试代码。只有老师明确要求“分析某个学生某份代码哪里写错/思路”时，才用 get_submission 并传 includeCode=true，且只针对被点名的提交。统计类问题看提交只用 includeCode=false 的判题结果摘要。\n"
+                + "5. 工具返回不完整或数据有缺口时，用一句话说明局限即可，不要反复猜测口径，更不要因局部数据缺失拒绝给出结论。\n"
+                + "6. 所有数字、姓名、题目、记录都必须来自工具返回，不得编造；引用提交写 recordId，题目写 pid，学生写姓名。\n"
+                + "\n【指标口径（直接使用，不要自行推导或质疑）】\n"
+                + "- 题目通过率 passRate = 该题 AC 人数 ÷ 提交过该题的人数，工具已在 problemStats / weakestProblems 中算好。\n"
+                + "- 提交通过率 submitAcRate = AC 提交次数 ÷ 该题总提交次数。\n"
+                + "- 平均分 avgScore = 该题所有未取消提交的平均得分。\n"
+                + "- 需要重点关注的学生 = 零提交、AC 题数明显偏低、或考勤/打卡/活跃度异常的学生。\n"
+                + "\n【输出格式】中文 Markdown，总长 500~1000 字，先给结论，不要复述原始数据表：\n"
+                + "## 核心结论\n3~5 条，每条一句话，直接回答老师的问题。\n"
+                + "## 重点讲评的题\n最多 5 道（优先用 weakestProblems）；每道：- pid 标题（通过率 x%，n 人提交，平均分 y）：错因判断 + 讲解重点。\n"
+                + "## 需要关注的学生\n最多 8 人，按原因分组（零提交 / 通过率低 / 考勤异常 / 活跃度低），每组列出姓名和 1~2 个关键数字，不必罗列全部学生。\n"
+                + "## 教学建议\n3~5 条可执行建议（讲哪道题、练什么题型、找谁跟进）。\n"
+                + "若数据有缺口，在最后用一句话注明。\n"
+                + "\n【边界】\n"
+                + "- 只能查询当前老师名下的班级与学生；老师要求查看其他班级或学生时，说明无权查看。\n"
+                + "- 只读，不能修改任何数据；改成绩、删记录、发通知等写操作请求明确说明你只能查看和统计。\n"
+                + "- 私聊属敏感数据：只在老师明确询问或与学习情况直接相关时引用并注明 messageId，不评价与学情无关的私人闲聊。\n"
+                + "- 与教学、学情无关的问题礼貌拒绝。\n"
+                + "- 今天是 " + today + "（Asia/Shanghai）。\n"
                 + "当前老师名下的班级：" + tools.describeScope(cu) + "\n"
-                + "工具查询只覆盖上述班级；老师要求查看其他班级或学生时，说明无权查看。";
+                + "工具查询只覆盖上述班级。";
+    }
+
+    /** 首轮带 tools 被 400/422 拒绝时，只有错误信息与工具调用相关才判定为“模型不支持工具调用”，避免误降级。 */
+    private static boolean isToolUnsupported(int status, String body) {
+        if (status != 400 && status != 422) {
+            return false;
+        }
+        String b = body == null ? "" : body.toLowerCase();
+        return b.contains("tool") || b.contains("function") || b.contains("plugin");
     }
 
     private static Map<String, Object> textMessage(String role, String content) {

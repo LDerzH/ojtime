@@ -50,11 +50,15 @@ public class TeacherReadonlyTools {
     private static final DateTimeFormatter TS_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     /** 工具单次返回给模型的字符上限（超过截断，避免撑爆上下文）。 */
-    private static final int MAX_TOOL_RESULT_CHARS = 14000;
+    private static final int MAX_TOOL_RESULT_CHARS = 28000;
     /** 提交源码最多返回的字符数。 */
     private static final int MAX_CODE_CHARS = 6000;
     /** 预取快照最多列出的学生数。 */
     private static final int OVERVIEW_MAX_STUDENTS = 60;
+    /** get_class_stats 返回的题目明细上限（按提交人数降序）。 */
+    private static final int PROBLEM_STATS_LIMIT = 25;
+    /** get_class_stats 直接挑出的薄弱题数量。 */
+    private static final int WEAKEST_LIMIT = 5;
 
     private final JdbcTemplate jdbc;
     private final TeachingScope teachingScope;
@@ -597,6 +601,7 @@ public class TeacherReadonlyTools {
         if (recordId == null) {
             throw new IllegalArgumentException("缺少 recordId");
         }
+        boolean includeCode = boolArg(args, "includeCode");
         Map<String, Object> r = queryOne(
                 "SELECT r.id, r.user_id, r.problem_id, r.contest_id, r.language, r.code_path, r.status, r.score, "
                         + "r.time_ms, r.memory_kb, r.compiler_msg, r.created_at, r.aid_level_at_submit, "
@@ -611,10 +616,19 @@ public class TeacherReadonlyTools {
         long owner = num(r.get("user_id"));
         requireMyStudent(cu, owner);
 
-        List<Map<String, Object>> cases = new ArrayList<>();
-        for (Map<String, Object> c : jdbc.queryForList(
+        // 测试点：默认只给汇总 + 少量失败样例；明确要看代码/细节时才给完整测试点与源码
+        List<Map<String, Object>> allCases = jdbc.queryForList(
                 "SELECT case_idx, status, score, time_ms, memory_kb, message, max_score, subtask_id "
-                        + "FROM record_case WHERE record_id = ? ORDER BY case_idx LIMIT 30", recordId)) {
+                        + "FROM record_case WHERE record_id = ? ORDER BY case_idx LIMIT 100", recordId);
+        int acCases = 0;
+        List<Map<String, Object>> caseDetails = new ArrayList<>();
+        List<Map<String, Object>> failedSamples = new ArrayList<>();
+        for (Map<String, Object> c : allCases) {
+            String cst = String.valueOf(c.get("status"));
+            boolean ac = "AC".equalsIgnoreCase(cst) || "ACCEPTED".equalsIgnoreCase(cst);
+            if (ac) {
+                acCases++;
+            }
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("caseIdx", c.get("case_idx"));
             m.put("status", c.get("status"));
@@ -622,16 +636,16 @@ public class TeacherReadonlyTools {
             m.put("maxScore", c.get("max_score"));
             m.put("timeMs", c.get("time_ms"));
             m.put("memoryKb", c.get("memory_kb"));
-            m.put("message", trimTo(c.get("message") == null ? null : String.valueOf(c.get("message")), 200));
+            m.put("message", trimTo(c.get("message") == null ? null : String.valueOf(c.get("message")),
+                    includeCode ? 200 : 120));
             m.put("subtaskId", c.get("subtask_id"));
-            cases.add(m);
-        }
-
-        String code = readCode(r.get("code_path"));
-        boolean codeTruncated = false;
-        if (code != null && code.length() > MAX_CODE_CHARS) {
-            code = code.substring(0, MAX_CODE_CHARS);
-            codeTruncated = true;
+            if (includeCode) {
+                if (caseDetails.size() < 30) {
+                    caseDetails.add(m);
+                }
+            } else if (!ac && failedSamples.size() < 3) {
+                failedSamples.add(m);
+            }
         }
 
         Map<String, Object> out = new LinkedHashMap<>();
@@ -661,20 +675,33 @@ public class TeacherReadonlyTools {
         out.put("aidLevel", r.get("aid_level_at_submit"));
         out.put("createdAt", ts(r.get("created_at")));
         out.put("compilerMsg", trimTo(r.get("compiler_msg") == null ? null : String.valueOf(r.get("compiler_msg")), 1500));
-        out.put("cases", cases);
-        out.put("code", code);
-        out.put("codeTruncated", codeTruncated);
-        if (code == null) {
-            out.put("codeNote", "源码文件不可读（可能已被清理或尚未落盘）");
+        Map<String, Object> caseSummary = new LinkedHashMap<>();
+        caseSummary.put("totalCases", allCases.size());
+        caseSummary.put("acCases", acCases);
+        caseSummary.put("failedCases", allCases.size() - acCases);
+        out.put("caseSummary", caseSummary);
+        if (includeCode) {
+            out.put("cases", caseDetails);
+            String code = readCode(r.get("code_path"));
+            boolean codeTruncated = false;
+            if (code != null && code.length() > MAX_CODE_CHARS) {
+                code = code.substring(0, MAX_CODE_CHARS);
+                codeTruncated = true;
+            }
+            out.put("code", code);
+            out.put("codeTruncated", codeTruncated);
+            if (code == null) {
+                out.put("codeNote", "源码文件不可读（可能已被清理或尚未落盘）");
+            }
+        } else {
+            out.put("failedCaseSamples", failedSamples);
+            out.put("codeNote", "默认不返回源码与完整测试点；仅在老师明确要求分析这份代码时才传 includeCode=true");
         }
         String st = String.valueOf(r.get("status"));
         return new ToolResult(true, json(out),
-                displayName(r.get("realname"), r.get("username")) + " · 提交 #" + recordId + " · " + st);
+                displayName(r.get("realname"), r.get("username")) + " · 提交 #" + recordId + " · " + st
+                        + (includeCode ? "（含源码）" : ""));
     }
-
-    // ------------------------------------------------------------------
-    // 工具 6：班级学情统计
-    // ------------------------------------------------------------------
 
     private ToolResult toolGetClassStats(CurrentUser cu, JsonNode args) {
         Long classId = longArg(args, "classId");
@@ -716,30 +743,82 @@ public class TeacherReadonlyTools {
         }
         out.put("statusCounts", statusCounts);
 
-        // 2) 题目通过率（按提交人数降序、平均分升序 = 越靠前越需要讲）
+        // 2) 题目通过率（按提交人数降序）：通过率口径固定为 AC 人数 / 提交人数；另挑出通过率最低的薄弱题
+        int problemLimit = PROBLEM_STATS_LIMIT;
         List<Map<String, Object>> problemStats = new ArrayList<>();
         for (Map<String, Object> r : jdbc.queryForList(
                 "SELECT r.problem_id, p.pid AS problem_pid, p.title AS problem_title, "
                         + "COALESCE(NULLIF(p.difficulty::text, ''), '') AS difficulty, "
                         + "COUNT(DISTINCT r.user_id) AS submitted_students, "
                         + "COUNT(DISTINCT r.user_id) FILTER (WHERE r.status = 'AC') AS ac_students, "
-                        + "COUNT(*) AS submissions, ROUND(AVG(r.score), 1) AS avg_score "
+                        + "COUNT(*) AS submissions, "
+                        + "COUNT(*) FILTER (WHERE r.status = 'AC') AS ac_submissions, "
+                        + "ROUND(AVG(r.score), 1) AS avg_score "
                         + "FROM record r JOIN problem p ON p.id = r.problem_id "
                         + "WHERE r.canceled = false AND r.user_id IN (" + ph + ")" + win
                         + "GROUP BY r.problem_id, p.pid, p.title, p.difficulty "
-                        + "ORDER BY submitted_students DESC, avg_score ASC LIMIT 30", p1.toArray())) {
+                        + "ORDER BY submitted_students DESC, avg_score ASC, r.problem_id ASC LIMIT " + (problemLimit + 1),
+                p1.toArray())) {
             Map<String, Object> m = new LinkedHashMap<>();
+            long submitted = num(r.get("submitted_students"));
+            long acStu = num(r.get("ac_students"));
+            long subs = num(r.get("submissions"));
+            long acSubs = num(r.get("ac_submissions"));
             m.put("problemId", num(r.get("problem_id")));
             m.put("pid", r.get("problem_pid"));
             m.put("title", r.get("problem_title"));
             m.put("difficulty", r.get("difficulty"));
-            m.put("submittedStudents", num(r.get("submitted_students")));
-            m.put("acStudents", num(r.get("ac_students")));
-            m.put("submissions", num(r.get("submissions")));
+            m.put("submittedStudents", submitted);
+            m.put("acStudents", acStu);
+            m.put("passRate", ratioPercent(acStu, submitted));
+            m.put("submissions", subs);
+            m.put("acSubmissions", acSubs);
+            m.put("submitAcRate", ratioPercent(acSubs, subs));
             m.put("avgScore", r.get("avg_score"));
             problemStats.add(m);
         }
+        boolean problemHasMore = problemStats.size() > problemLimit;
+        if (problemHasMore) {
+            problemStats = new ArrayList<>(problemStats.subList(0, problemLimit));
+        }
         out.put("problemStats", problemStats);
+        out.put("problemStatsHasMore", problemHasMore);
+
+        // 直接挑出通过率最低的薄弱题（提交人数达到阈值才参与排名，避免 1 人提交造成的噪声）
+        int minSubmitted = Math.max(2, (int) Math.ceil(students.size() * 0.15));
+        List<Map<String, Object>> weak = new ArrayList<>();
+        for (Map<String, Object> m : problemStats) {
+            if (num(m.get("submittedStudents")) >= minSubmitted) {
+                weak.add(m);
+            }
+        }
+        weak.sort((a, b) -> {
+            int c = Double.compare(((Number) a.get("passRate")).doubleValue(), ((Number) b.get("passRate")).doubleValue());
+            if (c != 0) {
+                return c;
+            }
+            double aa = a.get("avgScore") == null ? 0 : ((Number) a.get("avgScore")).doubleValue();
+            double bb = b.get("avgScore") == null ? 0 : ((Number) b.get("avgScore")).doubleValue();
+            return Double.compare(aa, bb);
+        });
+        List<Map<String, Object>> weakest = new ArrayList<>();
+        for (Map<String, Object> m : weak) {
+            if (weakest.size() >= WEAKEST_LIMIT) {
+                break;
+            }
+            Map<String, Object> wm = new LinkedHashMap<>();
+            wm.put("problemId", m.get("problemId"));
+            wm.put("pid", m.get("pid"));
+            wm.put("title", m.get("title"));
+            wm.put("passRate", m.get("passRate"));
+            wm.put("submittedStudents", m.get("submittedStudents"));
+            wm.put("acStudents", m.get("acStudents"));
+            wm.put("avgScore", m.get("avgScore"));
+            wm.put("submissions", m.get("submissions"));
+            weakest.add(wm);
+        }
+        out.put("weakestProblems", weakest);
+        out.put("weakestRule", "从 problemStats 中取提交人数 ≥ " + minSubmitted + " 的题，按 passRate 升序、avgScore 升序取前 " + WEAKEST_LIMIT + " 题");
 
         // 3) 学生个人汇总（AC 题数少的在前，便于找需重点关注的学生）
         List<Map<String, Object>> studentStats = new ArrayList<>();
@@ -792,6 +871,15 @@ public class TeacherReadonlyTools {
         }
         out.put("inactiveStudents", inactive);
         out.put("inactiveCount", inactive.size());
+
+        Map<String, Object> metricDefs = new LinkedHashMap<>();
+        metricDefs.put("passRate", "题目通过率（百分比，0~100）= acStudents ÷ submittedStudents，即提交过该题的学生中有 AC 记录的人数占比；与提交次数无关");
+        metricDefs.put("submitAcRate", "提交通过率（百分比，0~100）= acSubmissions ÷ submissions");
+        metricDefs.put("avgScore", "该题所有未取消提交的平均得分");
+        metricDefs.put("inactiveStudents", "统计时间范围内没有任何未取消提交的班级学生");
+        metricDefs.put("problemStats", "按提交人数降序排列，最多 " + problemLimit + " 题；problemStatsHasMore=true 表示还有更多题未列出");
+        metricDefs.put("weakestProblems", out.get("weakestRule"));
+        out.put("metricDefs", metricDefs);
 
         return new ToolResult(true, json(out),
                 String.valueOf(cls.get("name")) + " · " + students.size() + " 名学生 · " + w.from() + " ~ " + w.to());
@@ -1554,6 +1642,21 @@ public class TeacherReadonlyTools {
         return v == null ? def : v;
     }
 
+    private static boolean boolArg(JsonNode args, String key) {
+        JsonNode n = args.path(key);
+        if (n.isBoolean()) {
+            return n.asBoolean();
+        }
+        if (n.isTextual()) {
+            String t = n.asText().trim();
+            return "true".equalsIgnoreCase(t) || "1".equals(t) || "yes".equalsIgnoreCase(t);
+        }
+        if (n.isNumber()) {
+            return n.asInt() != 0;
+        }
+        return false;
+    }
+
     private static int clamp(int v, int min, int max) {
         return Math.max(min, Math.min(max, v));
     }
@@ -1611,6 +1714,14 @@ public class TeacherReadonlyTools {
         return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
+    /** 百分比，保留 1 位小数；分母为 0 时返回 0.0。 */
+    private static double ratioPercent(long numerator, long denominator) {
+        if (denominator <= 0) {
+            return 0.0;
+        }
+        return Math.round(numerator * 1000.0 / denominator) / 10.0;
+    }
+
     private String json(Object o) {
         try {
             String s = objectMapper.writeValueAsString(o);
@@ -1664,11 +1775,13 @@ public class TeacherReadonlyTools {
                         "limit", prop("integer", "返回条数 1~50，默认 20")),
                 List.of()));
         defs.add(fn("get_submission",
-                "查看某一条提交的完整详情：判题状态、得分、编译信息、逐测试点结果和提交的源代码（超过 6000 字会截断）。只能查看我名下学生的提交。",
-                props("recordId", prop("integer", "提交记录 id（来自 list_submissions / get_student_profile）")),
+                "查看某一条提交的判题结果（只读）：状态、得分、耗时内存、编译信息、测试点汇总。默认只返回失败测试点样例，不含源码。只有老师明确要求分析这份代码的写法/错误原因时才传 includeCode=true 获取源码（超过 6000 字截断）与全部测试点。统计类问题不要调用本工具查看源码，最多用默认参数看判题结果。",
+                props(
+                        "recordId", prop("integer", "提交记录 id（来自 list_submissions / get_student_profile）"),
+                        "includeCode", prop("boolean", "是否返回源代码与全部测试点，默认 false；仅在老师明确要求看代码/分析代码时传 true")),
                 List.of("recordId")));
         defs.add(fn("get_class_stats",
-                "统计某个班级（必须是我名下班级）在时间范围内的学情：判题状态分布、每题提交人数/AC 人数/平均分（找共性薄弱题）、每个学生的提交与 AC 题数、时间范围内零提交的学生名单。",
+                "统计某个班级（必须是我名下班级）在时间范围内的学情（一次调用即可拿到班级全貌，优先使用）：判题状态分布、每题提交人数 / AC 人数 / 通过率 passRate / 平均分（problemStats）、通过率最低的薄弱题（weakestProblems）、每个学生的提交与 AC 题数、时间范围内零提交的学生名单（inactiveStudents）。返回中的 metricDefs 给出各指标口径。",
                 props(
                         "classId", prop("integer", "班级 id（来自 list_my_classes）"),
                         "from", prop("string", "起始日期 YYYY-MM-DD（含）"),

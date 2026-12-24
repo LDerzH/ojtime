@@ -391,7 +391,7 @@ onBeforeUnmount(() => {
                 <div v-if="m.fallback" class="fallback-tip">{{ m.fallback }}</div>
 
                 <details v-if="m.role === 'assistant' && m.reasoning" class="think">
-                  <summary>思考过程</summary>
+                  <summary>思考过程（{{ m.reasoning.length }} 字，点击展开）</summary>
                   <div class="think-body">{{ m.reasoning }}</div>
                 </details>
 
