@@ -4,11 +4,17 @@ import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.common.ApiResult;
 import com.ojtime.web.role.UserRoleService;
+import com.ojtime.web.ai.teacher.dto.TeacherAiConfigItemRequest;
+import com.ojtime.web.ai.teacher.dto.TeacherAiConfigOrderRequest;
 import com.ojtime.web.ai.teacher.dto.TeacherAiConfigRequest;
 import com.ojtime.web.ai.teacher.dto.TeacherAiConfigVO;
 import com.ojtime.web.ai.teacher.dto.TeacherAiStatusVO;
+import com.ojtime.web.ai.dto.AiProvider;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -68,16 +74,68 @@ public class TeacherAiController {
         return ApiResult.ok(service.status());
     }
 
+    /** 我的全部 AI 配置（按优先级排序：排在前面的先用）。 */
+    @GetMapping("/configs")
+    public ApiResult<?> listMine() {
+        requireStaff();
+        return ApiResult.ok(service.listMine());
+    }
+
+    /** 新增一条 AI 配置（排在最后）。 */
+    @PostMapping("/configs")
+    public ApiResult<?> createMine(@RequestBody TeacherAiConfigItemRequest req) {
+        requireStaff();
+        return ApiResult.ok(service.createMine(req));
+    }
+
+    /** 更新某条配置（apiKey 为空或仅掩码 = 保留原值）。 */
+    @PutMapping("/configs/{id}")
+    public ApiResult<?> updateMine(@PathVariable long id, @RequestBody TeacherAiConfigItemRequest req) {
+        requireStaff();
+        return ApiResult.ok(service.updateMine(id, req));
+    }
+
+    /** 删除某条配置。 */
+    @DeleteMapping("/configs/{id}")
+    public ApiResult<?> deleteMine(@PathVariable long id) {
+        requireStaff();
+        service.deleteMine(id);
+        return ApiResult.ok(null);
+    }
+
+    /** 调整配置顺序：按 ids 的顺序排列，未列出的排在后面。 */
+    @PutMapping("/configs/order")
+    public ApiResult<?> reorder(@RequestBody TeacherAiConfigOrderRequest req) {
+        requireStaff();
+        return ApiResult.ok(service.reorderMine(req == null ? null : req.getIds()));
+    }
+
+    /** 测试某一条配置的连通性。 */
+    @PostMapping("/configs/{id}/test")
+    public ApiResult<?> testOne(@PathVariable long id) {
+        long uid = requireStaff();
+        AiProvider cfg = service.findOwnProvider(uid, id);
+        if (cfg == null) {
+            return ApiResult.ok(java.util.Map.of("ok", false, "message", "这条配置被停用了，请启用后再测试"));
+        }
+        return doTest(cfg);
+    }
+
     /**
-     * 测试连接：用当前教师自己的配置发一次最小请求，验证 baseUrl / model / apiKey 是否真的可用。
+     * 测试连接（旧单条接口：测最优先的那条）。
      */
     @GetMapping("/config/test")
     public ApiResult<?> test() {
         long uid = requireStaff();
-        var cfg = service.findOwnProvider(uid);
+        AiProvider cfg = service.findOwnProvider(uid);
         if (cfg == null) {
             return ApiResult.ok(java.util.Map.of("ok", false, "message", "尚未配置 AI，请先保存配置再测试"));
         }
+        return doTest(cfg);
+    }
+
+    /** 用给定配置发一次最小请求，验证 baseUrl / model / apiKey 是否真的可用。 */
+    private ApiResult<?> doTest(AiProvider cfg) {
         try {
             String reply = aiClient.chat(cfg, "你是连接测试助手。", "请只回复两个字：正常");
             String shortReply = reply == null ? "" : reply.trim();
