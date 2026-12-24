@@ -660,6 +660,13 @@ defineExpose({ openCreate, openEdit })
   display: inline-block;
 }
 
+/* label 里放了 el-button 时，点击会被按钮吃掉（button 属交互元素，label 不会把点击
+   转发给隐藏的 input），导致「上传图片」点了没反应。让按钮不吃指针事件，点击落到
+   图片 label 上再由 label 触发 file input。 */
+.banner-upload-btn :deep(.el-button) {
+  pointer-events: none;
+}
+
 .banner-file {
   display: none;
 }
