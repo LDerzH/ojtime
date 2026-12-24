@@ -120,6 +120,11 @@ async function loadContestBanners() {
 /** 首页整体轮播是否展示：运营横幅或比赛横幅任一存在 */
 const hasCarousel = computed(() => banners.value.length > 0 || contestBanners.value.length > 0)
 
+/** 首页轮播用哪张图：优先「首页横幅」，没传就用比赛页那张（同为完整显示不裁切） */
+function heroBannerUrl(cb: { bannerUrl?: string | null; homeBannerUrl?: string | null }) {
+  return cb.homeBannerUrl || cb.bannerUrl || ''
+}
+
 /** 点击横幅：http(s) 外链新窗口打开，站内路径走 router */
 function openBanner(b: BannerVO) {
   const url = (b.linkUrl || '').trim()
@@ -383,12 +388,12 @@ onMounted(() => {
         <el-carousel-item v-for="cb in contestBanners" :key="`contest-${cb.id}`">
           <div
             class="banner-slide contest-hero-slide"
-            :class="{ 'ch-no-image': !cb.bannerUrl }"
-            :style="cb.bannerUrl ? undefined : { background: bannerBackgroundLayered(cb.id) }"
+            :class="{ 'ch-no-image': !heroBannerUrl(cb) }"
+            :style="heroBannerUrl(cb) ? undefined : { background: bannerBackgroundLayered(cb.id) }"
             @click="go(`/contests/${cb.id}`)"
           >
-            <img v-if="cb.bannerUrl" :src="cb.bannerUrl" alt="" class="ch-blur" aria-hidden="true" />
-            <img v-if="cb.bannerUrl" :src="cb.bannerUrl" :alt="cb.title" class="banner-image" />
+            <img v-if="heroBannerUrl(cb)" :src="heroBannerUrl(cb)" alt="" class="ch-blur" aria-hidden="true" />
+            <img v-if="heroBannerUrl(cb)" :src="heroBannerUrl(cb)" :alt="cb.title" class="banner-image" />
             <div class="ch-overlay">
               <div class="ch-top">
                 <span

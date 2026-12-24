@@ -627,6 +627,8 @@ export interface ContestBannerVO {
   status: string
   /** 自定义横幅图片（可空 → 前端生成默认样式） */
   bannerUrl: string | null
+  /** 首页轮播专用横幅（可空 → 首页沿用 bannerUrl） */
+  homeBannerUrl?: string | null
   /** ACM | OI | IOI | LEDO */
   rule: string
   problemCount: number
@@ -655,6 +657,8 @@ export interface ContestProblemVO {
 /** 比赛详情（ContestDetailVO） */
 export interface ContestDetailVO {
   bannerUrl?: string | null
+  /** 首页轮播专用横幅（可空） */
+  homeBannerUrl?: string | null
   id: number
   title: string
   /** 比赛说明 / 详情正文（Markdown，阶段177） */
@@ -1093,6 +1097,8 @@ export interface ContestCreateRequest {
   clazzIds?: number[]
   /** 横幅图片 URL（可空，空则默认样式） */
   bannerUrl?: string | null
+  /** 首页轮播专用横幅 URL（可空；空则首页沿用 bannerUrl） */
+  homeBannerUrl?: string | null
   problems?: ContestProblemItem[]
 }
 
@@ -1123,6 +1129,8 @@ export interface ContestUpdateRequest {
   clazzId?: number | null
   /** 横幅图片 URL（传空串清除，回到默认样式） */
   bannerUrl?: string | null
+  /** 首页轮播专用横幅（传空串清除，清除后首页沿用 bannerUrl） */
+  homeBannerUrl?: string | null
   problems?: ContestProblemItem[]
 }
 
