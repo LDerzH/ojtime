@@ -74,5 +74,8 @@ public class ContestDetailVO {
     /** 横幅图片 URL（可空，空则前端自动生成默认样式横幅） */
     private String bannerUrl;
 
+    /** 首页轮播专用横幅 URL（可空） */
+    private String homeBannerUrl;
+
     private List<ContestProblemVO> problems = new ArrayList<>();
 }

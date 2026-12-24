@@ -86,6 +86,9 @@ public class Contest {
     /** 横幅图片 URL（可空，空则前端自动生成默认样式横幅） */
     private String bannerUrl;
 
+    /** 首页轮播专用横幅 URL（可空；空则首页沿用 bannerUrl） */
+    private String homeBannerUrl;
+
     private Boolean deleted;
 
     private OffsetDateTime createdAt;

@@ -67,6 +67,8 @@ const form = reactive({
   problems: [] as ContestProblemDraft[],
   /** 横幅图片 URL（可空 → 默认样式横幅） */
   bannerUrl: '',
+  /** 首页轮播专用横幅（可空 → 首页沿用 bannerUrl） */
+  homeBannerUrl: '',
 })
 
 const scopedHomework = computed(() => form.kind === 'homework'
@@ -138,6 +140,32 @@ const bannerFileInput = ref<HTMLInputElement | null>(null)
 function pickBannerImage() {
   if (bannerUploading.value) return
   bannerFileInput.value?.click()
+}
+
+// 首页轮播专用横幅（可选）：没传就用上面那张横幅
+const homeBannerUploading = ref(false)
+const homeBannerFileInput = ref<HTMLInputElement | null>(null)
+
+function pickHomeBannerImage() {
+  if (homeBannerUploading.value) return
+  homeBannerFileInput.value?.click()
+}
+
+async function onHomeBannerUpload(e: Event) {
+  const input = e.target as HTMLInputElement
+  const f = input.files && input.files[0]
+  input.value = ''
+  if (!f) return
+  homeBannerUploading.value = true
+  try {
+    const vo = await uploadFile(f, 'common')
+    form.homeBannerUrl = vo.url
+    ElMessage.success('首页横幅已上传')
+  } catch {
+    // 具体错误提示由 request 拦截器给出
+  } finally {
+    homeBannerUploading.value = false
+  }
 }
 
 async function onBannerUpload(e: Event) {
@@ -283,6 +311,7 @@ async function openEdit(id: number) {
     originalEndAt.value = d.endAt ? new Date(d.endAt) : null
     originalLadderEnabled.value = d.ladderEnabled !== false
     form.bannerUrl = d.bannerUrl ?? ''
+    form.homeBannerUrl = d.homeBannerUrl ?? ''
     form.problems = [...d.problems]
       .sort((a, b) => a.displayOrder - b.displayOrder)
       .map((p) => ({
@@ -383,6 +412,8 @@ async function handleSave() {
         : { clazzIds: form.isPublic ? undefined : form.clazzIds }),
       // 横幅图片：空串 → 后端置 null（回默认样式）
       bannerUrl: form.bannerUrl.trim(),
+      // 首页轮播专用横幅：空串 → 后端置 null（首页改用上面那张）
+      homeBannerUrl: form.homeBannerUrl.trim(),
       problems,
     }
     if (dialogMode.value === 'create') {
@@ -594,7 +625,35 @@ defineExpose({ openCreate, openEdit })
           </div>
         </div>
         <div class="hint-inline" style="display:block;margin-top:4px;">
-          不填则使用默认样式横幅（深色渐变 + 大标题）。建议宽幅图片（如 2400 × 400），首页与比赛页都会完整显示整张图。
+          不填则使用默认样式横幅（深色渐变 + 大标题）。这张图会用于比赛页轮播和首页轮播（首页区更矮更宽，会完整显示不裁切）。建议宽幅（如 2400 × 400）。
+        </div>
+      </el-form-item>
+
+      <el-form-item label="首页横幅（可选）">
+        <div class="banner-field">
+          <el-input
+            v-model="form.homeBannerUrl"
+            placeholder="留空则首页沿用上面那张横幅"
+            clearable
+            :disabled="homeBannerUploading"
+          />
+          <input
+            ref="homeBannerFileInput"
+            type="file"
+            accept="image/*"
+            class="banner-file"
+            @change="onHomeBannerUpload"
+          />
+          <el-button :loading="homeBannerUploading" size="default" @click="pickHomeBannerImage">
+            {{ homeBannerUploading ? '上传中' : '上传图片' }}
+          </el-button>
+          <el-button v-if="form.homeBannerUrl" text @click="form.homeBannerUrl = ''">清除</el-button>
+          <div class="banner-preview">
+            <img v-if="form.homeBannerUrl" :src="form.homeBannerUrl" alt="首页横幅预览" />
+          </div>
+        </div>
+        <div class="hint-inline" style="display:block;margin-top:4px;">
+          想让首页轮播换一张构图不同的图，就在这里上传；首页区接近 3:1，建议 1200 × 400 左右。不填则首页沿用上面那张横幅。
         </div>
       </el-form-item>
 

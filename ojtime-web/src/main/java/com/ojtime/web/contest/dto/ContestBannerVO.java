@@ -27,6 +27,9 @@ public class ContestBannerVO {
     /** 自定义横幅图片 URL（可空 → 前端生成默认样式） */
     private String bannerUrl;
 
+    /** 首页轮播专用横幅（可空 → 首页沿用 bannerUrl） */
+    private String homeBannerUrl;
+
     /** 赛制：ACM / OI / IOI / LEDO */
     private String rule;
 

@@ -252,6 +252,7 @@ public class ContestService {
             vo.setEndAt(c.getEndAt());
             vo.setStatus(status);
             vo.setBannerUrl(c.getBannerUrl());
+            vo.setHomeBannerUrl(c.getHomeBannerUrl());
             vo.setRule(c.getRule());
             vo.setProblemCount(countProblems(c.getId()));
             if ("running".equals(status)) {
@@ -306,6 +307,7 @@ public class ContestService {
         vo.setClazzNames(detailClasses.stream().map(Clazz::getName).toList());
         vo.setLadderEnabled(contest.getLadderEnabled());
         vo.setBannerUrl(contest.getBannerUrl());
+        vo.setHomeBannerUrl(contest.getHomeBannerUrl());
         vo.setOwnerId(contest.getOwnerId());
         vo.setStatus(ContestSupport.computeStatus(contest));
         vo.setParticipantCount(countParticipants(contest));
@@ -379,6 +381,7 @@ public class ContestService {
         // 天梯：缺省计入；显式 false 才排除；作业（homework）恒不计入天梯
         contest.setLadderEnabled(!!"contest".equals(kind) && !Boolean.FALSE.equals(req.getLadderEnabled()));
         contest.setBannerUrl(ContestSupport.normalizeBannerUrl(req.getBannerUrl()));
+        contest.setHomeBannerUrl(ContestSupport.normalizeBannerUrl(req.getHomeBannerUrl()));
         contest.setOwnerId(cu.id());
         contest.setDeleted(false);
         contestMapper.insert(contest);
@@ -479,6 +482,10 @@ public class ContestService {
         if (req.getBannerUrl() != null) {
             contest.setBannerUrl(ContestSupport.normalizeBannerUrl(req.getBannerUrl()));
         }
+        // 首页轮播专用横幅：传入（含空串→清除）则更新，清除后首页沿用 bannerUrl
+        if (req.getHomeBannerUrl() != null) {
+            contest.setHomeBannerUrl(ContestSupport.normalizeBannerUrl(req.getHomeBannerUrl()));
+        }
         // 作业恒不计入天梯
         if ("homework".equals(contest.getKind())) {
             contest.setLadderEnabled(false);
@@ -492,6 +499,11 @@ public class ContestService {
             contestMapper.update(null, new LambdaUpdateWrapper<Contest>()
                     .eq(Contest::getId, contest.getId())
                     .set(Contest::getBannerUrl, ContestSupport.normalizeBannerUrl(req.getBannerUrl())));
+        }
+        if (req.getHomeBannerUrl() != null) {
+            contestMapper.update(null, new LambdaUpdateWrapper<Contest>()
+                    .eq(Contest::getId, contest.getId())
+                    .set(Contest::getHomeBannerUrl, ContestSupport.normalizeBannerUrl(req.getHomeBannerUrl())));
         }
 
         if (clearLegacyClass) {

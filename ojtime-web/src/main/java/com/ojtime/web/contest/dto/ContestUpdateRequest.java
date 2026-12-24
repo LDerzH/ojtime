@@ -59,6 +59,9 @@ public class ContestUpdateRequest {
     /** 横幅图片 URL；传入则更新（传空字符串表示清除 → 使用默认样式）。 */
     private String bannerUrl;
 
+    /** 首页轮播专用横幅 URL（传空串清除，清除后首页沿用 bannerUrl） */
+    private String homeBannerUrl;
+
     /** 若传入则全量覆盖题目列表（格式同创建） */
     private List<ContestCreateRequest.ProblemItem> problems;
 }
