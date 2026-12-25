@@ -211,6 +211,8 @@ public final class RolePermissions {
         // 多校区改造 R3：实名审核下放给教师（站长 2026-12-25 拍板）。
         // 校区级 = 本校区；普通教师没有 clazz.edit.any/.school，RealnameService 会再按「本人所带班级」收窄。
         s.add(PermKeys.REALNAME_REVIEW);
+        // 多校区改造：校区级可改本校区任意题目（与 scripts/campus-roles-recompute.sql 一致）
+        s.add(PermKeys.PROBLEM_EDIT_CAMPUS);
         // 135 文件/图床：教师同样可传图（学生包已含，此处显式保证 TEACHER ⊇ STUDENT）
         s.add(PermKeys.FILE_UPLOAD);
         // 个性化学习规划·教师端：知识点维护 / 题目标注 / 上课勾选 / 看板。
@@ -282,7 +284,7 @@ public final class RolePermissions {
         // 校区（多校区改造 P1）：校级能力与校区设置仅管理员包持有；教师包不含（教师只做校区内的事）
         s.add(PermKeys.CAMPUS_MANAGE);
         s.add(PermKeys.PROBLEM_VIEW_SCHOOL);
-        s.add(PermKeys.PROBLEM_EDIT_CAMPUS);
+        // 注：problem.edit.campus 已进教师包（校区级），不入管理员专属点（否则 isAdmin(教师) 误判）
         s.add(PermKeys.CONTEST_VIEW_SCHOOL);
         s.add(PermKeys.TRAINING_VIEW_SCHOOL);
         s.add(PermKeys.RECORD_VIEW_SCHOOL);

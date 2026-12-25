@@ -54,6 +54,7 @@ public class DiscussionSupport {
     static final int MAX_CONTENT_LENGTH = 65535;
 
     private final DiscussionMapper discussionMapper;
+    private final com.ojtime.web.clazz.CampusScope campusScope;
     private final DiscussionReplyMapper discussionReplyMapper;
     private final UserMapper userMapper;
     private final ProblemMapper problemMapper;
@@ -69,7 +70,9 @@ public class DiscussionSupport {
                              ProblemMapper problemMapper,
                              ContestMapper contestMapper,
                              ReactionService reactionService,
-                             RealnameMasker realnameMasker) {
+                             RealnameMasker realnameMasker,
+                          com.ojtime.web.clazz.CampusScope campusScope) {
+        this.campusScope = campusScope;
         this.discussionMapper = discussionMapper;
         this.discussionReplyMapper = discussionReplyMapper;
         this.userMapper = userMapper;
@@ -95,7 +98,9 @@ public class DiscussionSupport {
     /** 取可编辑帖子：作者本人 或 discuss.moderate，否则 403。 */
     Discussion requireEditable(Long id, CurrentUser cu) {
         Discussion d = requireVisible(id);
-        if (!d.getAuthorId().equals(cu.id()) && !PermissionService.has(cu, PermKeys.DISCUSS_MODERATE)) {
+        if (!d.getAuthorId().equals(cu.id())
+                && !(PermissionService.has(cu, PermKeys.DISCUSS_MODERATE)
+                    && campusScope.coversAuthor(cu, d.getAuthorId(), PermKeys.DISCUSS_MODERATE_SCHOOL))) {
             throw new AccessDeniedException("无权操作该帖子");
         }
         return d;

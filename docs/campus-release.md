@@ -30,7 +30,7 @@ scripts/ci.sh -q -DskipTests      # 产出 release/<sha>/（含 backend.jar + fr
   "revision": "<sha>",
   "breaking": [
     "数据库升级：新增「校区」维度（campus 表；grade / clazz / users / problem / contest / training / announcement / banner / audit_log 增加 campus_id；年级与教学班唯一键改为校区内唯一；比赛可见范围新增四档 audience）。回滚必须靠上线前的 pg_dump 备份。",
-    "权限点两级化：新增 21 个校区级/校级权限点，教师默认只能看本校区数据，跨校区需校级权限（*.school）。",
+    "权限点两级化：新增 20 个校区级/校级权限点，教师默认只能看本校区数据，跨校区需校级权限（*.school）。",
     "账号与校区：现有年级 / 教学班 / 学生全部归入「河间校区」；新校区建校时自动生成默认年级模板。"
   ],
   "features": [

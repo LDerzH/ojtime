@@ -45,6 +45,7 @@ import java.util.List;
 public class DiscussionReplyService {
 
     private final DiscussionReplyMapper discussionReplyMapper;
+    private final com.ojtime.web.clazz.CampusScope campusScope;
     private final DiscussionSupport support;
     private final ContentVersionService versionService;
     private final ReplyNotifier replyNotifier;
@@ -62,7 +63,9 @@ public class DiscussionReplyService {
                                   DiscussionSupport support,
                                   ContentVersionService versionService,
                                   ReplyNotifier replyNotifier,
-                                  ReplyReviewService reviewService) {
+                                  ReplyReviewService reviewService,
+                          com.ojtime.web.clazz.CampusScope campusScope) {
+        this.campusScope = campusScope;
         this.discussionReplyMapper = discussionReplyMapper;
         this.support = support;
         this.versionService = versionService;
@@ -201,7 +204,9 @@ public class DiscussionReplyService {
                 || !id.equals(r.getDiscussionId())) {
             throw new ResourceNotFoundException("回复不存在: id=" + replyId);
         }
-        if (!r.getAuthorId().equals(cu.id()) && !PermissionService.has(cu, PermKeys.DISCUSS_MODERATE)) {
+        if (!r.getAuthorId().equals(cu.id())
+                && !(PermissionService.has(cu, PermKeys.DISCUSS_MODERATE)
+                    && campusScope.coversAuthor(cu, r.getAuthorId(), PermKeys.DISCUSS_MODERATE_SCHOOL))) {
             throw new AccessDeniedException("无权删除该回复");
         }
         AuditContext.before(r);
@@ -224,7 +229,8 @@ public class DiscussionReplyService {
             throw new ResourceNotFoundException("回复不存在: id=" + replyId);
         }
         boolean author = r.getAuthorId() != null && r.getAuthorId().equals(cu.id());
-        if (!author && !PermissionService.has(cu, PermKeys.DISCUSS_MODERATE)) {
+        if (!author && !(PermissionService.has(cu, PermKeys.DISCUSS_MODERATE)
+                && campusScope.coversAuthor(cu, r.getAuthorId(), PermKeys.DISCUSS_MODERATE_SCHOOL))) {
             throw new AccessDeniedException("无权编辑该回复");
         }
         // 补丁A：作者编辑自己的回复同样受禁言约束（版主审核编辑不受限）
@@ -277,6 +283,9 @@ public class DiscussionReplyService {
         DiscussionReply r = discussionReplyMapper.selectById(replyId);
         if (r == null || !discussionId.equals(r.getDiscussionId())) {
             throw new ResourceNotFoundException("回复不存在: id=" + replyId);
+        }
+        if (!campusScope.coversAuthor(cu, r.getAuthorId(), PermKeys.DISCUSS_MODERATE_SCHOOL)) {
+            throw new AccessDeniedException("无权处理其他校区学生的回复");
         }
         ContentVersionVO target = versionService.get(ContentTypes.DISCUSSION_REPLY, replyId, versionNo);
         if (target == null) {

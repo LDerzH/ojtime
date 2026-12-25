@@ -99,6 +99,21 @@ public class CampusScope {
         return own != null && own.equals(targetCampusId);
     }
 
+    /**
+     * 内容审核范围（多校区改造 R6d）：校级（对应 {@code *.moderate.school}）或同校区作者。
+     *
+     * @param authorId        内容作者 id
+     * @param schoolModerateKey 对应的校级审核权限点（如 content.moderate.school）
+     */
+    public boolean coversAuthor(CurrentUser cu, Long authorId, String schoolModerateKey) {
+        return withinCampus(cu, campusIdOf(authorId), schoolModerateKey);
+    }
+
+    /** 列表用：校区级审核人只保留本校区作者的条目。 */
+    public boolean needsCampusFilter(CurrentUser cu, String schoolModerateKey) {
+        return cu != null && !canCross(cu, schoolModerateKey);
+    }
+
     /** 断言写入的校区归属：可跨校区者任意；否则必须是本人校区。 */
     public Long resolveForWrite(CurrentUser cu, Long targetCampusId, String schoolPermKey) {
         if (canCross(cu, schoolPermKey)) {

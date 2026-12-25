@@ -1,5 +1,7 @@
 package com.ojtime.web.discussion;
 
+import org.springframework.security.access.AccessDeniedException;
+import com.ojtime.web.auth.CurrentUser;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -31,6 +33,7 @@ public class ReplyReviewService {
     private static final Logger log = LoggerFactory.getLogger(ReplyReviewService.class);
 
     private final DiscussionReplyMapper replyMapper;
+    private final com.ojtime.web.clazz.CampusScope campusScope;
     private final com.ojtime.web.notify.ReplyNotifier notifier;
     private final DiscussionSupport support;
     private final com.ojtime.web.discussion.mapper.DiscussionMapper discussionMapper;
@@ -41,7 +44,9 @@ public class ReplyReviewService {
                               com.ojtime.web.notify.ReplyNotifier notifier,
                               DiscussionSupport support,
                               com.ojtime.web.discussion.mapper.DiscussionMapper discussionMapper,
-                              AccountReviewHistory reviewHistory) {
+                              AccountReviewHistory reviewHistory,
+                          com.ojtime.web.clazz.CampusScope campusScope) {
+        this.campusScope = campusScope;
         this.replyMapper = replyMapper;
         this.notifier = notifier;
         this.support = support;
@@ -55,11 +60,18 @@ public class ReplyReviewService {
      * @param status  pending / rejected / approved / all
      */
     public Map<String, Object> list(String status, long page, long size) {
-        PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可查看审核队列");
+        CurrentUser rvCu = PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可查看审核队列");
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), 100);
 
         LambdaQueryWrapper<DiscussionReply> qw = new LambdaQueryWrapper<>();
+        // 多校区改造 R6d：校区级审核人只看本校区学生的回复
+        if (campusScope.needsCampusFilter(rvCu, PermKeys.DISCUSS_MODERATE_SCHOOL)) {
+            Long own = campusScope.campusIdOf(rvCu);
+            if (own != null) {
+                qw.apply("author_id IN (SELECT id FROM users WHERE campus_id = {0})", own);
+            }
+        }
         qw.and(w -> w.eq(DiscussionReply::getDeleted, false)
                 .or().eq(DiscussionReply::getReviewStatus, "rejected"));
         String st = status == null ? "pending" : status.trim().toLowerCase();
@@ -162,8 +174,11 @@ public class ReplyReviewService {
     /** 通过：内容对外显示，并站内信告知作者。 */
     @Transactional
     public void approve(Long replyId) {
-        PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核内容");
+        CurrentUser apCu = PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核内容");
         DiscussionReply r = requireReply(replyId);
+        if (!campusScope.coversAuthor(apCu, r.getAuthorId(), PermKeys.DISCUSS_MODERATE_SCHOOL)) {
+            throw new AccessDeniedException("无权审核其他校区学生的内容");
+        }
         boolean wasPending = !"approved".equals(r.getReviewStatus());
         OffsetDateTime reviewedAt = OffsetDateTime.now();
         updateStatus(replyId, "approved", reviewedAt);
@@ -184,12 +199,15 @@ public class ReplyReviewService {
      */
     @Transactional
     public void reject(Long replyId, String reason) {
-        PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核内容");
+        CurrentUser rjCu = PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核内容");
         String reviewReason = reason == null ? "" : reason.trim();
         if (reviewReason.isEmpty() || reviewReason.length() > 500) {
             throw new IllegalArgumentException("请填写 1 至 500 字的驳回原因");
         }
         DiscussionReply r = requireReply(replyId);
+        if (!campusScope.coversAuthor(rjCu, r.getAuthorId(), PermKeys.DISCUSS_MODERATE_SCHOOL)) {
+            throw new AccessDeniedException("无权审核其他校区学生的内容");
+        }
         OffsetDateTime reviewedAt = OffsetDateTime.now();
         replyMapper.update(null, new LambdaUpdateWrapper<DiscussionReply>()
                 .eq(DiscussionReply::getId, replyId)

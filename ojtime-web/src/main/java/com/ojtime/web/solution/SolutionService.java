@@ -80,6 +80,7 @@ public class SolutionService {
     private static final String STATUS_REJECTED = Solution.STATUS_REJECTED;
 
     private final SolutionMapper solutionMapper;
+    private final com.ojtime.web.clazz.CampusScope campusScope;
     private final UserMapper userMapper;
     private final ProblemMapper problemMapper;
     /** 学生发题解前校验 AC 门槛用（2026-11-11）。 */
@@ -104,7 +105,9 @@ public class SolutionService {
                           PageViewService pageViewService,
                           RoleService roleService,
                           RealnameMasker realnameMasker,
-                          OiContestGuard oiContestGuard, ApplicationEventPublisher events) {
+                          OiContestGuard oiContestGuard, ApplicationEventPublisher events,
+                          com.ojtime.web.clazz.CampusScope campusScope) {
+        this.campusScope = campusScope;
         this.solutionMapper = solutionMapper;
         this.userMapper = userMapper;
         this.problemMapper = problemMapper;
@@ -152,9 +155,16 @@ public class SolutionService {
         }
 
         boolean mod = PermissionService.has(me, PermKeys.SOLUTION_MODERATE);
+        boolean campusLimited = mod && campusScope.needsCampusFilter(me, PermKeys.SOLUTION_MODERATE_SCHOOL);
 
         LambdaQueryWrapper<Solution> qw = new LambdaQueryWrapper<>();
         qw.eq(Solution::getDeleted, false);
+        if (campusLimited) {
+            Long own = campusScope.campusIdOf(me);
+            if (own != null) {
+                qw.apply("author_id IN (SELECT id FROM users WHERE campus_id = {0})", own);
+            }
+        }
         if (problemId == null && me != null && oiContestGuard.shouldBlind()) {
             qw.notInSql(Solution::getProblemId,"select problem_id from journey_waiting_for_attempt(" + me.id() + ")");
         }
@@ -422,6 +432,9 @@ public class SolutionService {
         if (sol == null || Boolean.TRUE.equals(sol.getDeleted())) {
             throw new ResourceNotFoundException("题解不存在: id=" + id);
         }
+        if (!campusScope.coversAuthor(cu, sol.getAuthorId(), PermKeys.SOLUTION_MODERATE_SCHOOL)) {
+            throw new AccessDeniedException("无权审核其他校区学生的题解");
+        }
         if (expectedVersion != null && !expectedVersion.equals(reviewVersion(sol))) {
             throw new IllegalArgumentException("题解内容或审核状态已更新，请重新查看后再审核");
         }
@@ -462,10 +475,17 @@ public class SolutionService {
 
     /** 待审题解数量（需 solution.moderate）。 */
     public long pendingCount() {
-        PermissionService.require(PermKeys.SOLUTION_MODERATE, "仅教师及以上可查看待审题解");
-        Long n = solutionMapper.selectCount(new LambdaQueryWrapper<Solution>()
+        CurrentUser pcCu = PermissionService.require(PermKeys.SOLUTION_MODERATE, "仅教师及以上可查看待审题解");
+        LambdaQueryWrapper<Solution> pcQw = new LambdaQueryWrapper<Solution>()
                 .eq(Solution::getDeleted, false)
-                .eq(Solution::getStatus, STATUS_PENDING));
+                .eq(Solution::getStatus, STATUS_PENDING);
+        if (campusScope.needsCampusFilter(pcCu, PermKeys.SOLUTION_MODERATE_SCHOOL)) {
+            Long own = campusScope.campusIdOf(pcCu);
+            if (own != null) {
+                pcQw.apply("author_id IN (SELECT id FROM users WHERE campus_id = {0})", own);
+            }
+        }
+        Long n = solutionMapper.selectCount(pcQw);
         return n == null ? 0L : n;
     }
 
@@ -514,6 +534,9 @@ public class SolutionService {
         if (sol == null) {
             throw new ResourceNotFoundException("题解不存在: id=" + id);
         }
+        if (!campusScope.coversAuthor(cu, sol.getAuthorId(), PermKeys.SOLUTION_MODERATE_SCHOOL)) {
+            throw new AccessDeniedException("无权处理其他校区学生的题解");
+        }
         ContentVersionVO target = versionService.get(ContentTypes.SOLUTION, id, versionNo);
         if (target == null) {
             throw new ResourceNotFoundException("历史版本不存在: v" + versionNo);
@@ -539,7 +562,8 @@ public class SolutionService {
         if (sol == null) {
             throw new ResourceNotFoundException("题解不存在: id=" + id);
         }
-        boolean mod = PermissionService.has(cu, PermKeys.SOLUTION_MODERATE);
+        boolean mod = PermissionService.has(cu, PermKeys.SOLUTION_MODERATE)
+                && campusScope.coversAuthor(cu, sol.getAuthorId(), PermKeys.SOLUTION_MODERATE_SCHOOL);
         if (Boolean.TRUE.equals(sol.getDeleted())) {
             if (!mod) {
                 throw new ResourceNotFoundException("题解不存在: id=" + id);

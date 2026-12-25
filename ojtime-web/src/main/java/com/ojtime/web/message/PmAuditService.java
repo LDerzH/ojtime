@@ -1,5 +1,7 @@
 package com.ojtime.web.message;
 
+import org.springframework.security.access.AccessDeniedException;
+import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.live.LiveUpdates;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -58,6 +60,7 @@ public class PmAuditService {
     });
 
     private final MessageMapper messageMapper;
+    private final com.ojtime.web.clazz.CampusScope campusScope;
     private final UserMapper userMapper;
     private final CloudAuditSettings settings;
     private final LiveUpdates live;
@@ -66,7 +69,9 @@ public class PmAuditService {
     private final TransactionTemplate transaction;
 
     public PmAuditService(MessageMapper messageMapper, UserMapper userMapper, CloudAuditSettings settings, LiveUpdates live,
-                          AccountReviewHistory reviewHistory, PlatformTransactionManager transactionManager) {
+                          AccountReviewHistory reviewHistory, PlatformTransactionManager transactionManager,
+                          com.ojtime.web.clazz.CampusScope campusScope) {
+        this.campusScope = campusScope;
         this.messageMapper = messageMapper;
         this.userMapper = userMapper;
         this.settings = settings;
@@ -169,11 +174,18 @@ public class PmAuditService {
 
     /** 复审队列列表。status: pending / rejected / approved / aiApproved / all */
     public Map<String, Object> list(String status, long page, long size) {
-        PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可查看审核队列");
+        CurrentUser pmCu = PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可查看审核队列");
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), 100);
 
         LambdaQueryWrapper<Message> qw = new LambdaQueryWrapper<>();
+        // 多校区改造 R6d：校区级审核人只看本校区学生发出的私信
+        if (campusScope.needsCampusFilter(pmCu, PermKeys.DISCUSS_MODERATE_SCHOOL)) {
+            Long own = campusScope.campusIdOf(pmCu);
+            if (own != null) {
+                qw.apply("from_id IN (SELECT id FROM users WHERE campus_id = {0})", own);
+            }
+        }
         qw.isNull(Message::getDeletedAt);
         String st = status == null ? "pending" : status.trim().toLowerCase();
         if ("aiapproved".equals(st)) {
@@ -239,8 +251,11 @@ public class PmAuditService {
     /** 通过：消息正常投递给收件人。 */
     @Transactional
     public void approve(Long messageId) {
-        PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核私信");
+        CurrentUser pmApCu = PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核私信");
         Message m = requireMessage(messageId);
+        if (!campusScope.coversAuthor(pmApCu, m.getFromId(), PermKeys.DISCUSS_MODERATE_SCHOOL)) {
+            throw new AccessDeniedException("无权审核其他校区学生的私信");
+        }
         OffsetDateTime reviewedAt = OffsetDateTime.now();
         messageMapper.update(null, new LambdaUpdateWrapper<Message>()
                 .eq(Message::getId, messageId)
@@ -259,12 +274,15 @@ public class PmAuditService {
      */
     @Transactional
     public void reject(Long messageId, String reason) {
-        PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核私信");
+        CurrentUser pmRjCu = PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核私信");
         String reviewReason = reason == null ? "" : reason.trim();
         if (reviewReason.isEmpty() || reviewReason.length() > 500) {
             throw new IllegalArgumentException("请填写 1 至 500 字的驳回原因");
         }
         Message m = requireMessage(messageId);
+        if (!campusScope.coversAuthor(pmRjCu, m.getFromId(), PermKeys.DISCUSS_MODERATE_SCHOOL)) {
+            throw new AccessDeniedException("无权审核其他校区学生的私信");
+        }
         OffsetDateTime reviewedAt = OffsetDateTime.now();
         messageMapper.update(null, new LambdaUpdateWrapper<Message>()
                 .eq(Message::getId, messageId)
