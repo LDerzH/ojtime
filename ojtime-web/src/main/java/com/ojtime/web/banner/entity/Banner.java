@@ -35,6 +35,9 @@ public class Banner {
     /** 是否启用（false=隐藏，公开接口不返回） */
     private Boolean enabled;
 
+    /** 校区 id（多校区改造 P3b）：NULL = 全校可见 */
+    private Long campusId;
+
     /** 上线时间（可空；为空表示不限开始，公开接口立即可见） */
     private OffsetDateTime startAt;
 

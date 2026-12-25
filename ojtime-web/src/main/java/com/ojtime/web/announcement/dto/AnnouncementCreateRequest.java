@@ -9,6 +9,9 @@ import lombok.Data;
 public class AnnouncementCreateRequest {
 
     /** 标题，必填（≤200 字符） */
+    /** 校区 id（可选；NULL = 全校公告，需校级权限） */
+    private Long campusId;
+
     private String title;
 
     /** 正文（markdown），可选 */

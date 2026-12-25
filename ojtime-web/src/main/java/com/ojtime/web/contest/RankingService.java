@@ -124,6 +124,15 @@ public class RankingService {
     }
 
     public RankingVO ranking(Long contestId) {
+        return ranking(contestId, null);
+    }
+
+    /**
+     * 榜单（可按校区筛选，多校区改造 P3b）。
+     *
+     * @param campusId 可选：只看该校区的参赛者（校区榜）；null = 总榜
+     */
+    public RankingVO ranking(Long contestId, Long campusId) {
         Contest contest = contestService.requireVisible(contestId);
         // 榜单仅对立 staff 或参赛者本人可见，避免游客/非参赛学生围观
         CurrentUser viewer = AuthUtils.currentUser();
@@ -133,7 +142,7 @@ public class RankingService {
             throw new org.springframework.security.access.AccessDeniedException(
                     "无权查看该比赛的榜单");
         }
-        return computeRanking(contest, true, false);
+        return computeRanking(contest, true, false, campusId);
     }
 
     /**
@@ -144,15 +153,16 @@ public class RankingService {
         if (contest == null || Boolean.TRUE.equals(contest.getDeleted())) {
             throw new ResourceNotFoundException("比赛不存在: id=" + contestId);
         }
-        return computeRanking(contest, false, false);
+        return computeRanking(contest, false, false, null);
     }
 
     /** 学情分析包含不计榜的参赛者，调用方负责鉴权。 */
     public RankingVO rankingForAnalysis(Contest contest) {
-        return computeRanking(contest, false, true);
+        return computeRanking(contest, false, true, null);
     }
 
-    private RankingVO computeRanking(Contest contest, boolean allowFreeze, boolean includeUnranked) {
+    private RankingVO computeRanking(Contest contest, boolean allowFreeze, boolean includeUnranked,
+                                     Long campusFilter) {
         Long contestId = contest.getId();
         // 作业（homework）没有「赛制」概念：一律按分计分（OI 口径，统计各测试点实得分数），
         // 不受 contest.rule 字段影响；比赛（contest）仍按 rule 区分 ACM / OI / IOI / LEDO。
@@ -250,6 +260,13 @@ public class RankingService {
         if (contest.isStudentHomework()) userIds.retainAll(invitedUserIds);
 
         Map<Long, User> userMap = loadUserMap(userIds);
+        // 校区榜（P3b）：只保留指定校区的参赛者
+        if (campusFilter != null) {
+            userIds.removeIf(uid -> {
+                User u = userMap.get(uid);
+                return u == null || !campusFilter.equals(u.getCampusId());
+            });
+        }
         Map<Long, Problem> problemMap = loadProblemMap(cps);
         Map<Long, Integer> problemMaxMap = loadProblemMaxMap(problemMap);        OffsetDateTime base = resolveBase(contest, records);
 

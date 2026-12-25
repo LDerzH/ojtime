@@ -206,6 +206,15 @@ public class TrainingService {
 
     @Audit(action = "training.create", targetType = "training")
     @Transactional
+    /** 当前用户所属校区（多校区改造 P3b）。 */
+    private Long campusIdOf(CurrentUser cu) {
+        if (cu == null) {
+            return null;
+        }
+        var u = userMapper.selectById(cu.id());
+        return u == null ? null : u.getCampusId();
+    }
+
     public TrainingDetailVO create(TrainingCreateRequest req) {
         CurrentUser cu = AuthUtils.requireUser();
 
@@ -234,6 +243,7 @@ public class TrainingService {
         training.setTitle(title);
         training.setDescription(req.getDescription());
         training.setOwnerId(cu.id());
+        training.setCampusId(campusIdOf(cu));
         training.setVisibility(visibility);
         training.setIsPublic(isPublic);
         training.setClazzId(clazzId);

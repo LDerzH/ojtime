@@ -364,6 +364,8 @@ public class RecordService {
         if (!PermissionService.has(user, PermKeys.RECORD_SCORE_MANAGE)
                 || !PermissionService.has(user, PermKeys.RECORD_VIEW_STAFF)) return false;
         if (user.hasPermission(PermKeys.IDENTITY_ADMIN)) return true;
+        // 校级（record.view.school）可跨校区改分（多校区改造 P3b）
+        if (campusScope.canCross(user, PermKeys.RECORD_VIEW_SCHOOL)) return true;
         if (record.getContestId() == null) return false;
         Contest contest = contestService.findByIdOrNull(record.getContestId());
         if (contest == null || Boolean.TRUE.equals(contest.getDeleted())) return false;

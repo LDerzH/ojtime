@@ -25,6 +25,9 @@ public class Training {
 
     private Long ownerId;
 
+    /** 校区 id（多校区改造 P3b）：创建人所属校区 */
+    private Long campusId;
+
     /** true=全体可见 / false=非全体（下发班级或仅自己） */
     private Boolean isPublic;
 

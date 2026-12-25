@@ -59,6 +59,9 @@ public class ContestCreateRequest {
     /** 作业布置方式：class（默认）或 students，发布后固定。 */
     private String homeworkAudience;
 
+    /** 可见范围四档（多校区改造 P3b）：clazz / campus / school / public；不传按默认规则推导 */
+    private String audience;
+
     /** 按学生布置时指定的用户 ID。 */
     private List<Long> participantIds;
 

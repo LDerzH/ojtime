@@ -162,8 +162,9 @@ public class ContestController {
      * GET /api/contests/{id}/ranking 榜单（ACM 罚时 / OI 总分）。
      */
     @GetMapping("/{id}/ranking")
-    public ApiResult<RankingVO> ranking(@PathVariable Long id) {
-        return ApiResult.ok(rankingService.ranking(id));
+    public ApiResult<RankingVO> ranking(@PathVariable Long id,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) Long campusId) {
+        return ApiResult.ok(rankingService.ranking(id, campusId));
     }
 
     /**

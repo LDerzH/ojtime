@@ -818,15 +818,16 @@ public class AntiAiService {
             if (violation.getContestId() != null) {
                 cancelContestRecords(userId, violation.getContestId());
             }
-            Long ownerId = siteOwnerId();
-            if (ownerId != null) {
+            // 多校区改造 P3b：L4 转人工不再只发给站长，改为「站长 + 校级管理员 + 该生所在校区的教师」
+            List<Long> recipients = escalationRecipients(userId);
+            if (!recipients.isEmpty()) {
                 ForceNoticeCreateRequest o = new ForceNoticeCreateRequest();
                 o.setTitle("AI 作弊升级待处理");
                 o.setContent("用户 " + username + "（uid=" + userId + "）已达到 AI 作弊升级 L4（转人工）。"
                         + (violation.getContestId() != null ? "已取消其本场比赛中尚未取消的提交（可在 AI 作弊记录中撤销恢复）。" : "")
                         + "是否停权/调整角色请人工复核后手动执行。");
                 o.setTargetType("user");
-                o.setTargetIds(List.of(ownerId));
+                o.setTargetIds(recipients);
                 o.setLevel("urgent");
                 forceNotices.createAsSystem(o, null);
             }
@@ -886,6 +887,39 @@ public class AntiAiService {
             log.warn("查询班主任失败：clazz={} err={}", clazzIds, e.toString());
             return List.of();
         }
+    }
+
+    /**
+     * L4 转人工的通知对象（多校区改造 P3b）：站长 + 持 antiai.revoke 的校级人员 + 该生校区的教师。
+     */
+    private List<Long> escalationRecipients(Long userId) {
+        java.util.LinkedHashSet<Long> out = new java.util.LinkedHashSet<>();
+        Long ownerId = siteOwnerId();
+        if (ownerId != null) {
+            out.add(ownerId);
+        }
+        if (jdbcTemplate == null) {
+            return new ArrayList<>(out);
+        }
+        try {
+            out.addAll(jdbcTemplate.queryForList(
+                    "SELECT DISTINCT u.id FROM users u JOIN user_role ur ON ur.user_id = u.id "
+                            + "JOIN role r ON r.id = ur.role_id "
+                            + "WHERE u.status = 0 AND r.permissions::jsonb ? 'antiai.revoke'", Long.class));
+        } catch (Exception e) {
+            log.warn("查询校级处理人失败：err={}", e.toString());
+        }
+        try {
+            out.addAll(jdbcTemplate.queryForList(
+                    "SELECT DISTINCT u.id FROM users u JOIN user_role ur ON ur.user_id = u.id "
+                            + "JOIN role r ON r.id = ur.role_id "
+                            + "WHERE u.status = 0 AND r.permissions::jsonb ? 'antiai.view' "
+                            + "AND u.campus_id = (SELECT campus_id FROM users WHERE id = ?)", Long.class, userId));
+        } catch (Exception e) {
+            log.warn("查询校区处理人失败：err={}", e.toString());
+        }
+        out.remove(null);
+        return new ArrayList<>(out);
     }
 
     /** 站长（users.is_owner）id。 */
