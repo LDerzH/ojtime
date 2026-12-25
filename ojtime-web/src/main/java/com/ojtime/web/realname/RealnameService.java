@@ -31,6 +31,7 @@ import com.ojtime.web.role.RoleService;
 import com.ojtime.web.role.UserRoleService;
 import com.ojtime.web.role.entity.UserRole;
 import com.ojtime.web.role.mapper.UserRoleMapper;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -75,6 +76,7 @@ public class RealnameService {
     private final RealnameSettings realnameSettings;
     private final GradeService gradeService;
     private final AccountReviewHistory reviewHistory;
+    private final com.ojtime.web.clazz.CampusScope campusScope;
 
     public RealnameService(UserMapper userMapper,
                            ClazzMapper clazzMapper,
@@ -84,7 +86,8 @@ public class RealnameService {
                            RoleService roleService,
                            RealnameSettings realnameSettings,
                            GradeService gradeService,
-                           AccountReviewHistory reviewHistory) {
+                           AccountReviewHistory reviewHistory,
+                           com.ojtime.web.clazz.CampusScope campusScope) {
         this.userMapper = userMapper;
         this.clazzMapper = clazzMapper;
         this.clazzMemberMapper = clazzMemberMapper;
@@ -94,6 +97,7 @@ public class RealnameService {
         this.realnameSettings = realnameSettings;
         this.gradeService = gradeService;
         this.reviewHistory = reviewHistory;
+        this.campusScope = campusScope;
     }
 
     // ==================================================================
@@ -146,8 +150,19 @@ public class RealnameService {
         }
         Long clazzId = validateClazz(req.getClazzId());
 
+        // 校区（多校区改造 P2）：所填班级必须与本人校区一致；本人还没校区时按所填班级的校区落库
+        Long clazzCampusId = null;
+        if (clazzId != null) {
+            Clazz cc = clazzMapper.selectById(clazzId);
+            clazzCampusId = cc == null ? null : cc.getCampusId();
+        }
+        if (u.getCampusId() != null && clazzCampusId != null && !u.getCampusId().equals(clazzCampusId)) {
+            throw new IllegalArgumentException("所选班级不属于你所在的校区");
+        }
+        Long userCampusId = u.getCampusId() != null ? u.getCampusId() : clazzCampusId;
+
         OffsetDateTime now = OffsetDateTime.now();
-        userMapper.update(null, new LambdaUpdateWrapper<User>()
+        LambdaUpdateWrapper<User> submitUw = new LambdaUpdateWrapper<User>()
                 .eq(User::getId, u.getId())
                 .set(User::getRealname, realname)
                 .set(User::getGradeId, gradeId)
@@ -155,7 +170,11 @@ public class RealnameService {
                 .set(User::getRealnameSubmitAt, now)
                 .set(User::getRealnameReviewBy, null)
                 .set(User::getRealnameReviewAt, null)
-                .set(User::getRealnameRejectReason, null));
+                .set(User::getRealnameRejectReason, null);
+        if (u.getCampusId() == null && userCampusId != null) {
+            submitUw.set(User::getCampusId, userCampusId);
+        }
+        userMapper.update(null, submitUw);
 
         if (clazzId != null) {
             addMembershipQuietly(clazzId, u.getId());
@@ -170,12 +189,17 @@ public class RealnameService {
 
     /** 待审实名分页列表（需 realname.review）。 */
     public RealnamePendingPageVO pending(long page, long size, String keyword) {
-        requireReview();
+        CurrentUser cu = requireReview();
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
 
         LambdaQueryWrapper<User> qw = new LambdaQueryWrapper<>();
         qw.eq(User::getRealnameStatus, RealnameStatus.PENDING);
+        // 校区（多校区改造 P2）：校区级审核人只看本校区；校级（realname.review.school）看全部
+        Long scope = campusScope.resolve(cu, null, PermKeys.REALNAME_REVIEW_SCHOOL);
+        if (scope != null) {
+            qw.eq(User::getCampusId, scope);
+        }
         if (keyword != null && !keyword.isBlank()) {
             String kw = keyword.trim();
             qw.and(w -> w.apply("lower(username) LIKE lower({0})", "%" + kw + "%")
@@ -214,6 +238,7 @@ public class RealnameService {
     public RealnameMeVO approve(Long userId, RealnameReviewRequest req) {
         CurrentUser cu = requireReview();
         User u = requireUserForReview(userId);
+        assertReviewScope(cu, u);
         AuditContext.before(u);
         AuditContext.targetName(u.getUsername());
         if (nz(u.getRealnameStatus()) != RealnameStatus.PENDING) {
@@ -254,6 +279,7 @@ public class RealnameService {
     public RealnameMeVO reject(Long userId, RealnameReviewRequest req) {
         CurrentUser cu = requireReview();
         User u = requireUserForReview(userId);
+        assertReviewScope(cu, u);
         AuditContext.before(u);
         AuditContext.targetName(u.getUsername());
         if (nz(u.getRealnameStatus()) != RealnameStatus.PENDING) {
@@ -460,6 +486,21 @@ public class RealnameService {
         applyStatusRole(userId, RealnameStatus.APPROVED);
         reviewHistory.record(userId, "realname", "fill", null, reviewedAt);
         return meOf(userId, cu);
+    }
+
+    /**
+     * 审核范围（多校区改造 P2）：校级（realname.review.school）= 全部校区；
+     * 校区级 = 本校区。任一方未设置校区时暂不拦（存量兼容）。
+     */
+    private void assertReviewScope(CurrentUser cu, User target) {
+        if (campusScope.canCross(cu, PermKeys.REALNAME_REVIEW_SCHOOL)) {
+            return;
+        }
+        Long own = campusScope.campusIdOf(cu);
+        Long tgt = target.getCampusId();
+        if (own != null && tgt != null && !own.equals(tgt)) {
+            throw new AccessDeniedException("无权审核其他校区的实名申请");
+        }
     }
 
     /** 校验实名审核权限点（未实名者不具备 → 403）。返回当前审核人。 */

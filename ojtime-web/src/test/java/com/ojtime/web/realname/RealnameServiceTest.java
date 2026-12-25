@@ -76,7 +76,8 @@ class RealnameServiceTest {
         gradeService = mock(GradeService.class);
         service = new RealnameService(userMapper, clazzMapper, clazzMemberMapper,
                 userRoleMapper, userRoleService, roleService, realnameSettings, gradeService,
-                mock(com.ojtime.web.moderation.AccountReviewHistory.class));
+                mock(com.ojtime.web.moderation.AccountReviewHistory.class),
+                mock(com.ojtime.web.clazz.CampusScope.class));
 
         // 通用宽松桩
         lenient().when(clazzMemberMapper.selectList(any())).thenReturn(List.of());
