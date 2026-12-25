@@ -59,13 +59,16 @@ public class CoinService {
     /** 比赛内首 AC 待发放哇点（赛后结算） */
     private final CoinPendingAwardMapper coinPendingAwardMapper;
 
+    private final com.ojtime.web.clazz.CampusScope campusScope;
+
     public CoinService(UserMapper userMapper,
                        CoinTransactionMapper coinTransactionMapper,
                        CoinFirstAcMapper coinFirstAcMapper,
                        ProblemMapper problemMapper,
                        SystemSettingService systemSettingService,
                        RealnameMasker realnameMasker,
-                       CoinPendingAwardMapper coinPendingAwardMapper) {
+                       CoinPendingAwardMapper coinPendingAwardMapper,
+                       com.ojtime.web.clazz.CampusScope campusScope) {
         this.userMapper = userMapper;
         this.coinTransactionMapper = coinTransactionMapper;
         this.coinFirstAcMapper = coinFirstAcMapper;
@@ -73,6 +76,7 @@ public class CoinService {
         this.systemSettingService = systemSettingService;
         this.realnameMasker = realnameMasker;
         this.coinPendingAwardMapper = coinPendingAwardMapper;
+        this.campusScope = campusScope;
     }
 
     /**
@@ -350,6 +354,12 @@ public class CoinService {
     @Transactional
     public long adjust(Long userId, int amount, String reason, Long operatorId, Boolean countTotal) {
         requireAdmin();
+        // 多校区改造 R6c：校区级只能调整本校区学生（校级 coin.adjust.school 可跨校区）
+        User target = userMapper.selectById(userId);
+        if (target != null && !campusScope.withinCampus(com.ojtime.web.auth.AuthUtils.requireUser(),
+                target.getCampusId(), PermKeys.COIN_ADJUST_SCHOOL)) {
+            throw new org.springframework.security.access.AccessDeniedException("无权调整其他校区学生的哇点");
+        }
         return applyAdjust(userId, amount, reason, operatorId, countTotal);
     }
 
@@ -412,6 +422,12 @@ public class CoinService {
             User user = findByUsername(username);
             if (user == null) {
                 result.getMessages().add("用户不存在: " + username);
+                continue;
+            }
+            // 多校区改造 R6c：校区级只能给本校区学生发币
+            if (!campusScope.withinCampus(com.ojtime.web.auth.AuthUtils.currentUser(),
+                    user.getCampusId(), PermKeys.COIN_BATCH_SCHOOL)) {
+                result.getMessages().add("非本校区用户，已跳过: " + username);
                 continue;
             }
             String appliedReason = reason.isEmpty() ? "批量发币" : reason;

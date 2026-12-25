@@ -54,6 +54,7 @@ public class StatsService {
     private final TrainingMapper trainingMapper;
     private final UserMapper userMapper;
     private final ClazzService clazzService;
+    private final com.ojtime.web.clazz.CampusScope campusScope;
 
     private final RealnameMasker realnameMasker;
 
@@ -64,7 +65,8 @@ public class StatsService {
                         ClazzMemberMapper clazzMemberMapper,
                         TrainingMapper trainingMapper,
                         UserMapper userMapper,
-                        ClazzService clazzService) {
+                        ClazzService clazzService,
+                        com.ojtime.web.clazz.CampusScope campusScope) {
 
         this.realnameMasker = realnameMasker;
         this.statsMapper = statsMapper;
@@ -73,6 +75,7 @@ public class StatsService {
         this.trainingMapper = trainingMapper;
         this.userMapper = userMapper;
         this.clazzService = clazzService;
+        this.campusScope = campusScope;
     }
 
     // ------------------------------------------------------------------
@@ -166,8 +169,9 @@ public class StatsService {
         if (clazz == null || Boolean.TRUE.equals(clazz.getDeleted())) {
             throw new ResourceNotFoundException("班级不存在: id=" + clazzId);
         }
-        if (PermissionService.has(cu, PermKeys.CLAZZ_EDIT_ANY)) {
-            return; // 管理员
+        if (PermissionService.has(cu, PermKeys.CLAZZ_EDIT_ANY)
+                && campusScope.withinCampus(cu, clazz.getCampusId(), PermKeys.CLAZZ_EDIT_SCHOOL)) {
+            return; // 校区级管理员（本校区）/ 校级管理员（跨校区）
         }
         if (clazz.getOwnerId() != null && clazz.getOwnerId().equals(cu.id())) {
             return; // 班级创建者
@@ -190,8 +194,9 @@ public class StatsService {
         if (t == null || Boolean.TRUE.equals(t.getDeleted())) {
             throw new ResourceNotFoundException("训练题单不存在: id=" + trainingId);
         }
-        if (PermissionService.has(cu, PermKeys.TRAINING_EDIT_ANY)) {
-            return; // 管理员
+        if (PermissionService.has(cu, PermKeys.TRAINING_EDIT_ANY)
+                && campusScope.withinCampus(cu, t.getCampusId(), PermKeys.TRAINING_EDIT_SCHOOL)) {
+            return; // 校区级 / 校级管理员
         }
         if (Boolean.TRUE.equals(t.getIsPublic())) {
             return; // 全体可见
@@ -209,8 +214,9 @@ public class StatsService {
         if (userId == null) {
             throw new IllegalArgumentException("userId 不能为空");
         }
-        if (PermissionService.has(cu, PermKeys.CLAZZ_EDIT_ANY)) {
-            return; // 管理员任意
+        if (PermissionService.has(cu, PermKeys.CLAZZ_EDIT_ANY)
+                && campusScope.withinCampus(cu, campusScope.campusIdOf(userId), PermKeys.CLAZZ_EDIT_SCHOOL)) {
+            return; // 管理员（限本校区，除非校级）
         }
         if (userId.equals(cu.id())) {
             return; // 本人

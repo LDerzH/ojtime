@@ -43,8 +43,9 @@ public class GradeController {
 
     /** GET /api/grades 启用中的年级（下拉用）。 */
     @GetMapping("/api/grades")
-    public ApiResult<List<GradeVO>> listEnabled() {
-        return ApiResult.ok(gradeService.listEnabled());
+    public ApiResult<List<GradeVO>> listEnabled(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) Long campusId) {
+        return ApiResult.ok(gradeService.listEnabled(campusId));
     }
 
     /**
@@ -59,8 +60,9 @@ public class GradeController {
 
     /** GET /api/admin/grades 全部年级（管理页）。 */
     @GetMapping("/api/admin/grades")
-    public ApiResult<List<GradeVO>> listAll() {
-        return ApiResult.ok(gradeService.listAll());
+    public ApiResult<List<GradeVO>> listAll(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) Long campusId) {
+        return ApiResult.ok(gradeService.listAll(campusId));
     }
 
     /** POST /api/admin/grades 新建年级。 */

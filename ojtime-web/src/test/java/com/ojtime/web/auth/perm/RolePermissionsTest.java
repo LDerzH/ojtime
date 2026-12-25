@@ -32,7 +32,7 @@ class RolePermissionsTest {
     @Test
     void 教师持有教学权限但不能管理首页工具或修改规划状态() {
         Set<String> teacher = RolePermissions.of(10);
-        assertEquals(73, teacher.size());
+        assertEquals(75, teacher.size());
         assertTrue(teacher.containsAll(Set.of(PermKeys.PLAN_KP_MANAGE, PermKeys.PLAN_LABEL_MANAGE,
                 PermKeys.PLAN_TEACH_MANAGE, PermKeys.PLAN_BOARD_VIEW)));
         assertFalse(teacher.contains(PermKeys.PLAN_STATE_MANAGE));

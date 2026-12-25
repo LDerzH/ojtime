@@ -7,8 +7,9 @@ import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { getMyRealname, submitRealname } from '@/api/realname'
 import { listEnabledGrades, listClassesByGrade } from '@/api/grade'
+import { listEnabledCampuses } from '@/api/campus'
 import { useUserStore } from '@/stores/user'
-import type { ClazzBriefVO, GradeVO, RealnameMeVO, RealnameStatusCode } from '@/types/api'
+import type { CampusVO, ClazzBriefVO, GradeVO, RealnameMeVO, RealnameStatusCode } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { limitOf } from '@/composables/useContentLimits'
 
@@ -28,6 +29,8 @@ const userStore = useUserStore()
 const loading = ref(false)
 const me = ref<RealnameMeVO | null>(null)
 
+// 校区（多校区改造 R5）：校区 → 年级 → 班级 三级联动
+const campuses = ref<CampusVO[]>([])
 const grades = ref<GradeVO[]>([])
 const classes = ref<ClazzBriefVO[]>([])
 
@@ -36,12 +39,14 @@ const formRef = ref<FormInstance>()
 
 const form = reactive({
   realname: '',
+  campusId: undefined as number | undefined,
   gradeId: undefined as number | undefined,
   clazzId: undefined as number | undefined,
 })
 
 const rules: FormRules = {
   realname: [{ required: true, message: '请填写真实姓名', trigger: 'blur' }],
+  campusId: [{ required: true, message: '请选择校区', trigger: 'change' }],
   gradeId: [{ required: true, message: '请选择年级', trigger: 'change' }],
 }
 
@@ -80,12 +85,29 @@ async function loadMe() {
   }
 }
 
+async function loadCampuses() {
+  try {
+    campuses.value = await listEnabledCampuses()
+  } catch {
+    campuses.value = []
+  }
+}
+
+/** 年级下拉：按已选校区过滤（多校区改造 R5） */
 async function loadGrades() {
   try {
-    grades.value = await listEnabledGrades()
+    grades.value = await listEnabledGrades(form.campusId)
   } catch {
     grades.value = []
   }
+}
+
+/** 换校区：清空年级 / 班级并重新加载年级 */
+function onCampusChange() {
+  form.gradeId = undefined
+  form.clazzId = undefined
+  classes.value = []
+  void loadGrades()
 }
 
 /**
@@ -124,6 +146,7 @@ async function handleSubmit() {
   try {
     const data = await submitRealname({
       realname: form.realname.trim(),
+      campusId: form.campusId,
       gradeId: form.gradeId,
       clazzId: form.clazzId ?? null,
     })
@@ -154,7 +177,12 @@ async function refreshUserStatus() {
 }
 
 onMounted(async () => {
-  await Promise.all([loadMe(), loadGrades()])
+  await Promise.all([loadMe(), loadCampuses()])
+  // 只有一个校区时自动选中（与单校区时代的体验一致）
+  if (form.campusId == null && campuses.value.length === 1) {
+    form.campusId = campuses.value[0].id
+  }
+  await loadGrades()
   // 回填年级时联动加载该年级的教学班
   await loadClassesForGrade(form.gradeId)
 })
@@ -222,8 +250,25 @@ onMounted(async () => {
         <el-form-item label="真实姓名" prop="realname">
           <el-input v-model="form.realname" placeholder="请输入真实姓名" :maxlength="realnameMax" show-word-limit />
         </el-form-item>
+        <el-form-item label="校区" prop="campusId">
+          <el-select
+            v-model="form.campusId"
+            placeholder="请选择校区"
+            class="w-full"
+            @change="onCampusChange"
+          >
+            <el-option v-for="c in campuses" :key="c.id" :label="c.name" :value="c.id" />
+          </el-select>
+          <div v-if="!campuses.length" class="field-hint">暂无可选校区，请联系管理员配置。</div>
+        </el-form-item>
         <el-form-item label="年级" prop="gradeId">
-          <el-select v-model="form.gradeId" placeholder="请选择年级" class="w-full" @change="onGradeChange">
+          <el-select
+            v-model="form.gradeId"
+            placeholder="请选择年级"
+            class="w-full"
+            :disabled="form.campusId == null"
+            @change="onGradeChange"
+          >
             <el-option v-for="g in grades" :key="g.id" :label="g.name" :value="g.id" />
           </el-select>
           <div v-if="!grades.length" class="field-hint">暂无可选年级，请联系管理员配置年级字典。</div>

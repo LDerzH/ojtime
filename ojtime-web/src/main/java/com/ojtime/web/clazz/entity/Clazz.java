@@ -26,6 +26,9 @@ public class Clazz {
     /** 所属年级 id（阶段49；引用 grade，可空）。班级升级为「教学班」。 */
     private Long gradeId;
 
+    /** 校区 id（多校区改造 P1）：年级 / 教学班 / 用户的最外层归属 */
+    private Long campusId;
+
     private String description;
 
     private Boolean deleted;

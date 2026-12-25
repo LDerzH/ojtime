@@ -44,6 +44,9 @@ public class Problem {
 
     private Long ownerId;
 
+    /** 校区 id（多校区改造 P3）：出题人所属校区，创建时写入 */
+    private Long campusId;
+
     private Boolean isPublic;
 
     private Boolean deleted;

@@ -11,6 +11,9 @@ import java.util.List;
 @Data
 public class ContestUpdateRequest {
 
+    /** 可见范围四档（多校区改造 P3b）：clazz / campus / school / public */
+    private String audience;
+
     private String title;
 
     /** 比赛说明 / 详情正文（Markdown，阶段177） */

@@ -153,14 +153,15 @@ public class UserImportService {
         PermissionService.require(PermKeys.USER_MANAGE, "无权限批量导入用户");
         // BOM + 表头 + 说明注释 + 2 行示例（# 开头，导入时自动忽略）
         String content = "\uFEFF"
-                + "username,email,password,realname,grade,clazz\n"
+                + "username,email,password,realname,grade,clazz,campus\n"
                 + "# 说明：密码留空则使用默认密码 " + DEFAULT_PASSWORD + "（建议首次登录后修改）\n"
+                + "# campus 填校区名（如 河间校区），留空则不指定校区；grade/clazz 需属于该校区\n"
                 + "# 用户名规则：3~32 位字母 / 数字 / 下划线\n"
                 + "# 邮箱必填、全站唯一（大小写不敏感）；realname / grade / clazz 可选\n"
                 + "# realname 非空且 grade 能匹配到年级字典 → 视为已实名；grade / clazz 匹配不上会被忽略\n"
                 + "# 表头顺序随意、大小写不敏感；旧列 school 已弃用（出现会被忽略）\n"
                 + "# 以下 # 开头的示例行导入时会被自动忽略，可直接删掉后填写真实数据\n"
-                + "# zhangsan,zhangsan@example.com,,张三,高一,高一A班\n"
+                + "# zhangsan,zhangsan@example.com,,张三,高一,高一A班,河间校区\n"
                 + "# lisi,lisi@example.com,,李四,高一,高一A班\n";
         return content.getBytes(StandardCharsets.UTF_8);
     }

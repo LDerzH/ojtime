@@ -28,8 +28,11 @@ public class BannerService {
     private static final int MAX_URL_LENGTH = 512;
 
     private final BannerMapper bannerMapper;
+    private final com.ojtime.web.clazz.CampusScope campusScope;
 
-    public BannerService(BannerMapper bannerMapper) {
+    public BannerService(BannerMapper bannerMapper,
+                        com.ojtime.web.clazz.CampusScope campusScope) {
+        this.campusScope = campusScope;
         this.bannerMapper = bannerMapper;
     }
 
@@ -45,11 +48,17 @@ public class BannerService {
         // 时间窗可见性：仅返回「当前时刻处于 [startAt, endAt] 闭区间内」的横幅
         // （startAt/endAt 为空表示该侧不限；enabled 已由 SQL 过滤）。
         java.time.OffsetDateTime now = java.time.OffsetDateTime.now();
+        Long myCampus = campusScope.campusIdOf(com.ojtime.web.auth.AuthUtils.currentUser());
         List<Banner> visible = new ArrayList<>();
         for (Banner b : bannerMapper.selectList(qw)) {
-            if (Banner.visibleAt(b, now)) {
-                visible.add(b);
+            if (!Banner.visibleAt(b, now)) {
+                continue;
             }
+            // 校区（P3b）：全校横幅（campus_id IS NULL）+ 本人校区横幅
+            if (myCampus != null && b.getCampusId() != null && !myCampus.equals(b.getCampusId())) {
+                continue;
+            }
+            visible.add(b);
         }
         return toVOList(visible);
     }
@@ -84,6 +93,7 @@ public class BannerService {
         b.setEnabled(req.getEnabled() == null || req.getEnabled());
         b.setStartAt(req.getStartAt());
         b.setEndAt(req.getEndAt());
+        b.setCampusId(req.getCampusId());
         requireValidWindow(b.getStartAt(), b.getEndAt());
         bannerMapper.insert(b);
         return toVO(bannerMapper.selectById(b.getId()));
@@ -118,6 +128,9 @@ public class BannerService {
         // 后台编辑弹窗始终提交完整字段，因此不会误清其它字段的时间窗。
         b.setStartAt(req.getStartAt());
         b.setEndAt(req.getEndAt());
+        if (req.getCampusId() != null) {
+            b.setCampusId(req.getCampusId());
+        }
         requireValidWindow(b.getStartAt(), b.getEndAt());
         bannerMapper.updateById(b);
         return toVO(bannerMapper.selectById(id));

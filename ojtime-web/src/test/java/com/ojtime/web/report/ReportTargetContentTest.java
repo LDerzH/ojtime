@@ -27,7 +27,7 @@ class ReportTargetContentTest {
     @Test
     void checksReportPermissionBeforeReadingTheTarget() {
         var mapper = mock(ReportMapper.class);
-        var service = new ReportService(mapper, null, null, null, null, null);
+        var service = new ReportService(mapper, null, null, null, null, null, null);
         authenticate(Set.of(PermKeys.MESSAGE_SEND));
 
         assertThrows(AccessDeniedException.class, () -> service.targetContent(7L));
@@ -38,7 +38,7 @@ class ReportTargetContentTest {
     void returnsExactReportedTextAndAttachmentName() {
         var reports = mock(ReportMapper.class);
         var messages = mock(MessageMapper.class);
-        var service = new ReportService(reports, null, null, null, messages, null);
+        var service = new ReportService(reports, null, null, null, messages, null, null);
         authenticate(Set.of(PermKeys.CONTENT_MODERATE));
         var report = new Report();
         report.setTargetType("pm");

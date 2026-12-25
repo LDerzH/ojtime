@@ -35,6 +35,9 @@ public class Announcement {
     /** 是否发布（false=草稿/隐藏） */
     private Boolean published;
 
+    /** 校区 id（多校区改造 P3b）：NULL = 全校公告 */
+    private Long campusId;
+
     /** 浏览量 */
     private Long views;
 

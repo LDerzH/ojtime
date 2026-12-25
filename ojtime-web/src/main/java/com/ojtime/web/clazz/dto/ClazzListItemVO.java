@@ -24,6 +24,10 @@ public class ClazzListItemVO {
     private Long gradeId;
     private String gradeName;
 
+    /** 所属校区（多校区改造 R5b） */
+    private Long campusId;
+    private String campusName;
+
     private Integer memberCount;
 
     /** 学生成员数（排除教师/管理员，阶段206）：供前端下拉过滤「只有老师的班级」。 */

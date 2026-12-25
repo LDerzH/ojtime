@@ -48,12 +48,15 @@ public class AnnouncementService {
     private static final int MAX_TITLE_LENGTH = 200;
 
     private final AnnouncementMapper announcementMapper;
+    private final com.ojtime.web.clazz.CampusScope campusScope;
     private final AnnouncementPopupReadMapper popupReadMapper;
     private final ContentVersionService versionService;
 
-    public AnnouncementService(AnnouncementMapper announcementMapper,
+    public AnnouncementService(com.ojtime.web.clazz.CampusScope campusScope,
+                               AnnouncementMapper announcementMapper,
                                AnnouncementPopupReadMapper popupReadMapper,
                                ContentVersionService versionService) {
+        this.campusScope = campusScope;
         this.announcementMapper = announcementMapper;
         this.popupReadMapper = popupReadMapper;
         this.versionService = versionService;
@@ -63,6 +66,24 @@ public class AnnouncementService {
     // 公开读
     // ------------------------------------------------------------------
 
+    /**
+     * 公告归属校区（多校区改造 P3b）：不传 = 校区级（本人校区）；传 null 需校级权限才允许全校。
+     * 这里传了具体 campusId 时，校区级用户只能填自己校区。
+     */
+    private Long resolveAnnouncementCampus(CurrentUser cu, Long requested) {
+        boolean cross = campusScope.canCross(cu, PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL);
+        Long own = campusScope.campusIdOf(cu);
+        if (!cross) {
+            // 校区级：只能发本校区（传了别校区 -> 403）
+            if (requested != null && own != null && !requested.equals(own)) {
+                throw new AccessDeniedException("无权发布其他校区的公告");
+            }
+            return own;
+        }
+        // 校级：null = 全校公告；非空 = 指定校区
+        return requested;
+    }
+
     /** 公开分页列表：仅已发布，pin DESC、created_at DESC。 */
     public AnnouncementPageVO list(long page, long size) {
         long p = Math.max(1, page);
@@ -70,6 +91,11 @@ public class AnnouncementService {
 
         LambdaQueryWrapper<Announcement> qw = new LambdaQueryWrapper<>();
         qw.eq(Announcement::getPublished, true);
+        // 校区（P3b）：全校公告（campus_id IS NULL）+ 本人校区的公告
+        Long myCampus = campusScope.campusIdOf(AuthUtils.currentUser());
+        if (myCampus != null) {
+            qw.and(w -> w.isNull(Announcement::getCampusId).or().eq(Announcement::getCampusId, myCampus));
+        }
         qw.orderByDesc(Announcement::getPin).orderByDesc(Announcement::getCreatedAt);
         Page<Announcement> result = announcementMapper.selectPage(new Page<>(p, s), qw);
 
@@ -150,6 +176,7 @@ public class AnnouncementService {
         a.setPublished(req.getPublished() == null || req.getPublished());
         a.setViews(0L);
         a.setOwnerId(cu.id());
+        a.setCampusId(resolveAnnouncementCampus(cu, req.getCampusId()));
         applyPopup(a, req.getPopup(), req.getPopupDeadline());
         announcementMapper.insert(a);
         return toVO(a, true);
@@ -189,6 +216,9 @@ public class AnnouncementService {
         }
         if (req.getPublished() != null) {
             a.setPublished(req.getPublished());
+        }
+        if (req.getCampusId() != null) {
+            a.setCampusId(resolveAnnouncementCampus(cu, req.getCampusId()));
         }
         if (req.getPopup() != null || req.getPopupDeadline() != null) {
             Boolean targetPopup = req.getPopup() != null ? req.getPopup() : a.getPopup();

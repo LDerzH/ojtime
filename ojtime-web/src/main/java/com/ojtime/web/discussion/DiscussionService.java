@@ -74,6 +74,7 @@ import java.util.Map;
 public class DiscussionService {
 
     private final DiscussionMapper discussionMapper;
+    private final com.ojtime.web.clazz.CampusScope campusScope;
     private final DiscussionSupport support;
     private final DiscussionReplyService replyService;
     private final ContentVersionService versionService;
@@ -86,7 +87,9 @@ public class DiscussionService {
                              DiscussionReplyService replyService,
                              ContentVersionService versionService,
                              PageViewService pageViewService,
-                             OiContestGuard oiContestGuard) {
+                             OiContestGuard oiContestGuard,
+                          com.ojtime.web.clazz.CampusScope campusScope) {
+        this.campusScope = campusScope;
         this.discussionMapper = discussionMapper;
         this.support = support;
         this.replyService = replyService;
@@ -362,6 +365,7 @@ public class DiscussionService {
         if (d == null) {
             throw new ResourceNotFoundException("帖子不存在: id=" + id);
         }
+        requireModerateScope(cu, d.getAuthorId());
         ContentVersionVO target = versionService.get(ContentTypes.DISCUSSION, id, versionNo);
         if (target == null) {
             throw new ResourceNotFoundException("历史版本不存在: v" + versionNo);
@@ -384,7 +388,8 @@ public class DiscussionService {
         if (d == null) {
             throw new ResourceNotFoundException("帖子不存在: id=" + id);
         }
-        boolean mod = PermissionService.has(cu, PermKeys.DISCUSS_MODERATE);
+        boolean mod = PermissionService.has(cu, PermKeys.DISCUSS_MODERATE)
+                && campusScope.coversAuthor(cu, d.getAuthorId(), PermKeys.DISCUSS_MODERATE_SCHOOL);
         if (Boolean.TRUE.equals(d.getDeleted())) {
             if (!mod) {
                 throw new ResourceNotFoundException("帖子不存在: id=" + id);
@@ -397,12 +402,20 @@ public class DiscussionService {
         }
     }
 
+    /** 校区级版主只能处理本校区学生的帖子（多校区改造 R6d）。 */
+    private void requireModerateScope(CurrentUser cu, Long authorId) {
+        if (!campusScope.coversAuthor(cu, authorId, PermKeys.DISCUSS_MODERATE_SCHOOL)) {
+            throw new AccessDeniedException("无权处理其他校区学生的帖子");
+        }
+    }
+
     /** 版主操作（discuss.moderate）：置顶 / 精华 / 锁定。 */
     @Audit(action = "discuss.moderate", targetType = "discussion", idArg = 0)
     @Transactional
     public DiscussionDetailVO moderate(Long id, DiscussionModerateRequest req) {
-        PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅教师及以上可管理讨论帖");
+        CurrentUser cu = PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅教师及以上可管理讨论帖");
         Discussion d = support.requireVisible(id);
+        requireModerateScope(cu, d.getAuthorId());
         AuditContext.before(d);
         if (req == null) {
             throw new IllegalArgumentException("请求体不能为空");

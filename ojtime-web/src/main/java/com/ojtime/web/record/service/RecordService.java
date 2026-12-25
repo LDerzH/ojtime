@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ojtime.web.clazz.CampusScope;
 import com.ojtime.web.audit.Audit;
 import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
@@ -89,6 +90,7 @@ public class RecordService {
     private final ObjectiveDraftService objectiveDraftService;
     private final AntiAiService antiAiService;
     private final TeachingScope teachingScope;
+    private final CampusScope campusScope;
     private final ClazzService clazzService;
     /** 用于自动识别进行中的 OI 比赛（不带 contestId 提交时补全归属） */
     private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
@@ -107,7 +109,8 @@ public class RecordService {
                          AntiAiService antiAiService,
                          TeachingScope teachingScope,
                          ClazzService clazzService,
-                         org.springframework.jdbc.core.JdbcTemplate jdbcTemplate) {
+                         org.springframework.jdbc.core.JdbcTemplate jdbcTemplate,
+                         CampusScope campusScope) {
         this.recordMapper = recordMapper;
         this.recordCaseMapper = recordCaseMapper;
         this.problemMapper = problemMapper;
@@ -123,6 +126,7 @@ public class RecordService {
         this.teachingScope = teachingScope;
         this.clazzService = clazzService;
         this.jdbcTemplate = jdbcTemplate;
+        this.campusScope = campusScope;
     }
 
     /**
@@ -328,6 +332,11 @@ public class RecordService {
         if (record == null) {
             throw new ResourceNotFoundException("提交记录不存在: " + id);
         }
+        // 多校区改造 R6c：校区级只能重测本校区学生的提交
+        if (!campusScope.withinCampus(com.ojtime.web.auth.AuthUtils.currentUser(),
+                campusScope.campusIdOf(record.getUserId()), PermKeys.RECORD_VIEW_SCHOOL)) {
+            throw new AccessDeniedException("无权重测其他校区学生的提交");
+        }
         if ("JUDGING".equals(record.getStatus())) {
             throw new IllegalArgumentException("该提交正在判题中，请稍后再试");
         }
@@ -336,10 +345,32 @@ public class RecordService {
         return getRecord(id);
     }
 
+    /**
+     * 教师/管理员能否查看他人的提交（多校区改造 P3）。
+     *
+     * <p>校区级（record.view.staff）= 本校区学生的提交；校级（record.view.school）= 全校。
+     * 本人提交走调用方的 self 分支，不经这里。</p>
+     */
+    private boolean staffCanView(CurrentUser cu, Record record) {
+        if (cu == null || !PermissionService.viewStaff(cu, PermKeys.RECORD_VIEW_STAFF)) {
+            return false;
+        }
+        if (campusScope.canCross(cu, PermKeys.RECORD_VIEW_SCHOOL)) {
+            return true;
+        }
+        Long own = campusScope.campusIdOf(cu);
+        if (own == null) {
+            return false;
+        }
+        return own.equals(campusScope.campusIdOf(record.getUserId()));
+    }
+
     private boolean canManageScore(CurrentUser user, Record record) {
         if (!PermissionService.has(user, PermKeys.RECORD_SCORE_MANAGE)
                 || !PermissionService.has(user, PermKeys.RECORD_VIEW_STAFF)) return false;
         if (user.hasPermission(PermKeys.IDENTITY_ADMIN)) return true;
+        // 校级（record.view.school）可跨校区改分（多校区改造 P3b）
+        if (campusScope.canCross(user, PermKeys.RECORD_VIEW_SCHOOL)) return true;
         if (record.getContestId() == null) return false;
         Contest contest = contestService.findByIdOrNull(record.getContestId());
         if (contest == null || Boolean.TRUE.equals(contest.getDeleted())) return false;
@@ -367,7 +398,7 @@ public class RecordService {
         }
         // 权限规则：学生只能查自己的提交；教师/管理员可查所有
         CurrentUser cu = AuthUtils.currentUser();
-        if (cu != null && !PermissionService.viewStaff(cu, PermKeys.RECORD_VIEW_STAFF)
+        if (cu != null && !staffCanView(cu, record)
                 && !record.getUserId().equals(cu.id())) {
             throw new AccessDeniedException("无权查看他人的提交");
         }
@@ -407,7 +438,7 @@ public class RecordService {
         // 源码可见性：提交者本人 + 教师/管理员（record.view.staff）可看，
         // 其余一律不返回源码（防止学生互看抄代码）。
         boolean owner = cu != null && record.getUserId().equals(cu.id());
-        boolean staff = PermissionService.viewStaff(cu, PermKeys.RECORD_VIEW_STAFF);
+        boolean staff = staffCanView(cu, record);
         if (owner || staff) {
             vo.setAiCanceled(Boolean.TRUE.equals(record.getCanceled())
                     && antiAiService.hasActiveCancellation(record.getId()));
@@ -567,6 +598,13 @@ public class RecordService {
         long s = Math.min(Math.max(1, size), 100);
 
         LambdaQueryWrapper<Record> qw = new LambdaQueryWrapper<>();
+        // 校区（多校区改造 P3）：校区级教师只看本校区学生的提交；校级（record.view.school）看全校
+        if (privileged && !campusScope.canCross(cu, PermKeys.RECORD_VIEW_SCHOOL)) {
+            Long own = campusScope.campusIdOf(cu);
+            if (own != null) {
+                qw.apply("user_id IN (SELECT id FROM users WHERE campus_id = {0})", own);
+            }
+        }
         if (clazzId != null) {
             if (!privileged) {
                 throw new AccessDeniedException("无权按班级筛选提交");

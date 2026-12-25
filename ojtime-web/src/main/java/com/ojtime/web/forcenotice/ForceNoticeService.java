@@ -57,6 +57,8 @@ public class ForceNoticeService {
     private static final String T_ALL = "all";
     private static final String T_CLAZZ = "clazz";
     private static final String T_USER = "user";
+    /** 定向到整个校区（多校区改造 R3）。 */
+    private static final String T_CAMPUS = "campus";
     private static final String L_URGENT = "urgent";
 
     private final ForceNoticeMapper noticeMapper;
@@ -105,7 +107,8 @@ public class ForceNoticeService {
         }
 
         String targetType = req.getTargetType() == null ? T_ALL : req.getTargetType().trim();
-        if (!T_ALL.equals(targetType) && !T_CLAZZ.equals(targetType) && !T_USER.equals(targetType)) {
+        if (!T_ALL.equals(targetType) && !T_CLAZZ.equals(targetType) && !T_USER.equals(targetType)
+                && !T_CAMPUS.equals(targetType)) {
             throw new IllegalArgumentException("定向类型非法");
         }
 
@@ -118,8 +121,16 @@ public class ForceNoticeService {
         }
 
         if (!global) {
+            // 校区定向（多校区改造 R3）：校区级用户只能发本校区
+            if (T_CAMPUS.equals(targetType)) {
+                Long own = userCampusId(me.id());
+                if (own == null || targetIds.size() != 1 || !own.equals(targetIds.get(0))) {
+                    throw new AccessDeniedException("只能向本人所在校区发送强制通知");
+                }
+            }
             Set<Long> classes = teachingScope.classes(me);
-            if (!withinTeachingScope(targetType, targetIds, classes, clazzMemberUserIds(classes))) {
+            if (!T_CAMPUS.equals(targetType)
+                    && !withinTeachingScope(targetType, targetIds, classes, clazzMemberUserIds(classes))) {
                 throw new AccessDeniedException("只能向本人负责的班级或班内用户发送强制通知");
             }
             if (req.getContestId() != null && !Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
@@ -198,7 +209,29 @@ public class ForceNoticeService {
     private void publishNotice(String targetType, List<Long> targetIds) {
         if (T_ALL.equals(targetType)) live.everyone(LiveUpdates.NOTICES);
         else live.changed(LiveUpdates.NOTICES, T_CLAZZ.equals(targetType)
-                ? clazzMemberUserIds(Set.copyOf(targetIds)) : targetIds);
+                ? clazzMemberUserIds(Set.copyOf(targetIds))
+                : T_CAMPUS.equals(targetType) ? campusMemberUserIds(Set.copyOf(targetIds)) : targetIds);
+    }
+
+    /** 某（几）个校区的全部用户 id（多校区改造 R3）。 */
+    private Set<Long> campusMemberUserIds(Set<Long> campusIds) {
+        if (campusIds.isEmpty()) {
+            return Collections.emptySet();
+        }
+        String in = campusIds.stream().map(String::valueOf).collect(Collectors.joining(","));
+        return new HashSet<>(jdbcTemplate.queryForList(
+                "SELECT id FROM users WHERE status = 0 AND campus_id IN (" + in + ")", Long.class));
+    }
+
+    /** 用户所属校区 id（多校区改造 R3）。 */
+    private Long userCampusId(Long userId) {
+        try {
+            List<Long> ids = jdbcTemplate.queryForList(
+                    "SELECT campus_id FROM users WHERE id = ?", Long.class, userId);
+            return ids.isEmpty() ? null : ids.get(0);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public record TargetClass(Long id, String name) {}
@@ -334,6 +367,10 @@ public class ForceNoticeService {
         if (T_USER.equals(type)) {
             return ids.contains(me.id());
         }
+        if (T_CAMPUS.equals(type)) {
+            Long mine = userCampusId(me.id());
+            return mine != null && ids.contains(mine);
+        }
         return false;
     }
 
@@ -355,7 +392,8 @@ public class ForceNoticeService {
                                        Set<Long> classes, Set<Long> users) {
         if (targets.isEmpty()) return false;
         return (T_CLAZZ.equals(targetType) && classes.containsAll(targets))
-                || (T_USER.equals(targetType) && users.containsAll(targets));
+                || (T_USER.equals(targetType) && users.containsAll(targets))
+                || T_CAMPUS.equals(targetType);
     }
 
     private Set<Long> clazzMemberUserIds(Set<Long> clazzIds) {

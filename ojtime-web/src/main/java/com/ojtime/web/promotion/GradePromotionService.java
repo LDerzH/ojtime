@@ -85,18 +85,30 @@ public class GradePromotionService {
     // 对外
     // ------------------------------------------------------------------
 
-    /** 预览（只读）。需 identity.admin（管理员）。 */
+    /** 预览（只读）。需 identity.admin（管理员）。不传校区 = 全部校区。 */
     public PromotionPlanVO preview() {
+        return preview(null);
+    }
+
+    /** 预览（只读），按校区（多校区改造 R6）：campusId 为空 = 全部校区。 */
+    public PromotionPlanVO preview(Long campusId) {
         PermissionService.require(PermKeys.IDENTITY_ADMIN, "仅管理员可执行学年升级");
-        return compute().vo;
+        return compute(campusId).vo;
     }
 
     /** 执行升年级（单事务）。需 identity.admin（管理员）。 */
     @Audit(action = "grade.promotion.apply", targetType = "grade")
     @Transactional
     public PromotionPlanVO apply() {
+        return apply(null);
+    }
+
+    /** 执行升年级（单事务），按校区（多校区改造 R6）：campusId 为空 = 全部校区。 */
+    @Audit(action = "grade.promotion.apply", targetType = "grade")
+    @Transactional
+    public PromotionPlanVO apply(Long campusId) {
         PermissionService.require(PermKeys.IDENTITY_ADMIN, "仅管理员可执行学年升级");
-        Computed comp = compute();
+        Computed comp = compute(campusId);
         if (!comp.vo.isExecutable()) {
             String msg = comp.vo.getBlockers().isEmpty()
                     ? "存在阻断项，无法执行学年升级" : String.join("；", comp.vo.getBlockers());
@@ -111,14 +123,18 @@ public class GradePromotionService {
     // 计算
     // ------------------------------------------------------------------
 
-    private Computed compute() {
+    private Computed compute(Long campusId) {
         PromotionPlanVO plan = new PromotionPlanVO();
         plan.setGeneratedAt(OffsetDateTime.now());
         Computed comp = new Computed();
         comp.vo = plan;
 
-        List<Grade> all = gradeMapper.selectList(new LambdaQueryWrapper<Grade>()
-                .orderByAsc(Grade::getSort).orderByAsc(Grade::getId));
+        LambdaQueryWrapper<Grade> gradeQw = new LambdaQueryWrapper<Grade>()
+                .orderByAsc(Grade::getSort).orderByAsc(Grade::getId);
+        if (campusId != null) {
+            gradeQw.eq(Grade::getCampusId, campusId);
+        }
+        List<Grade> all = gradeMapper.selectList(gradeQw);
         List<Grade> enabled = new ArrayList<>();
         for (Grade g : all) {
             if (Boolean.TRUE.equals(g.getEnabled())) {
@@ -191,8 +207,11 @@ public class GradePromotionService {
         // staffIds 仅用于毕业阶段的「清班豁免」：教师/管理员（可多班）毕业时班级保留。
         Set<Long> staffIds = userRoleService.staffUserIds();
         comp.staffIds = staffIds;
-        List<User> users = userMapper.selectList(new LambdaQueryWrapper<User>()
-                .isNotNull(User::getGradeId));
+        LambdaQueryWrapper<User> userQw = new LambdaQueryWrapper<User>().isNotNull(User::getGradeId);
+        if (campusId != null) {
+            userQw.eq(User::getCampusId, campusId);
+        }
+        List<User> users = userMapper.selectList(userQw);
         // 每档待升级用户 id
         Map<Integer, List<Long>> promoteByIdx = new LinkedHashMap<>();
         List<Long> graduateIds = new ArrayList<>();
@@ -247,7 +266,11 @@ public class GradePromotionService {
         plan.setGraduatedStudents(graduateIds.size());
 
         // ---- 教学班 ----
-        List<Clazz> clazzes = clazzMapper.selectList(new LambdaQueryWrapper<Clazz>()
+        LambdaQueryWrapper<Clazz> clazzQw = new LambdaQueryWrapper<Clazz>();
+        if (campusId != null) {
+            clazzQw.eq(Clazz::getCampusId, campusId);
+        }
+        List<Clazz> clazzes = clazzMapper.selectList(clazzQw
                 .eq(Clazz::getDeleted, false)
                 .last(ClazzMapper.DISPLAY_ORDER));
         int renamed = 0, softDeleted = 0;

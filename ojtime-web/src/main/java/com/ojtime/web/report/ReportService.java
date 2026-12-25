@@ -1,5 +1,6 @@
 package com.ojtime.web.report;
 
+import org.springframework.security.access.AccessDeniedException;
 import com.ojtime.web.limit.ContentLimitService;
 import com.ojtime.web.limit.LimitSettings;
 import com.ojtime.web.sensitive.SensitiveGuard;
@@ -62,6 +63,7 @@ public class ReportService {
     private static final int SNIPPET_LENGTH = 80;
 
     private final ReportMapper reportMapper;
+    private final com.ojtime.web.clazz.CampusScope campusScope;
     private final DiscussionMapper discussionMapper;
     private final DiscussionReplyMapper discussionReplyMapper;
     private final UserMapper userMapper;
@@ -72,7 +74,9 @@ public class ReportService {
                          DiscussionMapper discussionMapper,
                          DiscussionReplyMapper discussionReplyMapper,
                          UserMapper userMapper,
-                         MessageMapper messageMapper, PmConversationService conversations) {
+                         MessageMapper messageMapper, PmConversationService conversations,
+                          com.ojtime.web.clazz.CampusScope campusScope) {
+        this.campusScope = campusScope;
         this.reportMapper = reportMapper;
         this.discussionMapper = discussionMapper;
         this.discussionReplyMapper = discussionReplyMapper;
@@ -162,6 +166,14 @@ public class ReportService {
         }
         qw.orderByDesc(Report::getCreatedAt).orderByDesc(Report::getId);
         List<ReportVO> vos = buildVOs(reportMapper.selectList(qw));
+        // 多校区改造 R6d：校区级处理人只看本校区学生的举报
+        CurrentUser rpCu = AuthUtils.currentUser();
+        if (campusScope.needsCampusFilter(rpCu, PermKeys.CONTENT_MODERATE_SCHOOL)) {
+            Long own = campusScope.campusIdOf(rpCu);
+            if (own != null) {
+                vos = vos.stream().filter(v -> own.equals(campusScope.campusIdOf(v.getTargetAuthorId()))).toList();
+            }
+        }
         if (userId == null) {
             return vos;
         }
@@ -216,6 +228,12 @@ public class ReportService {
         };
         Report report = reportMapper.selectById(id);
         if (report == null) throw new ResourceNotFoundException("举报不存在: id=" + id);
+        // 多校区改造 R6d：校区级处理人只能处理本校区学生的举报
+        ReportVO pre = buildVOs(List.of(report)).getFirst();
+        if (!campusScope.withinCampus(operator, campusScope.campusIdOf(pre.getTargetAuthorId()),
+                PermKeys.CONTENT_MODERATE_SCHOOL)) {
+            throw new AccessDeniedException("无权处理其他校区学生的举报");
+        }
         AuditContext.before(report);
         OffsetDateTime now = OffsetDateTime.now();
         int written = reportMapper.update(null, new LambdaUpdateWrapper<Report>()

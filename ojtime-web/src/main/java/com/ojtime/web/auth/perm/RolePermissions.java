@@ -208,6 +208,11 @@ public final class RolePermissions {
         s.add(PermKeys.COIN_OVERVIEW);
         // 阶段55：身份标识 —— 教师天然可见他人真名（identity.teacher 属于 STAFF 的一部分，可接受，教师本就在 STAFF 里）
         s.add(PermKeys.IDENTITY_TEACHER);
+        // 多校区改造 R3：实名审核下放给教师（站长 2026-12-25 拍板）。
+        // 校区级 = 本校区；普通教师没有 clazz.edit.any/.school，RealnameService 会再按「本人所带班级」收窄。
+        s.add(PermKeys.REALNAME_REVIEW);
+        // 多校区改造：校区级可改本校区任意题目（与 scripts/campus-roles-recompute.sql 一致）
+        s.add(PermKeys.PROBLEM_EDIT_CAMPUS);
         // 135 文件/图床：教师同样可传图（学生包已含，此处显式保证 TEACHER ⊇ STUDENT）
         s.add(PermKeys.FILE_UPLOAD);
         // 个性化学习规划·教师端：知识点维护 / 题目标注 / 上课勾选 / 看板。
@@ -253,8 +258,9 @@ public final class RolePermissions {
         s.add(PermKeys.SYSTEM_MONITOR);
         // 阶段31：角色管理（管理员专属）
         s.add(PermKeys.ROLE_MANAGE);
-        // 阶段49：实名认证审核 + 年级字典管理（管理员专属）
-        s.add(PermKeys.REALNAME_REVIEW);
+        // 阶段49：年级字典管理（管理员专属）
+        // 注：realname.review 已下放给教师包（多校区改造 R3），不再算「管理员专属点」；
+        // 管理员仍通过 TEACHER 包持有它。否则 isAdmin(教师) 会误判为 true。
         s.add(PermKeys.GRADE_MANAGE);
         // 阶段55：身份标识 —— 管理员天然可见他人真名（identity.admin）
         s.add(PermKeys.IDENTITY_ADMIN);
@@ -275,6 +281,27 @@ public final class RolePermissions {
         s.add(PermKeys.AI_MANAGE);
         // 个性化学习规划：手动改状态 / 批量设起点（仅 Owner/admin；教师包不含）
         s.add(PermKeys.PLAN_STATE_MANAGE);
+        // 校区（多校区改造 P1）：校级能力与校区设置仅管理员包持有；教师包不含（教师只做校区内的事）
+        s.add(PermKeys.CAMPUS_MANAGE);
+        s.add(PermKeys.PROBLEM_VIEW_SCHOOL);
+        // 注：problem.edit.campus 已进教师包（校区级），不入管理员专属点（否则 isAdmin(教师) 误判）
+        s.add(PermKeys.CONTEST_VIEW_SCHOOL);
+        s.add(PermKeys.TRAINING_VIEW_SCHOOL);
+        s.add(PermKeys.RECORD_VIEW_SCHOOL);
+        s.add(PermKeys.CONTEST_EDIT_SCHOOL);
+        s.add(PermKeys.CLAZZ_EDIT_SCHOOL);
+        s.add(PermKeys.TRAINING_EDIT_SCHOOL);
+        s.add(PermKeys.REALNAME_REVIEW_SCHOOL);
+        s.add(PermKeys.GRADE_MANAGE_SCHOOL);
+        s.add(PermKeys.STATS_VIEW_SCHOOL);
+        s.add(PermKeys.USER_VIEW_SCHOOL);
+        s.add(PermKeys.USER_MANAGE_SCHOOL);
+        s.add(PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL);
+        s.add(PermKeys.CONTENT_MODERATE_SCHOOL);
+        s.add(PermKeys.DISCUSS_MODERATE_SCHOOL);
+        s.add(PermKeys.SOLUTION_MODERATE_SCHOOL);
+        s.add(PermKeys.COIN_ADJUST_SCHOOL);
+        s.add(PermKeys.COIN_BATCH_SCHOOL);
         return Collections.unmodifiableSet(s);
     }
 

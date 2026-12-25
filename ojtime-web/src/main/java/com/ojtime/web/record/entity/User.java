@@ -43,6 +43,9 @@ public class User {
     @TableField("grade_id")
     private Long gradeId;
 
+    /** 校区 id（多校区改造 P1）：年级 / 教学班 / 用户的最外层归属 */
+    private Long campusId;
+
     /**
      * 实名认证状态（阶段49）：0=未提交 1=待审核 2=已通过 3=已拒绝。
      * 见 {@link com.ojtime.web.realname.RealnameStatus}。

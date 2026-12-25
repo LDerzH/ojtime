@@ -3,6 +3,7 @@ package com.ojtime.web.contest;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.ojtime.web.clazz.CampusScope;
 import com.ojtime.web.audit.Audit;
 import com.ojtime.web.audit.AuditContext;
 import com.ojtime.web.auth.AuthUtils;
@@ -84,6 +85,7 @@ public class ContestService {
     private final ContestClazzMapper contestClazzMapper;
     private final BadgeService badgeService;
     private final ContestValidator contestValidator;
+    private final CampusScope campusScope;
 
     private final RealnameMasker realnameMasker;
 
@@ -101,7 +103,8 @@ public class ContestService {
                           ClazzMemberMapper clazzMemberMapper,
                           ContestClazzMapper contestClazzMapper,
                           BadgeService badgeService,
-                          ContestValidator contestValidator) {
+                          ContestValidator contestValidator,
+                          CampusScope campusScope) {
 
         this.realnameMasker = realnameMasker;
         this.contestMapper = contestMapper;
@@ -117,6 +120,7 @@ public class ContestService {
         this.contestClazzMapper = contestClazzMapper;
         this.badgeService = badgeService;
         this.contestValidator = contestValidator;
+        this.campusScope = campusScope;
     }
 
     // ------------------------------------------------------------------
@@ -173,8 +177,27 @@ public class ContestService {
      * 只看公开比赛、已参与（报名/指定）的比赛、以及所属班级圈定的比赛/作业。
      * 列表（{@link #list}）与横幅轮播（{@link #listBanners}）共用同一口径。
      */
+    /** 校验可见范围四档；非法值回退默认值（多校区改造 P3b）。 */
+    private static String normalizeAudience(String raw, String def) {
+        if (raw == null || raw.isBlank()) {
+            return def;
+        }
+        String v = raw.trim().toLowerCase();
+        if (!v.equals("clazz") && !v.equals("campus") && !v.equals("school") && !v.equals("public")) {
+            throw new IllegalArgumentException("audience 只能是 clazz / campus / school / public");
+        }
+        return v;
+    }
+
     private void applyVisibilityFilter(LambdaQueryWrapper<Contest> qw, CurrentUser cu) {
         boolean privileged = PermissionService.viewStaff(cu, PermKeys.CONTEST_VIEW_STAFF);
+        // 校区（多校区改造 P3）：校区级教师只看本校区（或自己创建的）；校级（contest.view.school）看全部
+        if (privileged && !campusScope.canCross(cu, PermKeys.CONTEST_VIEW_SCHOOL)) {
+            Long own = campusScope.campusIdOf(cu);
+            if (own != null) {
+                qw.and(w -> w.eq(Contest::getCampusId, own).or().eq(Contest::getOwnerId, cu.id()));
+            }
+        }
         if (!privileged) {
             // 学生/匿名：只看公开赛、已参与（报名/指定）的赛、或所属班级圈定的赛
             List<Long> joinedContestIds = cu == null ? List.of()
@@ -183,8 +206,20 @@ public class ContestService {
                     : clazzMemberMapper.selectList(new LambdaQueryWrapper<ClazzMember>()
                             .eq(ClazzMember::getUserId, cu.id()))
                             .stream().map(ClazzMember::getClazzId).toList();
+            Long myCampusId = cu == null ? null : campusScope.campusIdOf(cu);
             qw.and(w -> {
                 w.eq(Contest::getIsPublic, true);
+                // 多校区改造 R5：audience 四档对学生生效
+                //   public = 公开（含游客，等同 is_public）
+                //   school = 全校（登录学生可见，不分校区）
+                //   campus = 本校区（学生所属校区可见）
+                //   clazz  = 班级作业（走下方既有班级圈定逻辑）
+                if (cu != null) {
+                    w.or(a -> a.eq(Contest::getAudience, "school"));
+                }
+                if (myCampusId != null) {
+                    w.or(a -> a.eq(Contest::getAudience, "campus").eq(Contest::getCampusId, myCampusId));
+                }
                 if (!joinedContestIds.isEmpty()) {
                     w.or(joined -> joined.in(Contest::getId, joinedContestIds)
                             .and(audience -> audience.isNull(Contest::getHomeworkAudience)
@@ -383,6 +418,10 @@ public class ContestService {
         contest.setBannerUrl(ContestSupport.normalizeBannerUrl(req.getBannerUrl()));
         contest.setHomeBannerUrl(ContestSupport.normalizeBannerUrl(req.getHomeBannerUrl()));
         contest.setOwnerId(cu.id());
+        contest.setCampusId(campusScope.campusIdOf(cu));
+        // 可见范围四档（P3）：作业=按班；比赛按 isPublic 分公开 / 全校
+        contest.setAudience(normalizeAudience(req.getAudience(),
+                homework ? "clazz" : (contest.getIsPublic() ? "public" : "school")));
         contest.setDeleted(false);
         contestMapper.insert(contest);
         saveContestClazz(contest.getId(), classIds);
@@ -402,6 +441,9 @@ public class ContestService {
 
         if (req.getTitle() != null && !req.getTitle().isBlank()) {
             contest.setTitle(ContestSupport.trim(req.getTitle()));
+        }
+        if (req.getAudience() != null) {
+            contest.setAudience(normalizeAudience(req.getAudience(), contest.getAudience()));
         }
         if (req.getContent() != null) {
             contest.setContent(ContestSupport.trim(req.getContent()));

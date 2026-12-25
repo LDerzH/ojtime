@@ -35,6 +35,8 @@ class GradeServiceTest {
     private GradeMapper gradeMapper;
     private UserMapper userMapper;
     private ClazzMapper clazzMapper;
+    private com.ojtime.web.clazz.CampusScope campusScope;
+    private com.ojtime.web.campus.CampusService campusService;
     private GradeService service;
 
     @BeforeEach
@@ -42,7 +44,11 @@ class GradeServiceTest {
         gradeMapper = mock(GradeMapper.class);
         userMapper = mock(UserMapper.class);
         clazzMapper = mock(ClazzMapper.class);
-        service = new GradeService(gradeMapper, userMapper, clazzMapper);
+        campusScope = mock(com.ojtime.web.clazz.CampusScope.class);
+        campusService = mock(com.ojtime.web.campus.CampusService.class);
+        org.mockito.Mockito.lenient().when(campusScope.campusIdOf(org.mockito.ArgumentMatchers.any(CurrentUser.class))).thenReturn(1L);
+        org.mockito.Mockito.lenient().when(campusService.requireEnabledId(org.mockito.ArgumentMatchers.anyLong())).thenReturn(1L);
+        service = new GradeService(gradeMapper, userMapper, clazzMapper, campusScope, campusService);
         login(admin());
     }
 
@@ -97,6 +103,7 @@ class GradeServiceTest {
         Grade g = new Grade();
         g.setId(5L);
         g.setName("初一");
+        g.setCampusId(1L);
         when(gradeMapper.selectById(5L)).thenReturn(g);
         when(userMapper.selectCount(any())).thenReturn(3L);
         when(clazzMapper.selectCount(any())).thenReturn(0L);
@@ -110,6 +117,7 @@ class GradeServiceTest {
         Grade g = new Grade();
         g.setId(5L);
         g.setName("初一");
+        g.setCampusId(1L);
         when(gradeMapper.selectById(5L)).thenReturn(g);
         when(userMapper.selectCount(any())).thenReturn(0L);
         when(clazzMapper.selectCount(any())).thenReturn(0L);

@@ -8,6 +8,9 @@ import lombok.Data;
 @Data
 public class GradeUpsertRequest {
 
+    /** 校区 id（多选一：校区级管理者不传 = 本人校区；可跨校区者不传 = 报错） */
+    private Long campusId;
+
     /** 年级名（必填，唯一） */
     private String name;
 

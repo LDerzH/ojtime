@@ -42,8 +42,9 @@ public class ClazzController {
     @GetMapping
     public ApiResult<ClazzPageVO> list(@RequestParam(defaultValue = "1") long page,
                                        @RequestParam(defaultValue = "20") long size,
-                                       @RequestParam(required = false) String keyword) {
-        return ApiResult.ok(clazzService.list(page, size, keyword));
+                                       @RequestParam(required = false) String keyword,
+                                       @RequestParam(required = false) Long campusId) {
+        return ApiResult.ok(clazzService.list(page, size, keyword, campusId));
     }
 
     /**

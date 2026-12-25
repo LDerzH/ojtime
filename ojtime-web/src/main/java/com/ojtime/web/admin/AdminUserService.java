@@ -1,5 +1,6 @@
 package com.ojtime.web.admin;
 
+import com.ojtime.web.auth.CurrentUser;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -71,6 +72,7 @@ public class AdminUserService {
     /** 实名最大长度。 */
     private static final int MAX_REALNAME_LEN = 64;
 
+    private final com.ojtime.web.clazz.CampusScope campusScope;
     private final UserMapper userMapper;
     private final ClazzMapper clazzMapper;
     private final ClazzMemberMapper clazzMemberMapper;
@@ -97,7 +99,9 @@ public class AdminUserService {
                             RecordMapper recordMapper,
                             CheckinRecordMapper checkinRecordMapper,
                             AiCreditBalanceMapper aiCreditBalanceMapper,
-                            UserBadgeMapper userBadgeMapper) {
+                            UserBadgeMapper userBadgeMapper,
+                            com.ojtime.web.clazz.CampusScope campusScope) {
+        this.campusScope = campusScope;
         this.userMapper = userMapper;
         this.clazzMapper = clazzMapper;
         this.clazzMemberMapper = clazzMemberMapper;
@@ -119,11 +123,18 @@ public class AdminUserService {
 
     public AdminUserPageVO list(long page, long size, String keyword,
                                 String grade, Long gradeId, Long clazzId, String role, Long roleId, Boolean unverified) {
-        PermissionService.require(PermKeys.USER_VIEW, "无权限查看用户名册");
+        CurrentUser listCu = PermissionService.require(PermKeys.USER_VIEW, "无权限查看用户名册");
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
 
         LambdaQueryWrapper<User> qw = new LambdaQueryWrapper<>();
+        // 多校区改造 R6d：校区级名册只看本校区用户（校级 user.view.school 看全部）
+        if (campusScope.needsCampusFilter(listCu, PermKeys.USER_VIEW_SCHOOL)) {
+            Long own = campusScope.campusIdOf(listCu);
+            if (own != null) {
+                qw.eq(User::getCampusId, own);
+            }
+        }
         if (keyword != null && !keyword.isBlank()) {
             String kw = keyword.trim();
             qw.and(w -> {

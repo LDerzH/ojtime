@@ -28,7 +28,7 @@ export interface ForceNoticeVO {
 export interface ForceNoticeCreateRequest {
   title: string
   content: string
-  targetType: 'all' | 'clazz' | 'user'
+  targetType: 'all' | 'clazz' | 'user' | 'campus'
   targetIds?: number[]
   level?: 'normal' | 'urgent'
   contestId?: number | null

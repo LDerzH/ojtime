@@ -8,8 +8,10 @@ import type { ClazzBriefVO, GradeUpsertRequest, GradeVO } from '@/types/api'
  */
 
 /** 启用中的年级（下拉用；任意登录用户可读；实名门禁白名单内） */
-export function listEnabledGrades() {
-  return request.get<unknown, GradeVO[]>('/grades')
+export function listEnabledGrades(campusId?: number) {
+  return request.get<unknown, GradeVO[]>('/grades', {
+    params: campusId != null ? { campusId } : undefined,
+  })
 }
 
 /** 某年级下的教学班简要列表（实名表单「选班级」用；任意登录用户可读，实名门禁白名单内） */
@@ -17,9 +19,11 @@ export function listClassesByGrade(gradeId: number) {
   return request.get<unknown, ClazzBriefVO[]>(`/grades/${gradeId}/classes`)
 }
 
-/** 全部年级（管理页；需 grade.manage 或 system.setting） */
-export function listAllGrades() {
-  return request.get<unknown, GradeVO[]>('/admin/grades')
+/** 全部年级（管理页；需 grade.manage 或 system.setting；不传 campusId = 按本人校区） */
+export function listAllGrades(campusId?: number) {
+  return request.get<unknown, GradeVO[]>('/admin/grades', {
+    params: campusId != null ? { campusId } : undefined,
+  })
 }
 
 /** 新建年级（需 grade.manage） */

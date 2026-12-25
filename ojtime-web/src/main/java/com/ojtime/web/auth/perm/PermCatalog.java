@@ -214,6 +214,30 @@ public final class PermCatalog {
                 new PermItem(PermKeys.IDENTITY_ADMIN, "管理员身份")
         )));
 
+        // 校区（多校区改造 P1）
+        groups.add(new PermGroup("校区（校级能力）", List.of(
+                new PermItem(PermKeys.CAMPUS_MANAGE, "校区设置（新建 / 编辑 / 停用校区）"),
+                new PermItem(PermKeys.PROBLEM_VIEW_SCHOOL, "校级：跨校区查看题目（含数据 / 答案）"),
+                new PermItem(PermKeys.PROBLEM_EDIT_CAMPUS, "校区级：编辑本校区任意题目"),
+                new PermItem(PermKeys.CONTEST_VIEW_SCHOOL, "校级：跨校区查看比赛 / 作业"),
+                new PermItem(PermKeys.TRAINING_VIEW_SCHOOL, "校级：跨校区查看训练题单"),
+                new PermItem(PermKeys.RECORD_VIEW_SCHOOL, "校级：跨校区查看提交记录与源码"),
+                new PermItem(PermKeys.CONTEST_EDIT_SCHOOL, "校级：编辑任意校区的比赛 / 作业"),
+                new PermItem(PermKeys.CLAZZ_EDIT_SCHOOL, "校级：编辑任意校区的教学班"),
+                new PermItem(PermKeys.TRAINING_EDIT_SCHOOL, "校级：编辑任意校区的训练题单"),
+                new PermItem(PermKeys.REALNAME_REVIEW_SCHOOL, "校级：审核任意校区的实名申请"),
+                new PermItem(PermKeys.GRADE_MANAGE_SCHOOL, "校级：维护任意校区的年级字典"),
+                new PermItem(PermKeys.STATS_VIEW_SCHOOL, "校级：查看任意校区的学情看板"),
+                new PermItem(PermKeys.USER_VIEW_SCHOOL, "校级：查看任意校区的用户"),
+                new PermItem(PermKeys.USER_MANAGE_SCHOOL, "校级：管理任意校区的用户"),
+                new PermItem(PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL, "校级：发布全校公告 / 横幅"),
+                new PermItem(PermKeys.CONTENT_MODERATE_SCHOOL, "校级：处理任意校区的举报"),
+                new PermItem(PermKeys.DISCUSS_MODERATE_SCHOOL, "校级：管理任意校区的讨论"),
+                new PermItem(PermKeys.SOLUTION_MODERATE_SCHOOL, "校级：管理任意校区的题解"),
+                new PermItem(PermKeys.COIN_ADJUST_SCHOOL, "校级：调整任意校区学生的哇点"),
+                new PermItem(PermKeys.COIN_BATCH_SCHOOL, "校级：批量发哇点（任意校区）")
+        )));
+
         return Collections.unmodifiableList(groups);
     }
 

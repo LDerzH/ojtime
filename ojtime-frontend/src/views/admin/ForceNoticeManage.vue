@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { listEnabledCampuses } from '@/api/campus'
 import UserName from '@/components/UserName.vue'
 import AdminTextPreview from '@/components/admin/AdminTextPreview.vue'
 import { useUserStore } from '@/stores/user'
@@ -27,7 +28,7 @@ const canSendAll = computed(() => userStore.can('force.notice.all'))
 const form = reactive({
   title: '',
   content: '',
-  targetType: (canSendAll.value ? 'all' : 'clazz') as 'all' | 'clazz' | 'user',
+  targetType: (canSendAll.value ? 'all' : 'clazz') as 'all' | 'clazz' | 'user' | 'campus',
   targetIds: [] as number[],
   level: 'normal' as 'normal' | 'urgent',
 })
@@ -46,6 +47,17 @@ async function loadClazzes() {
     /* ignore */
   } finally {
     clazzLoading.value = false
+  }
+}
+
+// ---------------- 校区选项（多校区改造 R6） ----------------
+const campusOptions = ref<{ id: number; name: string }[]>([])
+
+async function loadCampuses() {
+  try {
+    campusOptions.value = await listEnabledCampuses()
+  } catch {
+    campusOptions.value = []
   }
 }
 
@@ -126,6 +138,7 @@ async function loadRecords() {
 function targetText(r: ForceNoticeVO) {
   if (r.targetType === 'all') return '全体用户'
   const n = r.targetIds?.length ?? 0
+  if (r.targetType === 'campus') return `${n} 个校区`
   return r.targetType === 'clazz' ? `${n} 个班级` : `${n} 个用户`
 }
 
@@ -134,6 +147,7 @@ function levelText(r: ForceNoticeVO) {
 }
 
 onMounted(() => {
+  void loadCampuses()
   void loadClazzes()
   void loadRecords()
 })
@@ -182,9 +196,21 @@ onMounted(() => {
         <el-form-item label="发送范围">
           <el-radio-group v-model="form.targetType" @change="onTargetTypeChange">
             <el-radio v-if="canSendAll" value="all">全体用户</el-radio>
+            <el-radio value="campus">指定校区</el-radio>
             <el-radio value="clazz">指定班级</el-radio>
             <el-radio value="user">指定用户</el-radio>
           </el-radio-group>
+        </el-form-item>
+
+        <el-form-item v-if="form.targetType === 'campus'" label="选择校区">
+          <el-select
+            v-model="form.targetIds"
+            :loading="false"
+            placeholder="选择校区（校区级账号只能选本校区）"
+            style="width: 100%"
+          >
+            <el-option v-for="c in campusOptions" :key="c.id" :label="c.name" :value="c.id" />
+          </el-select>
         </el-form-item>
 
         <el-form-item v-if="form.targetType === 'clazz'" label="选择班级">

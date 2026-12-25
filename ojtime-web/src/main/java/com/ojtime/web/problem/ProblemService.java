@@ -2,6 +2,7 @@ package com.ojtime.web.problem;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.ojtime.web.clazz.CampusScope;
 import com.ojtime.web.audit.Audit;
 import com.ojtime.web.audit.AuditContext;
 import com.ojtime.web.auth.AuthUtils;
@@ -80,6 +81,7 @@ public class ProblemService {
     private final AntiAiService antiAiService;
     /** OI 赛中盲测判定（服务端自主，不信任前端传参） */
     private final OiContestGuard oiContestGuard;
+    private final CampusScope campusScope;
 
     public ProblemService(ProblemMapper problemMapper,
                           TagMapper tagMapper,
@@ -95,7 +97,8 @@ public class ProblemService {
                           ContestClazzMapper contestClazzMapper,
                           ClazzMemberMapper clazzMemberMapper,
                           AntiAiService antiAiService,
-                          OiContestGuard oiContestGuard) {
+                          OiContestGuard oiContestGuard,
+                          CampusScope campusScope) {
         this.problemMapper = problemMapper;
         this.tagMapper = tagMapper;
         this.tagRefMapper = tagRefMapper;
@@ -111,6 +114,7 @@ public class ProblemService {
         this.clazzMemberMapper = clazzMemberMapper;
         this.antiAiService = antiAiService;
         this.oiContestGuard = oiContestGuard;
+        this.campusScope = campusScope;
     }
 
     // ------------------------------------------------------------------
@@ -400,6 +404,7 @@ public class ProblemService {
             problem.setObjectiveAnswers(objAns);
         }
         problem.setOwnerId(cu.id());
+        problem.setCampusId(campusScope.campusIdOf(cu));
         problem.setIsPublic(req.getIsPublic() == null || req.getIsPublic());
         problem.setDeleted(false);
         // 防AI蜜罐变量名
@@ -593,6 +598,13 @@ public class ProblemService {
     private void assertCanWrite(Problem problem, CurrentUser cu) {
         if (PermissionService.has(cu, PermKeys.PROBLEM_EDIT_ANY)) {
             return;
+        }
+        // 校区级（problem.edit.campus）：可改本校区任意题目
+        if (PermissionService.has(cu, PermKeys.PROBLEM_EDIT_CAMPUS)) {
+            Long own = campusScope.campusIdOf(cu);
+            if (own != null && own.equals(problem.getCampusId())) {
+                return;
+            }
         }
         if (problem.getOwnerId() != null && problem.getOwnerId().equals(cu.id())
                 && PermissionService.has(cu, PermKeys.PROBLEM_EDIT_OWN)) {

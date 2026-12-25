@@ -1140,6 +1140,9 @@ export interface ContestUpdateRequest {
 
 /** 班级列表项（ClazzListItemVO） */
 export interface ClazzListItemVO {
+  /** 所属校区（多校区改造 R5b） */
+  campusId?: number
+  campusName?: string
   id: number
   name: string
   description: string
@@ -1251,6 +1254,8 @@ export interface TrainingUpdateRequest {
 
 /** 公告（AnnouncementVO，公开列表 content 为 null） */
 export interface AnnouncementVO {
+  /** 所属校区（多校区改造 R5b；null = 全校） */
+  campusId?: number | null
   id: number
   title: string
   /** 正文 markdown；公开列表为 null */
@@ -2534,8 +2539,30 @@ export interface GradeVO {
   name: string
   sort: number
   enabled: boolean
+  /** 多校区改造 P1：所属校区 */
+  campusId?: number
+  campusName?: string
   createdAt?: string
   updatedAt?: string
+}
+
+/** 校区 VO（多校区改造 P1） */
+export interface CampusVO {
+  id: number
+  name: string
+  code?: string | null
+  sort: number
+  enabled: boolean
+  createdAt?: string
+  updatedAt?: string
+}
+
+/** 校区新建 / 编辑请求体 */
+export interface CampusUpsertRequest {
+  name?: string
+  code?: string | null
+  sort?: number
+  enabled?: boolean
 }
 
 /** 教学班简要信息（ClazzBriefVO，阶段49）：实名表单「选班级」下拉用 */
@@ -2657,6 +2684,8 @@ export interface UserImportResultVO {
 
 /** 横幅视图对象 */
 export interface BannerVO {
+  /** 所属校区（多校区改造 R5b；null = 全校） */
+  campusId?: number | null
   id: number
   title: string
   imageUrl: string
@@ -2990,7 +3019,9 @@ export interface UserRolesVO {
 
 /** 年级字典项新建 / 编辑请求体（GradeUpsertRequest） */
 export interface GradeUpsertRequest {
-  /** 年级名（必填，唯一） */
+  /** 校区 id（多校区改造；不传 = 本人校区） */
+  campusId?: number
+  /** 年级名（必填，同一校区内唯一） */
   name?: string
   /** 展示排序（可选，默认 0） */
   sort?: number
@@ -3095,6 +3126,8 @@ export interface RealnameMeVO {
 
 /** 提交实名认证请求体（RealnameSubmitRequest） */
 export interface RealnameSubmitRequest {
+  /** 校区 id（多校区改造 R5） */
+  campusId?: number
   /** 真实姓名（必填） */
   realname: string
   /** 年级 id（必填，须为启用中的年级字典项） */

@@ -317,4 +317,52 @@ public final class PermKeys {
     public static final String ANTI_AI_BROADCAST = "antiai.broadcast";
     public static final String FORCE_NOTICE_SEND = "force.notice.send";
     public static final String FORCE_NOTICE_ALL = "force.notice.all";
+
+    // ================= 校区（多校区改造 P1，2026-12-25） =================
+    //
+    // 口径：现有 staff 级权限点默认解释为「本校区」；跨校区（校级）能力由下列 *.school 点授予。
+    // owner / 系统号恒可跨校区（见 clazz/CampusScope）。
+
+    /** 校区设置：新建 / 编辑 / 删除 / 停用校区（admin 专属）。 */
+    public static final String CAMPUS_MANAGE = "campus.manage";
+
+    /** 校级：跨校区查看题目（题面 / 测试数据 / 标准答案）。 */
+    public static final String PROBLEM_VIEW_SCHOOL = "problem.view.school";
+    /** 校区级：编辑 / 删除<b>本校区</b>任意题目（非自己出的题）。 */
+    public static final String PROBLEM_EDIT_CAMPUS = "problem.edit.campus";
+
+    /** 校级：跨校区查看比赛 / 作业（含非公开）。 */
+    public static final String CONTEST_VIEW_SCHOOL = "contest.view.school";
+    /** 校级：跨校区查看训练题单（含非公开）。 */
+    public static final String TRAINING_VIEW_SCHOOL = "training.view.school";
+
+    /** 校级：跨校区查看学生提交记录与源码。 */
+    public static final String RECORD_VIEW_SCHOOL = "record.view.school";
+
+    /** 校级：编辑 / 删除任意校区的比赛与作业（联考）。 */
+    public static final String CONTEST_EDIT_SCHOOL = "contest.edit.school";
+    /** 校级：编辑 / 删除任意校区的教学班。 */
+    public static final String CLAZZ_EDIT_SCHOOL = "clazz.edit.school";
+    /** 校级：编辑 / 删除任意校区的训练题单。 */
+    public static final String TRAINING_EDIT_SCHOOL = "training.edit.school";
+
+    /** 校级：审核任意校区的实名申请。 */
+    public static final String REALNAME_REVIEW_SCHOOL = "realname.review.school";
+    /** 校级：维护任意校区的年级字典。 */
+    public static final String GRADE_MANAGE_SCHOOL = "grade.manage.school";
+
+    /** 校级：查看任意校区的学情进度看板。 */
+    public static final String STATS_VIEW_SCHOOL = "stats.view.school";
+    /** 校级：查看 / 管理任意校区的用户。 */
+    public static final String USER_VIEW_SCHOOL = "user.view.school";
+    public static final String USER_MANAGE_SCHOOL = "user.manage.school";
+
+    /** 校级：发布全校公告 / 横幅。 */
+    public static final String ANNOUNCEMENT_MANAGE_SCHOOL = "announcement.manage.school";
+    /** 校级：处理任意校区的举报 / 讨论 / 题解 / 哇点。 */
+    public static final String CONTENT_MODERATE_SCHOOL = "content.moderate.school";
+    public static final String DISCUSS_MODERATE_SCHOOL = "discuss.moderate.school";
+    public static final String SOLUTION_MODERATE_SCHOOL = "solution.moderate.school";
+    public static final String COIN_ADJUST_SCHOOL = "coin.adjust.school";
+    public static final String COIN_BATCH_SCHOOL = "coin.batch.school";
 }

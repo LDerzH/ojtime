@@ -64,6 +64,8 @@ public class ClazzService {
     private final UserRoleService userRoleService;
     private final ClazzFeatureService clazzFeatureService;
     private final ClassScheduleMapper classScheduleMapper;
+    private final CampusScope campusScope;
+    private final com.ojtime.web.campus.CampusService campusService;
 
     private final RealnameMasker realnameMasker;
 
@@ -75,7 +77,9 @@ public class ClazzService {
                         GradeService gradeService,
                         UserRoleService userRoleService,
                         ClazzFeatureService clazzFeatureService,
-                        ClassScheduleMapper classScheduleMapper) {
+                        ClassScheduleMapper classScheduleMapper,
+                        CampusScope campusScope,
+                        com.ojtime.web.campus.CampusService campusService) {
 
         this.realnameMasker = realnameMasker;
         this.clazzMapper = clazzMapper;
@@ -85,6 +89,8 @@ public class ClazzService {
         this.userRoleService = userRoleService;
         this.clazzFeatureService = clazzFeatureService;
         this.classScheduleMapper = classScheduleMapper;
+        this.campusScope = campusScope;
+        this.campusService = campusService;
     }
 
     // ------------------------------------------------------------------
@@ -102,6 +108,11 @@ public class ClazzService {
         qw.eq(Clazz::getDeleted, false);
         if (gradeId != null) {
             qw.eq(Clazz::getGradeId, gradeId);
+        } else {
+            Long own = campusScope.campusIdOf(AuthUtils.currentUser());
+            if (own != null) {
+                qw.eq(Clazz::getCampusId, own);
+            }
         }
         qw.last(ClazzMapper.DISPLAY_ORDER);
         List<com.ojtime.web.clazz.dto.ClazzBriefVO> out = new ArrayList<>();
@@ -116,6 +127,11 @@ public class ClazzService {
     }
 
     public ClazzPageVO list(long page, long size, String keyword) {
+        return list(page, size, keyword, null);
+    }
+
+    /** 列表（可按校区筛选；多校区改造 R5b）。 */
+    public ClazzPageVO list(long page, long size, String keyword, Long campusId) {
         CurrentUser cu = AuthUtils.requireUser();
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), 100);
@@ -125,9 +141,18 @@ public class ClazzService {
         if (keyword != null && !keyword.isBlank()) {
             qw.apply("lower(name) LIKE lower({0})", "%" + keyword.trim() + "%");
         }
+        if (campusId != null) {
+            // 校区级用户只能筛自己校区（resolve 里做 403 判定）；校级可任意
+            campusScope.resolve(cu, campusId, PermKeys.CLAZZ_EDIT_SCHOOL);
+            qw.eq(Clazz::getCampusId, campusId);
+        }
 
-        if (PermissionService.has(cu, PermKeys.CLAZZ_EDIT_ANY)) {
-            // 管理员：全部
+        if (PermissionService.has(cu, PermKeys.CLAZZ_EDIT_ANY)
+                && campusScope.canCross(cu, PermKeys.CLAZZ_EDIT_SCHOOL)) {
+            // 校级管理员：全部校区
+        } else if (PermissionService.has(cu, PermKeys.CLAZZ_EDIT_ANY)) {
+            // 校区级管理员：本校区全部
+            qw.eq(Clazz::getCampusId, campusScope.requireOwnCampusId(cu));
         } else {
             List<Long> memberIds = memberClazzIds(cu.id());
             if (PermissionService.has(cu, PermKeys.CLAZZ_VIEW_STAFF)) {
@@ -164,6 +189,8 @@ public class ClazzService {
             item.setOwnerUsername(owner == null ? null : owner.getUsername());
             item.setGradeId(c.getGradeId());
             item.setGradeName(gradeService.nameOf(c.getGradeId()));
+            item.setCampusId(c.getCampusId());
+            item.setCampusName(campusService.nameOf(c.getCampusId()));
             item.setMemberCount(countMembers(c.getId()));
             item.setStudentCount(studentUserIds(c.getId()).size());
             item.setMyRole(myRoleLabel(c, cu, staffIds));
@@ -243,11 +270,20 @@ public class ClazzService {
         ContentLimitService.check(LimitSettings.CLAZZ_NAME, name);
         ContentLimitService.check(LimitSettings.CLAZZ_DESCRIPTION, req.getDescription());
 
+        Long gradeId = gradeService.requireEnabledId(req.getGradeId());
+        Long campusId = gradeId == null ? null : gradeService.campusIdOf(gradeId);
+        if (campusId == null) {
+            campusId = campusScope.requireOwnCampusId(cu);
+        }
+        // 校区级管理者只能在本人校区建班；跨校区建班需 clazz.edit.school
+        campusScope.resolveForWrite(cu, campusId, PermKeys.CLAZZ_EDIT_SCHOOL);
+
         Clazz clazz = new Clazz();
         clazz.setName(name);
         clazz.setOwnerId(cu.id());
+        clazz.setCampusId(campusId);
         clazz.setDescription(req.getDescription());
-        clazz.setGradeId(gradeService.requireEnabledId(req.getGradeId()));
+        clazz.setGradeId(gradeId);
         clazz.setDeleted(false);
         clazzMapper.insert(clazz);
 
@@ -271,7 +307,13 @@ public class ClazzService {
         // 年级（阶段49）：null=不改；0=清空；>0=设为该年级（须为启用中的年级）
         boolean clearGrade = req.getGradeId() != null && req.getGradeId() == 0L;
         if (req.getGradeId() != null && !clearGrade) {
-            clazz.setGradeId(gradeService.requireEnabledId(req.getGradeId()));
+            Long gid = gradeService.requireEnabledId(req.getGradeId());
+            Long gCampus = gid == null ? null : gradeService.campusIdOf(gid);
+            if (gCampus != null) {
+                campusScope.resolveForWrite(cu, gCampus, PermKeys.CLAZZ_EDIT_SCHOOL);
+                clazz.setCampusId(gCampus);
+            }
+            clazz.setGradeId(gid);
         }
         ContentLimitService.check(LimitSettings.CLAZZ_NAME, clazz.getName());
         ContentLimitService.check(LimitSettings.CLAZZ_DESCRIPTION, clazz.getDescription());
@@ -660,7 +702,7 @@ public class ClazzService {
     public Clazz requireVisible(Long id) {
         Clazz clazz = requireClazz(id);
         CurrentUser cu = AuthUtils.requireUser();
-        if (PermissionService.has(cu, PermKeys.CLAZZ_EDIT_ANY)) {
+        if (PermissionService.has(cu, PermKeys.CLAZZ_EDIT_ANY) && withinCampus(cu, clazz)) {
             return clazz;
         }
         if (clazz.getOwnerId() != null && clazz.getOwnerId().equals(cu.id())) {
@@ -672,8 +714,17 @@ public class ClazzService {
         throw new ResourceNotFoundException("班级不存在: id=" + id);
     }
 
+    /** 校区内可见 / 可写：校级（clazz.edit.school）或同校区。 */
+    private boolean withinCampus(CurrentUser cu, Clazz clazz) {
+        if (campusScope.canCross(cu, PermKeys.CLAZZ_EDIT_SCHOOL)) {
+            return true;
+        }
+        Long own = campusScope.campusIdOf(cu);
+        return own != null && own.equals(clazz.getCampusId());
+    }
+
     private void assertCanWrite(Clazz clazz, CurrentUser cu) {
-        if (PermissionService.has(cu, PermKeys.CLAZZ_EDIT_ANY)) {
+        if (PermissionService.has(cu, PermKeys.CLAZZ_EDIT_ANY) && withinCampus(cu, clazz)) {
             return;
         }
         if (clazz.getOwnerId() != null && clazz.getOwnerId().equals(cu.id())

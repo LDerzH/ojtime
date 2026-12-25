@@ -50,9 +50,11 @@ export function registerContest(id: number) {
   return request.post<unknown, null>(`/contests/${id}/register`)
 }
 
-/** 查询榜单（ACM 罚时 / OI 总分） */
-export function getContestRanking(id: number) {
-  return request.get<unknown, RankingVO>(`/contests/${id}/ranking`)
+/** 查询榜单（ACM 罚时 / OI 总分）。campusId 传了就是校区榜（多校区改造 R5） */
+export function getContestRanking(id: number, campusId?: number) {
+  return request.get<unknown, RankingVO>(`/contests/${id}/ranking`, {
+    params: campusId != null ? { campusId } : undefined,
+  })
 }
 
 /** 查询参与者列表 */
