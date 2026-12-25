@@ -320,7 +320,7 @@ const routes: RouteRecordRaw[] = [
         path: 'ai',
         name: 'ai-chat',
         component: () => import('@/views/ai/AiChat.vue'),
-        meta: { title: 'AI 答疑', perm: 'ai.use' },
+        meta: { title: 'AI 答疑', perm: 'ai.use', feature: 'ai' },
       },
       // ---- 个性化学习规划（学生端，权限点 plan.use）----
       // 2026-11-18 模块未上线，路由同步摘除（视图保留 src/views/plan），后端部署齐后恢复

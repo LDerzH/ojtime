@@ -2,6 +2,7 @@ package com.ojtime.web.ai;
 
 import com.ojtime.web.ai.entity.AiCreditBalance;
 import com.ojtime.web.ai.mapper.AiCreditBalanceMapper;
+import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.clazz.ClazzFeatureService;
 import com.ojtime.web.coin.CoinService;
 import com.ojtime.web.coin.dto.CoinMeVO;
@@ -66,6 +67,8 @@ public class AiCreditExchangeService {
     public int exchange(Long userId, int count) {
         // 153：与 /api/shop/** 一致——禁用班级的学生不得再兑换 AI 次数（教师/管理员放行）
         clazzFeatureService.requireShopEnabled();
+        // 本班关闭 AI 答疑时同样不得再兑换次数（教师/管理员放行）
+        clazzFeatureService.requireAiEnabled(AuthUtils.currentUser());
         if (count <= 0) {
             throw new IllegalArgumentException("兑换次数必须大于 0");
         }

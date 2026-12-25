@@ -55,6 +55,7 @@ const showBubble = computed(
   () =>
     userStore.isLoggedIn &&
     userStore.can('ai.use') &&
+    featuresStore.isEnabled('ai') &&
     store.available &&
     !store.open &&
     !onAiPage.value,
@@ -76,6 +77,7 @@ const showPanel = computed(
   () =>
     userStore.isLoggedIn &&
     userStore.can('ai.use') &&
+    featuresStore.isEnabled('ai') &&
     store.available &&
     store.open,
 )
@@ -183,7 +185,7 @@ onMounted(() => {
               >（含兑换 {{ aiStatus.creditRemain }}）</span>
             </span>
             <button
-              v-if="featuresStore.isEnabled('shop')"
+              v-if="featuresStore.isEnabled('shop') && featuresStore.isEnabled('ai')"
               class="ai-panel-exchange"
               type="button"
               title="用哇点兑换更多次数"

@@ -25,7 +25,7 @@ import java.util.Set;
  *
  * <p><b>语义</b>：</p>
  * <ul>
- *   <li>键值式开关，当前支持 {@code shop}（商城/兑换）。</li>
+ *   <li>键值式开关，当前支持 {@code shop}（商城/兑换）、{@code ai}（AI 答疑）。</li>
  *   <li>「没有对应行」= 开放（默认开启）。</li>
  *   <li><b>学生</b>：可用功能 = 其所在（未删除）班级的<b>并集</b> —— 任一班开启即可用；
  *       无班级 → 默认开启。任一功能在其所有班都被显式关闭时 → 不可用。</li>
@@ -40,8 +40,12 @@ public class ClazzFeatureService {
     /** 商城功能键。 */
     public static final String FEATURE_SHOP = "shop";
 
+    /** AI 答疑功能键。 */
+    public static final String FEATURE_AI = "ai";
+
     /** 当前支持的全部功能键（便于以后扩展）。 */
-    private static final Set<String> KNOWN_FEATURES = new LinkedHashSet<>(List.of(FEATURE_SHOP));
+    private static final Set<String> KNOWN_FEATURES =
+            new LinkedHashSet<>(List.of(FEATURE_SHOP, FEATURE_AI));
 
     /** 全部功能的默认值（默认开启）。 */
     private static final Boolean DEFAULT_ENABLED = Boolean.TRUE;
@@ -107,6 +111,26 @@ public class ClazzFeatureService {
         }
         if (!shopEnabledFor(cu)) {
             throw new AccessDeniedException("你所在班级已关闭商城功能，如需使用请联系老师");
+        }
+    }
+
+    /** 当前用户是否可用 AI 答疑（学生按班级并集；教师/管理员恒可用）。 */
+    public boolean aiEnabledFor(CurrentUser cu) {
+        return Boolean.TRUE.equals(myFeatures(cu).get(FEATURE_AI));
+    }
+
+    /**
+     * 硬校验：当前用户所在班级全部关闭了 AI 答疑 → 403。
+     *
+     * <p>显式接收 {@link CurrentUser}：AI 流式接口在异步线程里执行，SecurityContext
+     * （ThreadLocal）已不可用，必须由调用方在请求线程里取好再传进来；{@code null} 直接放行。</p>
+     */
+    public void requireAiEnabled(CurrentUser cu) {
+        if (cu == null) {
+            return;
+        }
+        if (!aiEnabledFor(cu)) {
+            throw new AccessDeniedException("你所在班级已关闭 AI 答疑，如需使用请联系老师");
         }
     }
 

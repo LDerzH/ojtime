@@ -15,6 +15,9 @@ public class AiStatusVO {
     /** 是否至少有一个「启用且完整」的服务商 */
     private boolean configured;
 
+    /** 所在班级是否开启 AI 答疑（教师/管理员恒为 true；学生按所在班级并集） */
+    private boolean classEnabled = true;
+
     /** 剩余可提问总次数（= 今日免费剩余 + 额度池剩余） */
     private long remainToday;
 

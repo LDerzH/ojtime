@@ -2253,6 +2253,8 @@ export interface AiStatusVO {
   enabled: boolean
   /** 是否至少有一个启用的完整 provider */
   configured: boolean
+  /** 所在班级是否开启 AI 答疑（教师/管理员恒为 true） */
+  classEnabled?: boolean
   /** 剩余可提问总次数（= 今日免费剩余 + 额度池剩余） */
   remainToday: number
   /** 每日上限 */

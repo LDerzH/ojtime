@@ -203,6 +203,7 @@ export const featureModules: FeatureModule[] = [
     name: 'AI 答疑',
     features: [
       { name: 'AI 对话', desc: '与 AI 助手讨论题目/算法', roles: '学生（有额度）', frontend: '/ai', backend: 'POST /api/ai/chat', related: 'ai_conversation, ai_message' },
+      { name: 'AI 答疑按班级开关', desc: '班级功能开关的 ai 键：本班关闭后学生不再显示 AI 气泡、/ai 路由被挡回、提问与哇点兑换次数返回 403；历史会话与次数保留；教师/管理员不受限', roles: '教师/管理员（开关）/ 学生（受限）', frontend: '班级管理弹窗 → 功能开关', backend: 'PUT /api/clazz/:id/features {"ai": false}', related: 'clazz_feature' },
       { name: '兑换 AI 额度', desc: '用哇点兑换 AI 对话额度', roles: '已登录用户', frontend: 'AI 页面', backend: 'POST /api/ai/credit/exchange', related: 'ai_credit_balance' },
       { name: '对话历史', desc: '历史对话列表与详情', roles: '已登录用户', frontend: 'AI 页面', backend: 'GET /api/ai/conversations', related: 'ai_conversation' },
       { name: 'AI 管理', desc: '管理员查看/删除用户对话', roles: '管理员', frontend: '/admin/ai-conversations', backend: 'GET/DELETE /api/admin/ai', related: 'ai_conversation' },
@@ -274,7 +275,7 @@ export const featureModules: FeatureModule[] = [
       { name: '创建/编辑/删除班级', desc: '班级增删改', roles: '教师/管理员', frontend: '年级班级页', backend: 'POST/PUT/DELETE /api/clazz/:id', related: 'clazz' },
       { name: '班级成员/教师管理', desc: '添加/移除学生和教师', roles: '教师/管理员', frontend: '班级管理页', backend: 'POST/DELETE /api/clazz/:id/{members,teachers}', related: 'clazz_member' },
       { name: '教学班固定小组', desc: '批量分组、任命组长，组长可添加本班未分组学生或移出本组普通成员', roles: '教师/管理员/组长', frontend: '教学班成员管理、首页「我的小组」', backend: '/api/clazz/:id/groups', related: 'clazz_group, clazz_group_member' },
-      { name: '班级功能开关', desc: '按班级开启/关闭功能模块（商城等）', roles: '教师/管理员', frontend: '班级管理页', backend: 'GET/PUT /api/clazz/:id/features', related: 'clazz_feature' },
+      { name: '班级功能开关', desc: '按班级开启/关闭功能模块（商城、AI 答疑等）', roles: '教师/管理员', frontend: '班级管理页', backend: 'GET/PUT /api/clazz/:id/features', related: 'clazz_feature' },
       { name: '退出班级', desc: '学生主动退出', roles: '学生', backend: 'POST /api/clazz/:id/leave', related: 'clazz_member' },
       { name: '我的功能', desc: '查询当前用户可用的班级功能', roles: '已登录用户', backend: 'GET /api/my-features', related: 'clazz_feature' },
     ],

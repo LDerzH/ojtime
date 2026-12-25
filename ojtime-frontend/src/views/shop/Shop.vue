@@ -266,7 +266,10 @@ onMounted(() => {
     <!-- 商品网格 -->
     <div v-loading="loading" class="goods-grid">
       <!-- AI 次数兑换（特殊商品，与哇点 1:1） -->
-      <div v-if="featuresStore.shopEnabled" class="goods-card ai-credit-card">
+      <div
+        v-if="featuresStore.shopEnabled && featuresStore.isEnabled('ai')"
+        class="goods-card ai-credit-card"
+      >
         <div class="goods-pic goods-pic-ai">
           <el-icon><MagicStick /></el-icon>
         </div>

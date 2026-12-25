@@ -69,7 +69,11 @@ const currentConversationId = ref<number | null>(null)
 const sidebarOpen = ref(false)
 
 const available = computed(
-  () => !!status.value && status.value.enabled && status.value.configured,
+  () =>
+    !!status.value
+    && status.value.enabled
+    && status.value.configured
+    && status.value.classEnabled !== false,
 )
 
 /** 当前应答模型（最近一条带 provider 的 assistant 消息） */
@@ -111,7 +115,11 @@ async function scrollToBottom() {
 
 async function doSend() {
   if (!available.value) {
-    ElMessage.warning('管理员未开启 AI 答疑')
+    ElMessage.warning(
+      status.value?.classEnabled === false
+        ? '本班已关闭 AI 答疑，如需使用请联系老师'
+        : '管理员未开启 AI 答疑',
+    )
     return
   }
   const content = input.value.trim()
@@ -383,10 +391,11 @@ defineExpose({ loadStatus, clearChat, newConversation, openHistory, loadConversa
       type="warning"
       :closable="false"
       show-icon
-      title="管理员未开启 AI 答疑"
+      :title="status.classEnabled === false ? '本班已关闭 AI 答疑' : '管理员未开启 AI 答疑'"
     >
       <template #default>
-        <span v-if="!status.enabled">管理员未开启 AI 答疑。</span>
+        <span v-if="status.classEnabled === false">本班已关闭 AI 答疑，如需使用请联系老师。</span>
+        <span v-else-if="!status.enabled">管理员未开启 AI 答疑。</span>
         <span v-else>AI 答疑尚未配置完成，请联系管理员。</span>
       </template>
     </el-alert>

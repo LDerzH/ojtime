@@ -24,6 +24,7 @@ import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
+import com.ojtime.web.clazz.ClazzFeatureService;
 import com.ojtime.web.common.BadGatewayException;
 import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.common.ServiceUnavailableException;
@@ -97,6 +98,7 @@ public class AiService {
     private final AiCreditExchangeService creditExchangeService;
     private final AiCreditBalanceMapper creditMapper;
     private final AiContestGuard contestGuard;
+    private final ClazzFeatureService clazzFeatureService;
 
     /** 单次上游调用的输出上限（阶段214）：推理模型的思考也占 token，给足 4096 才够正文。 */
     private static final int UPSTREAM_MAX_TOKENS = 4096;
@@ -108,7 +110,8 @@ public class AiService {
                      ObjectMapper objectMapper,
                      AiCreditExchangeService creditExchangeService,
                      AiCreditBalanceMapper creditMapper,
-                     AiContestGuard contestGuard) {
+                     AiContestGuard contestGuard,
+                     ClazzFeatureService clazzFeatureService) {
         this.aiMessageMapper = aiMessageMapper;
         this.aiConversationMapper = aiConversationMapper;
         this.problemMapper = problemMapper;
@@ -117,6 +120,7 @@ public class AiService {
         this.creditExchangeService = creditExchangeService;
         this.creditMapper = creditMapper;
         this.contestGuard = contestGuard;
+        this.clazzFeatureService = clazzFeatureService;
     }
 
     // ------------------------------------------------------------------
@@ -140,6 +144,8 @@ public class AiService {
         AiStatusVO vo = new AiStatusVO(enabled, !usable.isEmpty(), remain, limit, names);
         vo.setDayRemain(dayRemain);
         vo.setCreditRemain(creditRemain);
+        // 班级功能开关：本班关闭 AI 答疑时给前端一个明确信号（教师/管理员恒 true）
+        vo.setClassEnabled(clazzFeatureService.aiEnabledFor(cu));
         return vo;
     }
 
@@ -154,6 +160,8 @@ public class AiService {
         if (!settingService.isAiEnabled()) {
             throw new ServiceUnavailableException("管理员未开启 AI 答疑");
         }
+        // 班级功能开关：本班关闭了 AI 答疑 → 403（教师/管理员不受限）
+        clazzFeatureService.requireAiEnabled(cu);
         List<AiProvider> providers = usableProviders();
         if (providers.isEmpty()) {
             throw new ServiceUnavailableException("AI 答疑尚未配置可用的大模型，请联系管理员");
@@ -255,6 +263,8 @@ public class AiService {
         if (!settingService.isAiEnabled()) {
             throw new ServiceUnavailableException("管理员未开启 AI 答疑");
         }
+        // 班级功能开关：本班关闭了 AI 答疑 → 403（教师/管理员不受限）
+        clazzFeatureService.requireAiEnabled(cu);
         List<AiProvider> providers = usableProviders();
         if (providers.isEmpty()) {
             throw new ServiceUnavailableException("AI 答疑尚未配置可用的大模型，请联系管理员");

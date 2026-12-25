@@ -97,6 +97,8 @@ const formRef = ref<FormInstance>()
 
 /** 班级功能开关：商城（阶段68） */
 const featureShop = ref(true)
+/** 班级功能开关：AI 答疑 */
+const featureAi = ref(true)
 const savingFeatures = ref(false)
 
 const form = reactive({
@@ -129,6 +131,7 @@ function resetForm() {
   form.description = ''
   form.gradeId = undefined
   featureShop.value = true
+  featureAi.value = true
   formRef.value?.clearValidate()
 }
 
@@ -162,6 +165,7 @@ async function openEdit(row: ClazzListItemVO) {
     const f = await getClazzFeatures(row.id)
     if (editingId.value !== row.id) return
     featureShop.value = f.shop !== false
+    featureAi.value = f.ai !== false
   } catch {
     // 忽略（无权限或未取到）
   }
@@ -205,8 +209,12 @@ async function handleSaveFeatures() {
   if (editingId.value == null) return
   savingFeatures.value = true
   try {
-    const f = await updateClazzFeatures(editingId.value, { shop: featureShop.value })
+    const f = await updateClazzFeatures(editingId.value, {
+      shop: featureShop.value,
+      ai: featureAi.value,
+    })
     featureShop.value = f.shop !== false
+    featureAi.value = f.ai !== false
     ElMessage.success('功能开关已保存')
   } catch {
     // 错误提示由 request 拦截器统一弹出
@@ -463,6 +471,10 @@ onMounted(() => {
         <div class="feature-row">
           <span class="feature-label">商城 / 兑换</span>
           <el-switch v-model="featureShop" :disabled="!canEditCurrent" />
+        </div>
+        <div class="feature-row">
+          <span class="feature-label">AI 答疑</span>
+          <el-switch v-model="featureAi" :disabled="!canEditCurrent" />
           <el-button
             size="small"
             :loading="savingFeatures"
@@ -472,7 +484,11 @@ onMounted(() => {
             保存开关
           </el-button>
         </div>
-        <div class="feature-hint">关闭后，本班学生将看不到商城入口（/shop 路由也被挡回）；教师/管理员不受影响。</div>
+        <div class="feature-hint">
+          关闭商城后，本班学生看不到商城入口（/shop 路由也被挡回）。
+          <br />
+          关闭 AI 答疑后，本班学生不再显示 AI 气泡，/ai 页面与提问、哇点兑换 AI 次数也被拦下（已有会话与次数保留）。教师/管理员均不受影响。
+        </div>
       </div>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -621,6 +637,10 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.feature-row + .feature-row {
+  margin-top: 8px;
 }
 
 .feature-label {
