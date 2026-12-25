@@ -1,8 +1,8 @@
-CREATE TABLE grade (id BIGINT PRIMARY KEY, sort INTEGER NOT NULL);
+CREATE TABLE grade (id BIGINT PRIMARY KEY, sort INTEGER NOT NULL, campus_id BIGINT);
 CREATE TABLE clazz (
     id BIGINT PRIMARY KEY, name TEXT NOT NULL, deleted BOOLEAN NOT NULL DEFAULT FALSE,
     grade_id BIGINT REFERENCES grade(id), owner_id BIGINT, description TEXT,
-    created_at TIMESTAMPTZ, updated_at TIMESTAMPTZ
+    created_at TIMESTAMPTZ, updated_at TIMESTAMPTZ, campus_id BIGINT
 );
 CREATE TABLE users (id BIGINT PRIMARY KEY, username TEXT NOT NULL, realname TEXT);
 CREATE TABLE clazz_member (
