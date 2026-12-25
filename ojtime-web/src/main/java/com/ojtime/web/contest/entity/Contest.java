@@ -83,6 +83,15 @@ public class Contest {
 
     private Long ownerId;
 
+    /** 校区 id（多校区改造 P3）：创建人所属校区 */
+    private Long campusId;
+
+    /**
+     * 可见范围四档（多校区改造 P3）：clazz=班级作业 / campus=本校区 / school=全校 / public=公开。
+     * 历史数据由 V11 迁移回填。
+     */
+    private String audience;
+
     /** 横幅图片 URL（可空，空则前端自动生成默认样式横幅） */
     private String bannerUrl;
 

@@ -219,6 +219,8 @@ public final class PermCatalog {
                 new PermItem(PermKeys.CAMPUS_MANAGE, "校区设置（新建 / 编辑 / 停用校区）"),
                 new PermItem(PermKeys.PROBLEM_VIEW_SCHOOL, "校级：跨校区查看题目（含数据 / 答案）"),
                 new PermItem(PermKeys.PROBLEM_EDIT_CAMPUS, "校区级：编辑本校区任意题目"),
+                new PermItem(PermKeys.CONTEST_VIEW_SCHOOL, "校级：跨校区查看比赛 / 作业"),
+                new PermItem(PermKeys.TRAINING_VIEW_SCHOOL, "校级：跨校区查看训练题单"),
                 new PermItem(PermKeys.RECORD_VIEW_SCHOOL, "校级：跨校区查看提交记录与源码"),
                 new PermItem(PermKeys.CONTEST_EDIT_SCHOOL, "校级：编辑任意校区的比赛 / 作业"),
                 new PermItem(PermKeys.CLAZZ_EDIT_SCHOOL, "校级：编辑任意校区的教学班"),

@@ -3,6 +3,7 @@ package com.ojtime.web.contest;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.ojtime.web.clazz.CampusScope;
 import com.ojtime.web.audit.Audit;
 import com.ojtime.web.audit.AuditContext;
 import com.ojtime.web.auth.AuthUtils;
@@ -84,6 +85,7 @@ public class ContestService {
     private final ContestClazzMapper contestClazzMapper;
     private final BadgeService badgeService;
     private final ContestValidator contestValidator;
+    private final CampusScope campusScope;
 
     private final RealnameMasker realnameMasker;
 
@@ -101,7 +103,8 @@ public class ContestService {
                           ClazzMemberMapper clazzMemberMapper,
                           ContestClazzMapper contestClazzMapper,
                           BadgeService badgeService,
-                          ContestValidator contestValidator) {
+                          ContestValidator contestValidator,
+                          CampusScope campusScope) {
 
         this.realnameMasker = realnameMasker;
         this.contestMapper = contestMapper;
@@ -117,6 +120,7 @@ public class ContestService {
         this.contestClazzMapper = contestClazzMapper;
         this.badgeService = badgeService;
         this.contestValidator = contestValidator;
+        this.campusScope = campusScope;
     }
 
     // ------------------------------------------------------------------
@@ -175,6 +179,13 @@ public class ContestService {
      */
     private void applyVisibilityFilter(LambdaQueryWrapper<Contest> qw, CurrentUser cu) {
         boolean privileged = PermissionService.viewStaff(cu, PermKeys.CONTEST_VIEW_STAFF);
+        // 校区（多校区改造 P3）：校区级教师只看本校区（或自己创建的）；校级（contest.view.school）看全部
+        if (privileged && !campusScope.canCross(cu, PermKeys.CONTEST_VIEW_SCHOOL)) {
+            Long own = campusScope.campusIdOf(cu);
+            if (own != null) {
+                qw.and(w -> w.eq(Contest::getCampusId, own).or().eq(Contest::getOwnerId, cu.id()));
+            }
+        }
         if (!privileged) {
             // 学生/匿名：只看公开赛、已参与（报名/指定）的赛、或所属班级圈定的赛
             List<Long> joinedContestIds = cu == null ? List.of()
@@ -383,6 +394,9 @@ public class ContestService {
         contest.setBannerUrl(ContestSupport.normalizeBannerUrl(req.getBannerUrl()));
         contest.setHomeBannerUrl(ContestSupport.normalizeBannerUrl(req.getHomeBannerUrl()));
         contest.setOwnerId(cu.id());
+        contest.setCampusId(campusScope.campusIdOf(cu));
+        // 可见范围四档（P3）：作业=按班；比赛按 isPublic 分公开 / 全校
+        contest.setAudience(homework ? "clazz" : (contest.getIsPublic() ? "public" : "school"));
         contest.setDeleted(false);
         contestMapper.insert(contest);
         saveContestClazz(contest.getId(), classIds);

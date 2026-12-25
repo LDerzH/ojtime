@@ -331,6 +331,11 @@ public final class PermKeys {
     /** 校区级：编辑 / 删除<b>本校区</b>任意题目（非自己出的题）。 */
     public static final String PROBLEM_EDIT_CAMPUS = "problem.edit.campus";
 
+    /** 校级：跨校区查看比赛 / 作业（含非公开）。 */
+    public static final String CONTEST_VIEW_SCHOOL = "contest.view.school";
+    /** 校级：跨校区查看训练题单（含非公开）。 */
+    public static final String TRAINING_VIEW_SCHOOL = "training.view.school";
+
     /** 校级：跨校区查看学生提交记录与源码。 */
     public static final String RECORD_VIEW_SCHOOL = "record.view.school";
 

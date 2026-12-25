@@ -279,6 +279,8 @@ public final class RolePermissions {
         s.add(PermKeys.CAMPUS_MANAGE);
         s.add(PermKeys.PROBLEM_VIEW_SCHOOL);
         s.add(PermKeys.PROBLEM_EDIT_CAMPUS);
+        s.add(PermKeys.CONTEST_VIEW_SCHOOL);
+        s.add(PermKeys.TRAINING_VIEW_SCHOOL);
         s.add(PermKeys.RECORD_VIEW_SCHOOL);
         s.add(PermKeys.CONTEST_EDIT_SCHOOL);
         s.add(PermKeys.CLAZZ_EDIT_SCHOOL);
