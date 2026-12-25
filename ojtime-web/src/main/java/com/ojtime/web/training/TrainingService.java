@@ -73,6 +73,7 @@ public class TrainingService {
     private final RecordMapper recordMapper;
     private final ClazzMapper clazzMapper;
     private final ClazzService clazzService;
+    private final com.ojtime.web.clazz.CampusScope campusScope;
 
     public TrainingService(TrainingMapper trainingMapper,
                            TrainingProblemMapper trainingProblemMapper,
@@ -81,7 +82,8 @@ public class TrainingService {
                            UserMapper userMapper,
                            RecordMapper recordMapper,
                            ClazzMapper clazzMapper,
-                           ClazzService clazzService) {
+                           ClazzService clazzService,
+                           com.ojtime.web.clazz.CampusScope campusScope) {
         this.trainingMapper = trainingMapper;
         this.trainingProblemMapper = trainingProblemMapper;
         this.problemMapper = problemMapper;
@@ -90,6 +92,7 @@ public class TrainingService {
         this.recordMapper = recordMapper;
         this.clazzMapper = clazzMapper;
         this.clazzService = clazzService;
+        this.campusScope = campusScope;
     }
 
     // ------------------------------------------------------------------
@@ -108,7 +111,15 @@ public class TrainingService {
             qw.apply("lower(title) LIKE lower({0})", "%" + keyword.trim() + "%");
         }
 
-        boolean canSeeAll = cu != null && PermissionService.has(cu, PermKeys.TRAINING_EDIT_ANY);
+        // 多校区改造 R6b：training.edit.any = 校区内任意；跨校区需 training.edit.school
+        boolean canSeeAll = cu != null && PermissionService.has(cu, PermKeys.TRAINING_EDIT_SCHOOL);
+        if (!canSeeAll && cu != null && PermissionService.has(cu, PermKeys.TRAINING_EDIT_ANY)) {
+            Long own = campusScope.campusIdOf(cu);
+            if (own != null) {
+                qw.eq(Training::getCampusId, own);
+                canSeeAll = true;
+            }
+        }
         if (!canSeeAll) {
             // 游客（cu == null）：仅「全体可见」（public）题单；
             // 登录用户：额外可见自己创建的（含自己的 private / clazz）+ 自己所在班级的（clazz）题单。
@@ -353,7 +364,7 @@ public class TrainingService {
     private Training requireVisible(Long id) {
         Training training = requireTraining(id);
         CurrentUser cu = AuthUtils.requireUser();
-        if (PermissionService.has(cu, PermKeys.TRAINING_EDIT_ANY)) {
+        if (PermissionService.has(cu, PermKeys.TRAINING_EDIT_ANY) && withinCampus(cu, training)) {
             return training;
         }
         String visibility = visibilityOf(training);
@@ -377,8 +388,17 @@ public class TrainingService {
         }
     }
 
+    /** 校区内可见 / 可写：校级（training.edit.school）或同校区。 */
+    private boolean withinCampus(CurrentUser cu, Training training) {
+        if (campusScope.canCross(cu, PermKeys.TRAINING_EDIT_SCHOOL)) {
+            return true;
+        }
+        Long own = campusScope.campusIdOf(cu);
+        return own != null && own.equals(training.getCampusId());
+    }
+
     private void assertCanWrite(Training training, CurrentUser cu) {
-        if (PermissionService.has(cu, PermKeys.TRAINING_EDIT_ANY)) {
+        if (PermissionService.has(cu, PermKeys.TRAINING_EDIT_ANY) && withinCampus(cu, training)) {
             return;
         }
         if (cu.id().equals(training.getOwnerId())) {
