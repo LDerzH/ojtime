@@ -49,13 +49,16 @@ public class SolutionReplyService {
     /** 回复正文硬上限（与题解正文一致）。 */
     private static final int MAX_CONTENT_LENGTH = 65535;
 
+    private final com.ojtime.web.clazz.CampusScope campusScope;
     private final SolutionReplyMapper solutionReplyMapper;
     private final SolutionService solutionService;
     private final ReplyNotifier replyNotifier;
 
     public SolutionReplyService(SolutionReplyMapper solutionReplyMapper,
                                 SolutionService solutionService,
-                                ReplyNotifier replyNotifier) {
+                                ReplyNotifier replyNotifier,
+                                com.ojtime.web.clazz.CampusScope campusScope) {
+        this.campusScope = campusScope;
         this.solutionReplyMapper = solutionReplyMapper;
         this.solutionService = solutionService;
         this.replyNotifier = replyNotifier;
@@ -147,7 +150,8 @@ public class SolutionReplyService {
         CurrentUser cu = AuthUtils.requireUser();
         SolutionReply r = requireReply(id, replyId);
         boolean author = r.getAuthorId() != null && r.getAuthorId().equals(cu.id());
-        if (!author && !PermissionService.has(cu, PermKeys.SOLUTION_MODERATE)) {
+        if (!author && !(PermissionService.has(cu, PermKeys.SOLUTION_MODERATE)
+                && campusScope.coversAuthor(cu, r.getAuthorId(), PermKeys.SOLUTION_MODERATE_SCHOOL))) {
             throw new AccessDeniedException("无权编辑该回复");
         }
         // 作者编辑自己的回复同样受禁言约束（版主审核编辑不受限）
@@ -175,7 +179,9 @@ public class SolutionReplyService {
     public void deleteReply(Long id, Long replyId) {
         CurrentUser cu = AuthUtils.requireUser();
         SolutionReply r = requireReply(id, replyId);
-        if (!r.getAuthorId().equals(cu.id()) && !PermissionService.has(cu, PermKeys.SOLUTION_MODERATE)) {
+        if (!r.getAuthorId().equals(cu.id())
+                && !(PermissionService.has(cu, PermKeys.SOLUTION_MODERATE)
+                    && campusScope.coversAuthor(cu, r.getAuthorId(), PermKeys.SOLUTION_MODERATE_SCHOOL))) {
             throw new AccessDeniedException("无权删除该回复");
         }
         AuditContext.before(r);
