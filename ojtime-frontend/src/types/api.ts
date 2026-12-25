@@ -3119,6 +3119,8 @@ export interface RealnameMeVO {
 
 /** 提交实名认证请求体（RealnameSubmitRequest） */
 export interface RealnameSubmitRequest {
+  /** 校区 id（多校区改造 R5） */
+  campusId?: number
   /** 真实姓名（必填） */
   realname: string
   /** 年级 id（必填，须为启用中的年级字典项） */

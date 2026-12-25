@@ -206,8 +206,20 @@ public class ContestService {
                     : clazzMemberMapper.selectList(new LambdaQueryWrapper<ClazzMember>()
                             .eq(ClazzMember::getUserId, cu.id()))
                             .stream().map(ClazzMember::getClazzId).toList();
+            Long myCampusId = cu == null ? null : campusScope.campusIdOf(cu);
             qw.and(w -> {
                 w.eq(Contest::getIsPublic, true);
+                // 多校区改造 R5：audience 四档对学生生效
+                //   public = 公开（含游客，等同 is_public）
+                //   school = 全校（登录学生可见，不分校区）
+                //   campus = 本校区（学生所属校区可见）
+                //   clazz  = 班级作业（走下方既有班级圈定逻辑）
+                if (cu != null) {
+                    w.or(a -> a.eq(Contest::getAudience, "school"));
+                }
+                if (myCampusId != null) {
+                    w.or(a -> a.eq(Contest::getAudience, "campus").eq(Contest::getCampusId, myCampusId));
+                }
                 if (!joinedContestIds.isEmpty()) {
                     w.or(joined -> joined.in(Contest::getId, joinedContestIds)
                             .and(audience -> audience.isNull(Contest::getHomeworkAudience)

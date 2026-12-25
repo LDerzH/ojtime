@@ -165,7 +165,23 @@ public class RealnameService {
         if (u.getCampusId() != null && clazzCampusId != null && !u.getCampusId().equals(clazzCampusId)) {
             throw new IllegalArgumentException("所选班级不属于你所在的校区");
         }
-        Long userCampusId = u.getCampusId() != null ? u.getCampusId() : clazzCampusId;
+        // 多校区改造 R5：表单自选校区（无班级时也能定位归属）
+        Long reqCampusId = req.getCampusId();
+        if (reqCampusId != null) {
+            if (u.getCampusId() != null && !u.getCampusId().equals(reqCampusId)) {
+                throw new IllegalArgumentException("所选校区与你所在校区不一致");
+            }
+            if (clazzCampusId != null && !clazzCampusId.equals(reqCampusId)) {
+                throw new IllegalArgumentException("所选班级不属于该校区");
+            }
+        }
+        Long gradeCampusId = gradeService.campusIdOf(gradeId);
+        Long effectiveCampus = reqCampusId != null ? reqCampusId : clazzCampusId;
+        if (effectiveCampus != null && gradeCampusId != null && !gradeCampusId.equals(effectiveCampus)) {
+            throw new IllegalArgumentException("所选年级不属于该校区");
+        }
+        Long userCampusId = u.getCampusId() != null ? u.getCampusId()
+                : (clazzCampusId != null ? clazzCampusId : reqCampusId);
 
         OffsetDateTime now = OffsetDateTime.now();
         LambdaUpdateWrapper<User> submitUw = new LambdaUpdateWrapper<User>()

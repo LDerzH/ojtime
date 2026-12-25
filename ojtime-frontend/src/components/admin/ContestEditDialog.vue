@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ArrowDown, ArrowUp, Delete, WarningFilled } from '@element-plus/icons-vue'
@@ -59,6 +59,8 @@ const form = reactive({
   freezeMode: 'absolute' as 'absolute' | 'relative',
   lockMinutesBeforeEnd: 30,
   isPublic: true,
+  /** 可见范围四档（多校区改造 R5）：public / school / campus / clazz */
+  audience: 'public',
   allowRegister: false,
   problemPublic: false,
   hideProblems: true,
@@ -69,6 +71,16 @@ const form = reactive({
   bannerUrl: '',
   /** 首页轮播专用横幅（可空 → 首页沿用 bannerUrl） */
   homeBannerUrl: '',
+})
+
+// 公开开关 ↔ 可见范围四档 联动（多校区改造 R5）：公开=public，关闭时默认 school
+watch(() => form.audience, (v) => {
+  if (v === 'public' && !form.isPublic) form.isPublic = true
+  if (v !== 'public' && form.isPublic) form.isPublic = false
+})
+watch(() => form.isPublic, (v) => {
+  if (v && form.audience !== 'public') form.audience = 'public'
+  if (!v && form.audience === 'public') form.audience = 'school'
 })
 
 const scopedHomework = computed(() => form.kind === 'homework'
@@ -263,6 +275,7 @@ function resetForm() {
   form.freezeMode = 'absolute'
   form.lockMinutesBeforeEnd = 30
   form.isPublic = true
+  form.audience = 'public'
   form.allowRegister = false
   form.problemPublic = false
   form.hideProblems = true
@@ -303,6 +316,8 @@ async function openEdit(id: number) {
     form.freezeMode = 'absolute'
     form.lockMinutesBeforeEnd = 30
     form.isPublic = d.isPublic
+    form.audience = (d as { audience?: string }).audience
+      || (d.kind === 'homework' ? 'clazz' : (d.isPublic ? 'public' : 'school'))
     form.allowRegister = d.allowRegister
     form.problemPublic = d.problemPublic
     form.hideProblems = d.hideProblems !== false
@@ -396,7 +411,8 @@ async function handleSave() {
       beginAt: form.beginAt ? form.beginAt.toISOString() : undefined,
       endAt: form.endAt ? form.endAt.toISOString() : undefined,
       ...freezePayload,
-      isPublic: !scopedHomework.value && form.isPublic,
+      isPublic: !scopedHomework.value && form.audience === 'public',
+      audience: scopedHomework.value ? 'clazz' : form.audience,
       allowRegister: !scopedHomework.value && form.allowRegister,
       problemPublic: form.problemPublic,
       hideProblems: form.hideProblems,
@@ -530,6 +546,16 @@ defineExpose({ openCreate, openEdit })
         <el-col v-if="!scopedHomework" :span="8">
           <el-form-item label="公开">
             <el-switch v-model="form.isPublic" />
+          </el-form-item>
+        </el-col>
+        <el-col v-if="!scopedHomework" :span="8">
+          <el-form-item label="可见范围">
+            <el-select v-model="form.audience" size="small" style="width: 100%">
+              <el-option label="公开（含游客）" value="public" />
+              <el-option label="全校（登录学生）" value="school" />
+              <el-option label="本校区" value="campus" />
+              <el-option label="指定班级" value="clazz" />
+            </el-select>
           </el-form-item>
         </el-col>
         <el-col v-if="!scopedHomework" :span="8">

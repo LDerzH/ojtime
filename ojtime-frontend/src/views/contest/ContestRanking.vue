@@ -4,10 +4,11 @@ import { useCompactLayout } from '@/composables/useCompactLayout'
 import UserName from '@/components/UserName.vue'
 import ContestSubmissionsDialog from '@/components/contest/ContestSubmissionsDialog.vue'
 import { ElMessage } from 'element-plus'
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Download, Refresh, Timer, Loading, Setting } from '@element-plus/icons-vue'
+import { listEnabledCampuses } from '@/api/campus'
 import { getContestRanking, getContestAiAnalysisList, generateContestAiAnalysis, getContestAiAnalysisTask, getContestAiAnalysisDetail } from '@/api/contest'
 import type { RankingCellVO, RankingRowVO, RankingVO, ContestAiAnalysisListItemVO, ContestAiAnalysisDetailVO, ContestAiAnalysisTaskVO } from '@/types/api'
 import { rankDisplayName, formatDateTime, contestRuleLabel } from '@/utils/format'
@@ -37,6 +38,10 @@ const isAcm = () => ranking.value?.kind !== 'homework' && ranking.value?.rule ==
 const isHomework = computed(() => ranking.value?.kind === 'homework')
 
 const showTeachers = ref(false)
+// 校区（多校区改造 R5）：不选 = 总榜；选了 = 校区榜（后端按 users.campus_id 过滤）
+const campuses = ref<{ id: number; name: string }[]>([])
+const campusFilter = ref<number | ''>('')
+
 const clazzFilter = ref<number | ''>('')
 const groupFilter = ref<number | '' | 'ungrouped'>('')
 const clazzOptions = computed(() => {
@@ -75,7 +80,10 @@ async function load() {
   loadError.value = null
   loading.value = true
   try {
-    const data = await getContestRanking(Number(route.params.id))
+    const data = await getContestRanking(
+      Number(route.params.id),
+      campusFilter.value === '' ? undefined : Number(campusFilter.value),
+    )
     if (sequence !== latestLoad) return
     ranking.value = data
     // 默认选中第一题
@@ -360,12 +368,27 @@ async function exportExcel() {
   XLSX.writeFile(wb, `榜单-${rk.contestId}.xlsx`)
 }
 
+watch(campusFilter, () => {
+  load()
+})
+
+async function loadCampuses() {
+  try {
+    campuses.value = await listEnabledCampuses()
+  } catch {
+    campuses.value = []
+  }
+}
+
+onMounted(loadCampuses)
+
 watch(() => route.params.id, () => {
   ranking.value = null
   selectedProblemId.value = null
   showTeachers.value = false
   clazzFilter.value = ''
   groupFilter.value = ''
+  campusFilter.value = ''
   load()
 }, { immediate: true })
 
@@ -635,6 +658,21 @@ function aiStatusText(item: ContestAiAnalysisListItemVO): string {
         </div>
 
         <div v-if="ranking.problems.length || ranking.rows.length" class="clazz-filter">
+          <template v-if="campuses.length > 1">
+            <span class="clazz-filter-label">校区</span>
+            <el-select
+              v-model="campusFilter"
+              size="small"
+              class="clazz-select"
+              aria-label="筛选校区（校区榜）"
+              placeholder="总榜（全部校区）"
+              :value-on-clear="''"
+              clearable
+            >
+              <el-option label="总榜（全部校区）" value="" />
+              <el-option v-for="c in campuses" :key="c.id" :label="c.name" :value="c.id" />
+            </el-select>
+          </template>
           <template v-if="clazzOptions.length">
             <span class="clazz-filter-label">班级</span>
             <el-select
