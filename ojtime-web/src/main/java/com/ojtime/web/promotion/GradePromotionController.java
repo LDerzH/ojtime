@@ -29,13 +29,15 @@ public class GradePromotionController {
 
     /** GET /api/admin/grade-promotion/preview 预览升年级计划（只读）。 */
     @GetMapping("/api/admin/grade-promotion/preview")
-    public ApiResult<PromotionPlanVO> preview() {
-        return ApiResult.ok(gradePromotionService.preview());
+    public ApiResult<PromotionPlanVO> preview(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) Long campusId) {
+        return ApiResult.ok(gradePromotionService.preview(campusId));
     }
 
     /** POST /api/admin/grade-promotion/apply 执行升年级。 */
     @PostMapping("/api/admin/grade-promotion/apply")
-    public ApiResult<PromotionPlanVO> apply() {
-        return ApiResult.ok(gradePromotionService.apply());
+    public ApiResult<PromotionPlanVO> apply(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) Long campusId) {
+        return ApiResult.ok(gradePromotionService.apply(campusId));
     }
 }

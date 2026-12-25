@@ -105,6 +105,25 @@ public class CampusService {
         return c == null ? null : c.getName();
     }
 
+    /**
+     * 按校区名查<b>启用中</b>的校区 id（供批量导入匹配；找不到 / 为空 → null）。
+     */
+    public Long findEnabledIdByName(String name) {
+        if (name == null) {
+            return null;
+        }
+        String v = name.trim();
+        if (v.isEmpty()) {
+            return null;
+        }
+        Campus c = campusMapper.selectOne(new LambdaQueryWrapper<Campus>()
+                .eq(Campus::getName, v)
+                .eq(Campus::getEnabled, true)
+                .orderByAsc(Campus::getId)
+                .last("LIMIT 1"));
+        return c == null ? null : c.getId();
+    }
+
     // ------------------------------------------------------------------
     // 写
     // ------------------------------------------------------------------
@@ -128,6 +147,8 @@ public class CampusService {
         c.setCreatedAt(OffsetDateTime.now());
         c.setUpdatedAt(OffsetDateTime.now());
         campusMapper.insert(c);
+        // 多校区改造 R6：新建校区时复制一份默认年级模板（否则新校区建不了班）
+        seedDefaultGrades(c);
         return toVO(c);
     }
 
@@ -181,6 +202,24 @@ public class CampusService {
     // ------------------------------------------------------------------
     // 内部
     // ------------------------------------------------------------------
+
+    /**
+     * 新校区默认年级模板：小学 → 初一 → 初二 → 初三 → 高一 → 高二 → 高三，
+     * sort 10..70 递增（= 升一档方向），全部启用；建完后校区管理员可自行改名/停用/删除。
+     */
+    private void seedDefaultGrades(Campus c) {
+        String[] names = {"小学", "初一", "初二", "初三", "高一", "高二", "高三"};
+        for (int i = 0; i < names.length; i++) {
+            Grade g = new Grade();
+            g.setCampusId(c.getId());
+            g.setName(names[i]);
+            g.setSort((i + 1) * 10);
+            g.setEnabled(true);
+            g.setCreatedAt(OffsetDateTime.now());
+            g.setUpdatedAt(OffsetDateTime.now());
+            gradeMapper.insert(g);
+        }
+    }
 
     private static long countOf(Long v) {
         return v == null ? 0L : v;

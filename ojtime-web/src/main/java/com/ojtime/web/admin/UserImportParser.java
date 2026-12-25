@@ -109,6 +109,9 @@ public class UserImportParser {
             // 班级列：主列名 clazz，兼容别名 class（阶段50）
             Integer clazzIdx = col.containsKey("clazz") ? col.get("clazz") : col.get("class");
             rr.clazz = cell(rec.cells(), clazzIdx);
+            // 校区列（多校区改造 R6）：列名 campus 或 校区，按名称匹配校区；空 = 不指定
+            Integer campusIdx = col.containsKey("campus") ? col.get("campus") : col.get("校区");
+            rr.campus = cell(rec.cells(), campusIdx);
             // 旧列 school 已弃用：即使 CSV 里出现也不解析（静默忽略，不报错）
             // 已废弃列 permission / roles：同样不解析、不校验（出现即忽略，不报错）
             p.rows.add(rr);
@@ -138,6 +141,8 @@ public class UserImportParser {
         String grade;
         /** 班级名（阶段50；可选，用于匹配教学班）。 */
         String clazz;
+        /** 校区名（多校区改造 R6；可选，用于匹配校区）。 */
+        String campus;
         String school;
     }
 

@@ -62,17 +62,20 @@ public class UserImportImporter {
     private final GradeService gradeService;
     private final ClazzService clazzService;
     private final RealnameService realnameService;
+    private final com.ojtime.web.campus.CampusService campusService;
 
     public UserImportImporter(UserMapper userMapper,
                               PasswordEncoder passwordEncoder,
                               GradeService gradeService,
                               ClazzService clazzService,
-                              RealnameService realnameService) {
+                              RealnameService realnameService,
+                              com.ojtime.web.campus.CampusService campusService) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.gradeService = gradeService;
         this.clazzService = clazzService;
         this.realnameService = realnameService;
+        this.campusService = campusService;
     }
 
     // ==================================================================
@@ -118,6 +121,7 @@ public class UserImportImporter {
             item.setEmail(emailOf(r));
             item.setGrade(nz(r.grade));
             item.setClazz(nz(r.clazz));
+            item.setCampus(nz(r.campus));
             item.setSchool(nz(r.school));
             item.setPassword(r.password == null ? "" : r.password);
 
@@ -280,6 +284,8 @@ public class UserImportImporter {
             String clazzText = nz(v.getClazz());
             Long gradeId = gradeService.findEnabledIdByName(gradeText);
             Long clazzId = clazzService.findIdByName(clazzText);
+            // 校区（多校区改造 R6）：按名称匹配；匹配不上 → 不指定（留 null，视为待分配）
+            Long campusId = campusService.findEnabledIdByName(nz(v.getCampus()));
 
             try {
                 int n = userMapper.insertIgnore(
@@ -299,6 +305,12 @@ public class UserImportImporter {
                     }
                     User created = findUser(username);
                     if (created != null) {
+                        // 校区（多校区改造 R6）：CSV 填了 campus/校区 就落到该校区
+                        if (campusId != null) {
+                            userMapper.update(null, new LambdaUpdateWrapper<User>()
+                                    .eq(User::getId, created.getId())
+                                    .set(User::getCampusId, campusId));
+                        }
                         // 统一入口设置实名状态 + grade_id + 班级成员 + 初始角色（不再硬编码挂「学生」）
                         boolean approved = realnameService.assignInitialRealname(
                                 created.getId(), v.getRealname(), gradeId, clazzId);
