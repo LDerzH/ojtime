@@ -77,6 +77,8 @@ public class RealnameService {
     private final GradeService gradeService;
     private final AccountReviewHistory reviewHistory;
     private final com.ojtime.web.clazz.CampusScope campusScope;
+    private final com.ojtime.web.clazz.TeachingScope teachingScope;
+    private final com.ojtime.web.forcenotice.ForceNoticeService forceNotices;
 
     public RealnameService(UserMapper userMapper,
                            ClazzMapper clazzMapper,
@@ -87,7 +89,9 @@ public class RealnameService {
                            RealnameSettings realnameSettings,
                            GradeService gradeService,
                            AccountReviewHistory reviewHistory,
-                           com.ojtime.web.clazz.CampusScope campusScope) {
+                           com.ojtime.web.clazz.CampusScope campusScope,
+                           com.ojtime.web.clazz.TeachingScope teachingScope,
+                           com.ojtime.web.forcenotice.ForceNoticeService forceNotices) {
         this.userMapper = userMapper;
         this.clazzMapper = clazzMapper;
         this.clazzMemberMapper = clazzMemberMapper;
@@ -98,6 +102,8 @@ public class RealnameService {
         this.gradeService = gradeService;
         this.reviewHistory = reviewHistory;
         this.campusScope = campusScope;
+        this.teachingScope = teachingScope;
+        this.forceNotices = forceNotices;
     }
 
     // ==================================================================
@@ -178,6 +184,7 @@ public class RealnameService {
 
         if (clazzId != null) {
             addMembershipQuietly(clazzId, u.getId());
+            notifyClazzTeacher(clazzId, realname, u.getUsername());
         }
         applyStatusRole(u.getId(), RealnameStatus.PENDING);
         return meOf(u.getId(), cu);
@@ -199,6 +206,21 @@ public class RealnameService {
         Long scope = campusScope.resolve(cu, null, PermKeys.REALNAME_REVIEW_SCHOOL);
         if (scope != null) {
             qw.eq(User::getCampusId, scope);
+        }
+        // 普通教师再按「本人所带班级」收窄（多校区改造 R3，站长口径：只推到所填班级的教师那里）
+        if (classScopedOnly(cu)) {
+            java.util.Set<Long> classes = teachingScope.classes(cu);
+            if (classes.isEmpty()) {
+                RealnamePendingPageVO empty = new RealnamePendingPageVO();
+                empty.setTotal(0);
+                empty.setPage(p);
+                empty.setSize(s);
+                empty.setItems(new java.util.ArrayList<>());
+                return empty;
+            }
+            String in = classes.stream().map(String::valueOf)
+                    .collect(java.util.stream.Collectors.joining(","));
+            qw.apply("id IN (SELECT user_id FROM clazz_member WHERE clazz_id IN (" + in + "))");
         }
         if (keyword != null && !keyword.isBlank()) {
             String kw = keyword.trim();
@@ -501,6 +523,18 @@ public class RealnameService {
         if (own != null && tgt != null && !own.equals(tgt)) {
             throw new AccessDeniedException("无权审核其他校区的实名申请");
         }
+        if (classScopedOnly(cu) && !teachingScope.managesStudent(cu, target.getId())) {
+            throw new AccessDeniedException("只能审核本人所带班级的学生");
+        }
+    }
+
+    /** 普通教师（无校级、也非校区级管理者）：实名审核范围收窄到本人所带班级。 */
+    private boolean classScopedOnly(CurrentUser cu) {
+        if (campusScope.canCross(cu, PermKeys.REALNAME_REVIEW_SCHOOL)) {
+            return false;
+        }
+        return !PermissionService.has(cu, PermKeys.CLAZZ_EDIT_ANY)
+                && !PermissionService.has(cu, PermKeys.CLAZZ_EDIT_SCHOOL);
     }
 
     /** 校验实名审核权限点（未实名者不具备 → 403）。返回当前审核人。 */
@@ -511,6 +545,31 @@ public class RealnameService {
     // ==================================================================
     // 内部
     // ==================================================================
+
+    /**
+     * 实名提交后通知所填班级的班主任（多校区改造 R3）。
+     * 只发给该班 owner（clazz.owner_id），不群发、不跨班；通知失败不影响提交。
+     */
+    private void notifyClazzTeacher(Long clazzId, String realname, String username) {
+        try {
+            Clazz c = clazzMapper.selectById(clazzId);
+            if (c == null || c.getOwnerId() == null) {
+                return;
+            }
+            com.ojtime.web.forcenotice.dto.ForceNoticeCreateRequest req =
+                    new com.ojtime.web.forcenotice.dto.ForceNoticeCreateRequest();
+            req.setTitle("实名认证待审核");
+            req.setContent("学生 " + (realname == null || realname.isBlank() ? username : realname)
+                    + "（" + username + "）提交了实名认证，所填班级：" + c.getName()
+                    + "。请到后台「实名审核」处理。");
+            req.setTargetType("user");
+            req.setTargetIds(java.util.List.of(c.getOwnerId()));
+            req.setLevel("normal");
+            forceNotices.createAsSystem(req, null);
+        } catch (Exception e) {
+            // 通知失败不回滚提交
+        }
+    }
 
     /** 换状态角色：先摘除三个已配置的状态角色，再挂上目标状态角色。 */
     private void applyStatusRole(Long userId, int status) {

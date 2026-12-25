@@ -77,7 +77,9 @@ class RealnameServiceTest {
         service = new RealnameService(userMapper, clazzMapper, clazzMemberMapper,
                 userRoleMapper, userRoleService, roleService, realnameSettings, gradeService,
                 mock(com.ojtime.web.moderation.AccountReviewHistory.class),
-                mock(com.ojtime.web.clazz.CampusScope.class));
+                mock(com.ojtime.web.clazz.CampusScope.class),
+                mock(com.ojtime.web.clazz.TeachingScope.class),
+                mock(com.ojtime.web.forcenotice.ForceNoticeService.class));
 
         // 通用宽松桩
         lenient().when(clazzMemberMapper.selectList(any())).thenReturn(List.of());
@@ -163,7 +165,7 @@ class RealnameServiceTest {
     @Test
     void 审核通过_成功_换挂已通过角色() {
         // 审核人持有 realname.review
-        login(new CurrentUser(99L, "teacher", 0, 0, Set.of(PermKeys.REALNAME_REVIEW)));
+        login(new CurrentUser(99L, "teacher", 0, 0, Set.of(PermKeys.REALNAME_REVIEW, PermKeys.CLAZZ_EDIT_ANY)));
         when(userMapper.selectOne(any())).thenReturn(user(RealnameStatus.PENDING));
         when(userMapper.selectById(USER_ID)).thenReturn(user(RealnameStatus.APPROVED));
 
@@ -175,7 +177,7 @@ class RealnameServiceTest {
 
     @Test
     void 审核通过_目标不在待审_拒绝() {
-        login(new CurrentUser(99L, "teacher", 0, 0, Set.of(PermKeys.REALNAME_REVIEW)));
+        login(new CurrentUser(99L, "teacher", 0, 0, Set.of(PermKeys.REALNAME_REVIEW, PermKeys.CLAZZ_EDIT_ANY)));
         when(userMapper.selectOne(any())).thenReturn(user(RealnameStatus.UNSUBMITTED));
 
         assertThrows(IllegalArgumentException.class,
@@ -184,7 +186,7 @@ class RealnameServiceTest {
 
     @Test
     void 审核拒绝_换挂未实名组角色() {
-        login(new CurrentUser(99L, "teacher", 0, 0, Set.of(PermKeys.REALNAME_REVIEW)));
+        login(new CurrentUser(99L, "teacher", 0, 0, Set.of(PermKeys.REALNAME_REVIEW, PermKeys.CLAZZ_EDIT_ANY)));
         when(userMapper.selectOne(any())).thenReturn(user(RealnameStatus.PENDING));
         when(userMapper.selectById(USER_ID)).thenReturn(user(RealnameStatus.REJECTED));
 

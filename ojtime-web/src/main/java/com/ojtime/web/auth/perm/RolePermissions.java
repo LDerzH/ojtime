@@ -208,6 +208,9 @@ public final class RolePermissions {
         s.add(PermKeys.COIN_OVERVIEW);
         // 阶段55：身份标识 —— 教师天然可见他人真名（identity.teacher 属于 STAFF 的一部分，可接受，教师本就在 STAFF 里）
         s.add(PermKeys.IDENTITY_TEACHER);
+        // 多校区改造 R3：实名审核下放给教师（站长 2026-12-25 拍板）。
+        // 校区级 = 本校区；普通教师没有 clazz.edit.any/.school，RealnameService 会再按「本人所带班级」收窄。
+        s.add(PermKeys.REALNAME_REVIEW);
         // 135 文件/图床：教师同样可传图（学生包已含，此处显式保证 TEACHER ⊇ STUDENT）
         s.add(PermKeys.FILE_UPLOAD);
         // 个性化学习规划·教师端：知识点维护 / 题目标注 / 上课勾选 / 看板。
@@ -253,8 +256,9 @@ public final class RolePermissions {
         s.add(PermKeys.SYSTEM_MONITOR);
         // 阶段31：角色管理（管理员专属）
         s.add(PermKeys.ROLE_MANAGE);
-        // 阶段49：实名认证审核 + 年级字典管理（管理员专属）
-        s.add(PermKeys.REALNAME_REVIEW);
+        // 阶段49：年级字典管理（管理员专属）
+        // 注：realname.review 已下放给教师包（多校区改造 R3），不再算「管理员专属点」；
+        // 管理员仍通过 TEACHER 包持有它。否则 isAdmin(教师) 会误判为 true。
         s.add(PermKeys.GRADE_MANAGE);
         // 阶段55：身份标识 —— 管理员天然可见他人真名（identity.admin）
         s.add(PermKeys.IDENTITY_ADMIN);

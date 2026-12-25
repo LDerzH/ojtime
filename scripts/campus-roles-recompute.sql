@@ -51,16 +51,17 @@ SET permissions = (
     updated_at = now()
 WHERE r.id = 35;
 
--- ---------- 3) 待定：班主任审核实名（realname.review 下放给教师包） ----------
--- 站长尚未拍板：教师(2) 目前没有 realname.review，实名待审列表对普通教师是 403。
--- 若要「所填班级的班主任能审」，取消下面 7 行注释即可（同时会把校区级实名的可见范围放宽到本校区）。
--- UPDATE role
--- SET permissions = (
---         SELECT jsonb_agg(DISTINCT v ORDER BY v)::text
---         FROM (SELECT jsonb_array_elements_text(permissions::jsonb) AS v UNION ALL SELECT 'realname.review') s
---     ),
---     updated_at = now()
--- WHERE id = 2;
+-- ---------- 3) 教师(2)：实名审核下放（站长 2026-12-25 拍板） ----------
+-- 教师拿到 realname.review 后，可见范围由 RealnameService 再收窄：
+--   * 普通教师（无 clazz.edit.any/.school）→ 只看/只审本人所带班级的学生
+--   * 校区级管理者 → 本校区全部；校级（realname.review.school）→ 全部校区
+UPDATE role
+SET permissions = (
+        SELECT jsonb_agg(DISTINCT v ORDER BY v)::text
+        FROM (SELECT jsonb_array_elements_text(permissions::jsonb) AS v UNION ALL SELECT 'realname.review') s
+    ),
+    updated_at = now()
+WHERE id = 2;
 
 COMMIT;
 
