@@ -275,6 +275,25 @@ public final class RolePermissions {
         s.add(PermKeys.AI_MANAGE);
         // 个性化学习规划：手动改状态 / 批量设起点（仅 Owner/admin；教师包不含）
         s.add(PermKeys.PLAN_STATE_MANAGE);
+        // 校区（多校区改造 P1）：校级能力与校区设置仅管理员包持有；教师包不含（教师只做校区内的事）
+        s.add(PermKeys.CAMPUS_MANAGE);
+        s.add(PermKeys.PROBLEM_VIEW_SCHOOL);
+        s.add(PermKeys.PROBLEM_EDIT_CAMPUS);
+        s.add(PermKeys.RECORD_VIEW_SCHOOL);
+        s.add(PermKeys.CONTEST_EDIT_SCHOOL);
+        s.add(PermKeys.CLAZZ_EDIT_SCHOOL);
+        s.add(PermKeys.TRAINING_EDIT_SCHOOL);
+        s.add(PermKeys.REALNAME_REVIEW_SCHOOL);
+        s.add(PermKeys.GRADE_MANAGE_SCHOOL);
+        s.add(PermKeys.STATS_VIEW_SCHOOL);
+        s.add(PermKeys.USER_VIEW_SCHOOL);
+        s.add(PermKeys.USER_MANAGE_SCHOOL);
+        s.add(PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL);
+        s.add(PermKeys.CONTENT_MODERATE_SCHOOL);
+        s.add(PermKeys.DISCUSS_MODERATE_SCHOOL);
+        s.add(PermKeys.SOLUTION_MODERATE_SCHOOL);
+        s.add(PermKeys.COIN_ADJUST_SCHOOL);
+        s.add(PermKeys.COIN_BATCH_SCHOOL);
         return Collections.unmodifiableSet(s);
     }
 

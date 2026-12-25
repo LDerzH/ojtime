@@ -19,6 +19,9 @@ public class Grade {
     @TableId(type = IdType.AUTO)
     private Long id;
 
+
+    /** 校区 id（多校区改造 P1）：年级 / 教学班 / 用户的最外层归属 */
+    private Long campusId;
     /** 年级名（唯一，如「初一」「高一」「2026级」） */
     private String name;
 
