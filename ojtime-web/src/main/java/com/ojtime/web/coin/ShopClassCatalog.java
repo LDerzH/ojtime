@@ -32,7 +32,11 @@ public class ShopClassCatalog {
     private final ClazzMapper classes;
     private final ShopGoodsMapper goods;
 
-    public ShopClassCatalog(JdbcTemplate jdbc, TeachingScope scope, ClazzMapper classes, ShopGoodsMapper goods) {
+    private final com.ojtime.web.clazz.CampusScope campusScope;
+
+    public ShopClassCatalog(JdbcTemplate jdbc, TeachingScope scope, ClazzMapper classes, ShopGoodsMapper goods,
+                            com.ojtime.web.clazz.CampusScope campusScope) {
+        this.campusScope = campusScope;
         this.jdbc = jdbc;
         this.scope = scope;
         this.classes = classes;
@@ -45,7 +49,13 @@ public class ShopClassCatalog {
     public List<ClassOption> classOptions() {
         CurrentUser teacher = PermissionService.require(PermKeys.COIN_MANAGE);
         LambdaQueryWrapper<Clazz> query = new LambdaQueryWrapper<Clazz>().eq(Clazz::getDeleted, false);
-        if (!PermissionService.has(teacher, PermKeys.CLAZZ_EDIT_ANY)) {
+        // 多校区改造 R6c：clazz.edit.any 只在本校区生效；跨校区需 clazz.edit.school
+        boolean any = PermissionService.has(teacher, PermKeys.CLAZZ_EDIT_ANY);
+        if (any && !campusScope.canCross(teacher, PermKeys.CLAZZ_EDIT_SCHOOL)) {
+            Long own = campusScope.campusIdOf(teacher);
+            if (own == null) return List.of();
+            query.eq(Clazz::getCampusId, own);
+        } else if (!any) {
             Set<Long> ids = scope.classes(teacher);
             if (ids.isEmpty()) return List.of();
             query.in(Clazz::getId, ids);
@@ -115,7 +125,9 @@ public class ShopClassCatalog {
 
     private void requireClass(long clazzId) {
         CurrentUser teacher = PermissionService.require(PermKeys.COIN_MANAGE);
-        boolean any = PermissionService.has(teacher, PermKeys.CLAZZ_EDIT_ANY);
+        Clazz pre = classes.selectById(clazzId);
+        boolean any = PermissionService.has(teacher, PermKeys.CLAZZ_EDIT_ANY)
+                && (pre == null || campusScope.withinCampus(teacher, pre.getCampusId(), PermKeys.CLAZZ_EDIT_SCHOOL));
         if (!any && !scope.classes(teacher).contains(clazzId)) {
             throw new AccessDeniedException("只能设置本人负责教学班的商品");
         }

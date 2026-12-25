@@ -42,7 +42,7 @@ class AttendanceSeatLayoutCheck {
         var source = new DriverManagerDataSource("jdbc:postgresql://127.0.0.1:" + System.getenv("PGPORT") + "/oj_empty",
                 System.getProperty("user.name"), "");
         var db = new JdbcTemplate(source);
-        var service = new ClazzAttendanceService(db, mock(UserRoleService.class), mock(LiveUpdates.class), "");
+        var service = new ClazzAttendanceService(db, mock(UserRoleService.class), mock(LiveUpdates.class), "", mock(com.ojtime.web.clazz.CampusScope.class));
         var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
         long teacher = db.queryForObject("INSERT INTO users (username,password_hash) VALUES ('seat_teacher','fixture') RETURNING id", Long.class);
         long student = db.queryForObject("INSERT INTO users (username,password_hash) VALUES ('seat_student','fixture') RETURNING id", Long.class);

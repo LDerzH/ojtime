@@ -85,6 +85,20 @@ public class CampusScope {
         return own;
     }
 
+    /**
+     * 目标对象是否在本人校区范围内（多校区改造 R6c）。
+     *
+     * @param targetCampusId 目标对象（题目 / 班级 / 学生 / 内容作者…）的校区 id
+     * @param schoolPermKey  对应模块的校级权限点（null = 只认 owner / 系统号）
+     */
+    public boolean withinCampus(CurrentUser cu, Long targetCampusId, String schoolPermKey) {
+        if (canCross(cu, schoolPermKey)) {
+            return true;
+        }
+        Long own = campusIdOf(cu);
+        return own != null && own.equals(targetCampusId);
+    }
+
     /** 断言写入的校区归属：可跨校区者任意；否则必须是本人校区。 */
     public Long resolveForWrite(CurrentUser cu, Long targetCampusId, String schoolPermKey) {
         if (canCross(cu, schoolPermKey)) {

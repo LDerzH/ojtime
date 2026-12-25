@@ -72,6 +72,7 @@ public class RejudgeService {
     private final ContestService contestService;
     private final ProblemDataStorageService data;
     private final ProblemDataRevisionService revisions;
+    private final com.ojtime.web.clazz.CampusScope campusScope;
 
     public RejudgeService(RecordMapper recordMapper,
                           RecordCaseMapper recordCaseMapper,
@@ -79,8 +80,10 @@ public class RejudgeService {
                           RejudgeLogMapper rejudgeLogMapper,
                           RecordJudgeHistoryMapper recordJudgeHistoryMapper,
                           ContestService contestService,
-                          ProblemDataStorageService data, ProblemDataRevisionService revisions) {
+                          ProblemDataStorageService data, ProblemDataRevisionService revisions,
+                          com.ojtime.web.clazz.CampusScope campusScope) {
         this.data = data;
+        this.campusScope = campusScope;
         this.revisions = revisions;
         this.recordMapper = recordMapper;
         this.recordCaseMapper = recordCaseMapper;
@@ -162,6 +165,11 @@ public class RejudgeService {
      *
      * @return 重测结果（affected/skipped）
      */
+    /** 校区范围（多校区改造 R6c）：校级（contest.edit.school）或同校区。 */
+    private boolean sameCampus(CurrentUser cu, Long targetCampusId) {
+        return campusScope != null && campusScope.withinCampus(cu, targetCampusId, PermKeys.CONTEST_EDIT_SCHOOL);
+    }
+
     @Audit(action = "judge.rejudge.contest", targetType = "contest", idArg = 0)
     @Transactional
     public RejudgeResultVO rejudgeContest(Long contestId) {
@@ -171,7 +179,11 @@ public class RejudgeService {
         }
         Contest contest = contestService.requireVisible(contestId);
         boolean owner = contest.getOwnerId() != null && contest.getOwnerId().equals(cu.id());
+        // 多校区改造 R6c：校区级「管理员」只能重测本校区的比赛/作业
         boolean admin = PermissionService.has(cu, PermKeys.JUDGE_REJUDGE);
+        if (admin && !sameCampus(cu, contest.getCampusId())) {
+            admin = false;
+        }
         if (!owner && !admin) {
             throw new AccessDeniedException("仅比赛创建者或管理员可整场重测");
         }

@@ -332,6 +332,11 @@ public class RecordService {
         if (record == null) {
             throw new ResourceNotFoundException("提交记录不存在: " + id);
         }
+        // 多校区改造 R6c：校区级只能重测本校区学生的提交
+        if (!campusScope.withinCampus(com.ojtime.web.auth.AuthUtils.currentUser(),
+                campusScope.campusIdOf(record.getUserId()), PermKeys.RECORD_VIEW_SCHOOL)) {
+            throw new AccessDeniedException("无权重测其他校区学生的提交");
+        }
         if ("JUDGING".equals(record.getStatus())) {
             throw new IllegalArgumentException("该提交正在判题中，请稍后再试");
         }

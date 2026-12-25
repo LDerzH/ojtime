@@ -63,12 +63,16 @@ public class ClazzAttendanceService {
     private final String trustedProxy;
     private final LiveUpdates live;
 
+    private final CampusScope campusScope;
+
     public ClazzAttendanceService(JdbcTemplate jdbc, UserRoleService roles, LiveUpdates live,
-            @Value("${OJTIME_ATTENDANCE_TRUSTED_PROXY:}") String trustedProxy) {
+            @Value("${OJTIME_ATTENDANCE_TRUSTED_PROXY:}") String trustedProxy,
+            CampusScope campusScope) {
         this.jdbc = jdbc;
         this.roles = roles;
         this.live = live;
         this.trustedProxy = trustedProxy;
+        this.campusScope = campusScope;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -489,13 +493,19 @@ public class ClazzAttendanceService {
     private Access access(long clazzId) {
         CurrentUser user = AuthUtils.requireUser();
         return jdbc.query("""
-                SELECT c.owner_id, EXISTS (SELECT 1 FROM clazz_member m WHERE m.clazz_id = c.id AND m.user_id = ?) AS member
+                SELECT c.owner_id, c.campus_id,
+                       EXISTS (SELECT 1 FROM clazz_member m WHERE m.clazz_id = c.id AND m.user_id = ?) AS member
                 FROM clazz c WHERE c.id = ? AND NOT c.deleted
                 """, (rs, row) -> {
             boolean member = rs.getBoolean("member");
             boolean owner = rs.getLong("owner_id") == user.id();
+            long rowCampus = rs.getLong("campus_id");
+            Long targetCampus = rs.wasNull() ? null : rowCampus;
+            // 多校区改造 R6c：clazz.edit.any 只有「本校区或校级」才生效
+            boolean anyInScope = PermissionService.has(user, PermKeys.CLAZZ_EDIT_ANY)
+                    && campusScope.withinCampus(user, targetCampus, PermKeys.CLAZZ_EDIT_SCHOOL);
             boolean manager = PermissionService.has(user, PermKeys.CLAZZ_MEMBER)
-                    && (PermissionService.has(user, PermKeys.CLAZZ_EDIT_ANY)
+                    && (anyInScope
                     || (owner && PermissionService.has(user, PermKeys.CLAZZ_EDIT_OWN))
                     || (member && user.hasPermission(PermKeys.IDENTITY_TEACHER)));
             return new Access(user.id(), manager, member);
