@@ -40,6 +40,7 @@ export const adminNavigation: { label: string; links: AdminLink[] }[] = [
     links: [
       { label: '学习进度', to: '/admin/stats' },
       { label: 'AI 学情助手', to: '/admin/teach-assistant' },
+      { label: '校区管理', to: '/admin/campuses', permission: 'campus.manage' },
       { label: '年级与教学班', to: '/admin/grade-clazz' },
       { label: '作业与比赛', to: '/admin/contests' },
       { label: '题库管理', to: '/admin/problems', tabs: [

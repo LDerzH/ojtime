@@ -442,6 +442,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '年级管理', perm: 'grade.manage' },
       },
       {
+        // 多校区（P1）：校区设置（新增/编辑/停用/删除）
+        path: 'admin/campuses',
+        name: 'admin-campuses',
+        component: () => import('@/views/admin/CampusManage.vue'),
+        meta: { title: '校区管理', perm: 'campus.manage' },
+      },
+      {
         // 「年级班级」合并页：年级字典 + 教学班 Tab。
         // perm 用数组：持有 grade.manage 或 clazz.create 任一即可进入（两个 Tab 各自按权限显隐按钮）。
         path: 'admin/grade-clazz',

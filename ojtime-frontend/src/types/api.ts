@@ -2534,8 +2534,30 @@ export interface GradeVO {
   name: string
   sort: number
   enabled: boolean
+  /** 多校区改造 P1：所属校区 */
+  campusId?: number
+  campusName?: string
   createdAt?: string
   updatedAt?: string
+}
+
+/** 校区 VO（多校区改造 P1） */
+export interface CampusVO {
+  id: number
+  name: string
+  code?: string | null
+  sort: number
+  enabled: boolean
+  createdAt?: string
+  updatedAt?: string
+}
+
+/** 校区新建 / 编辑请求体 */
+export interface CampusUpsertRequest {
+  name?: string
+  code?: string | null
+  sort?: number
+  enabled?: boolean
 }
 
 /** 教学班简要信息（ClazzBriefVO，阶段49）：实名表单「选班级」下拉用 */
@@ -2990,7 +3012,9 @@ export interface UserRolesVO {
 
 /** 年级字典项新建 / 编辑请求体（GradeUpsertRequest） */
 export interface GradeUpsertRequest {
-  /** 年级名（必填，唯一） */
+  /** 校区 id（多校区改造；不传 = 本人校区） */
+  campusId?: number
+  /** 年级名（必填，同一校区内唯一） */
   name?: string
   /** 展示排序（可选，默认 0） */
   sort?: number

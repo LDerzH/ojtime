@@ -10,7 +10,8 @@ import {
   updateGrade,
 } from '@/api/grade'
 import { applyGradePromotion, getGradePromotionPreview } from '@/api/promotion'
-import type { GradeVO, PromotionPlanVO, PromotionGradeStepVO } from '@/types/api'
+import { listEnabledCampuses } from '@/api/campus'
+import type { CampusVO, GradeVO, PromotionPlanVO, PromotionGradeStepVO } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
 
@@ -30,6 +31,17 @@ const canPromote = () => userStore.can('identity.admin')
 const loading = ref(false)
 const items = ref<GradeVO[]>([])
 const keyword = ref('')
+
+// 校区（多校区改造 P1）：年级必须挂在某个校区下
+const campuses = ref<CampusVO[]>([])
+
+async function loadCampuses() {
+  try {
+    campuses.value = await listEnabledCampuses()
+  } catch {
+    campuses.value = []
+  }
+}
 
 const filtered = () => {
   const kw = keyword.value.trim().toLowerCase()
@@ -68,25 +80,29 @@ const saving = ref(false)
 const formRef = ref<FormInstance>()
 
 const form = reactive({
+  campusId: null as number | null,
   name: '',
   sort: 0,
   enabled: true,
 })
 
 const rules: FormRules = {
+  campusId: [{ required: true, message: '请选择所属校区', trigger: 'change' }],
   name: [{ required: true, message: '请填写年级名称', trigger: 'blur' }],
 }
 
 function resetForm() {
+  form.campusId = campuses.value.length === 1 ? campuses.value[0].id : null
   form.name = ''
   form.sort = 0
   form.enabled = true
   formRef.value?.clearValidate()
 }
 
-function openCreate() {
+async function openCreate() {
   dialogMode.value = 'create'
   editingId.value = null
+  await loadCampuses()
   resetForm()
   dialogVisible.value = true
 }
@@ -95,6 +111,7 @@ function openEdit(row: GradeVO) {
   dialogMode.value = 'edit'
   editingId.value = row.id
   resetForm()
+  form.campusId = row.campusId ?? null
   form.name = row.name
   form.sort = row.sort ?? 0
   form.enabled = row.enabled
@@ -111,6 +128,7 @@ async function handleSave() {
   saving.value = true
   try {
     const payload = {
+      campusId: form.campusId ?? undefined,
       name: form.name.trim(),
       sort: form.sort,
       enabled: form.enabled,
@@ -218,7 +236,10 @@ async function confirmPromo() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  loadCampuses()
+  load()
+})
 </script>
 
 <template>
@@ -244,6 +265,9 @@ onMounted(load)
 
       <el-table v-loading="loading" :data="filtered()" stripe>
         <el-table-column prop="id" label="ID" width="80" />
+        <el-table-column label="校区" width="140">
+          <template #default="{ row }">{{ row.campusName || '—' }}</template>
+        </el-table-column>
         <el-table-column label="年级名称" min-width="180">
           <template #default="{ row }">
             <span class="grade-name">{{ row.name }}</span>
@@ -296,6 +320,11 @@ onMounted(load)
       destroy-on-close
     >
       <el-form ref="formRef" :model="form" :rules="rules" label-width="88px">
+        <el-form-item label="所属校区" prop="campusId">
+          <el-select v-model="form.campusId" placeholder="请选择校区" class="w-full">
+            <el-option v-for="c in campuses" :key="c.id" :label="c.name" :value="c.id" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="名称" prop="name">
           <el-input v-model="form.name" placeholder="如：初一 / 高一 / 2026级" maxlength="32" show-word-limit />
         </el-form-item>
