@@ -31,10 +31,10 @@ public class AiMakerWatchdogJob {
     private static final Logger log = LoggerFactory.getLogger(AiMakerWatchdogJob.class);
 
     /** 首次重试阈值（分钟）：最后一条 user 消息距今超过此时长且尚未重试，则触发重试。 */
-    private static final long FIRST_RETRY_MINUTES = 5L;
+    private static final long FIRST_RETRY_MINUTES = 10L;
 
     /** stuck 阈值（分钟）：最后一条 user 消息距今超过此时长且已重试过，则标记 stuck。 */
-    private static final long STUCK_MINUTES = 10L;
+    private static final long STUCK_MINUTES = 40L;
 
     private final AiMakerSessionMapper sessionMapper;
     private final AiMakerMessageMapper messageMapper;

@@ -267,8 +267,11 @@ public class AiMakerChatService {
         if (req.problemPid() != null && !req.problemPid().isBlank()) {
             session.setProblemPid(req.problemPid().trim());
         }
-        // agent 回复了 → 重置重试计数（说明没卡住）
+        // agent 回复了 → 重置重试计数并解除 stuck（长耗时造题跑完后能自己恢复）
         session.setRetryCount(0);
+        if ("stuck".equals(session.getStatus())) {
+            session.setStatus("active");
+        }
         session.setUpdatedAt(OffsetDateTime.now());
         sessionMapper.updateById(session);
 
