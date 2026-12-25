@@ -1140,6 +1140,9 @@ export interface ContestUpdateRequest {
 
 /** 班级列表项（ClazzListItemVO） */
 export interface ClazzListItemVO {
+  /** 所属校区（多校区改造 R5b） */
+  campusId?: number
+  campusName?: string
   id: number
   name: string
   description: string
@@ -1251,6 +1254,8 @@ export interface TrainingUpdateRequest {
 
 /** 公告（AnnouncementVO，公开列表 content 为 null） */
 export interface AnnouncementVO {
+  /** 所属校区（多校区改造 R5b；null = 全校） */
+  campusId?: number | null
   id: number
   title: string
   /** 正文 markdown；公开列表为 null */
@@ -2679,6 +2684,8 @@ export interface UserImportResultVO {
 
 /** 横幅视图对象 */
 export interface BannerVO {
+  /** 所属校区（多校区改造 R5b；null = 全校） */
+  campusId?: number | null
   id: number
   title: string
   imageUrl: string

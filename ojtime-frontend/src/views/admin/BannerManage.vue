@@ -12,7 +12,8 @@ import {
 import { uploadFile } from '@/api/file'
 import { limitOf } from '@/composables/useContentLimits'
 import { useDialogDraft } from '@/composables/useDialogDraft'
-import type { BannerVO } from '@/types/api'
+import { listEnabledCampuses } from '@/api/campus'
+import type { BannerVO, CampusVO } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
 
@@ -42,7 +43,18 @@ const editingId = ref<number | null>(null)
 const saving = ref(false)
 const formRef = ref<FormInstance>()
 
+// 校区（多校区改造 R5b）：'' = 全校可见
+const campuses = ref<CampusVO[]>([])
+async function loadCampuses() {
+  try {
+    campuses.value = await listEnabledCampuses()
+  } catch {
+    campuses.value = []
+  }
+}
+
 const form = reactive({
+  campusId: '' as number | '',
   title: '',
   imageUrl: '',
   linkUrl: '',
@@ -98,14 +110,20 @@ async function onBannerPick(upload: UploadFile) {
 }
 
 function resetForm() {
+  form.campusId = ''
   form.title = ''
   form.imageUrl = ''
+
   form.linkUrl = ''
   form.sort = 0
   form.enabled = true
   form.startAt = null
   form.endAt = null
   formRef.value?.clearValidate()
+}
+
+function formCampusId(row: BannerVO) {
+  return row.campusId ?? ''
 }
 
 function openCreate() {
@@ -119,6 +137,8 @@ function openEdit(row: BannerVO) {
   dialogMode.value = 'edit'
   editingId.value = row.id
   resetForm()
+  form.campusId = row.campusId ?? ''
+  form.campusId = formCampusId(row)
   form.title = row.title
   form.imageUrl = row.imageUrl
   form.linkUrl = row.linkUrl ?? ''
@@ -146,6 +166,7 @@ function scheduleStatus(row: BannerVO): { label: string; type: 'success' | 'warn
 /** 构造完整更新载荷（更新接口时间窗为「整体覆盖」语义，避免部分提交误清时间窗）。 */
 function toPayload(row: BannerVO, enabled: boolean) {
   return {
+    campusId: row.campusId ?? null,
     title: row.title,
     imageUrl: row.imageUrl,
     linkUrl: row.linkUrl ?? null,
@@ -176,6 +197,7 @@ async function handleSave() {
       return
     }
     const payload = {
+      campusId: form.campusId === '' ? null : form.campusId,
       title: form.title,
       imageUrl: form.imageUrl,
       linkUrl: form.linkUrl.trim() ? form.linkUrl.trim() : null,
@@ -230,7 +252,10 @@ async function handleDelete(row: BannerVO) {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadCampuses()
+})
 </script>
 
 <template>
@@ -342,6 +367,21 @@ onMounted(load)
               <el-button :icon="Upload" :loading="bannerUploading">上传</el-button>
             </el-upload>
           </div>
+        </el-form-item>
+        <el-form-item label="校区">
+          <el-select
+            v-model="form.campusId"
+            placeholder="全校可见"
+            clearable
+            :value-on-clear="''"
+            style="width: 260px"
+          >
+            <el-option label="全校（所有校区）" value="" />
+            <el-option v-for="c in campuses" :key="c.id" :label="c.name" :value="c.id" />
+          </el-select>
+          <span class="hint-inline" style="margin-left: 8px">
+            留空 = 全校可见；选具体校区 = 只在该校区展示
+          </span>
         </el-form-item>
         <el-form-item label="跳转地址">
           <el-input v-model="form.linkUrl" placeholder="点击横幅跳转的链接，可留空" maxlength="512" />

@@ -65,6 +65,7 @@ public class ClazzService {
     private final ClazzFeatureService clazzFeatureService;
     private final ClassScheduleMapper classScheduleMapper;
     private final CampusScope campusScope;
+    private final com.ojtime.web.campus.CampusService campusService;
 
     private final RealnameMasker realnameMasker;
 
@@ -77,7 +78,8 @@ public class ClazzService {
                         UserRoleService userRoleService,
                         ClazzFeatureService clazzFeatureService,
                         ClassScheduleMapper classScheduleMapper,
-                        CampusScope campusScope) {
+                        CampusScope campusScope,
+                        com.ojtime.web.campus.CampusService campusService) {
 
         this.realnameMasker = realnameMasker;
         this.clazzMapper = clazzMapper;
@@ -88,6 +90,7 @@ public class ClazzService {
         this.clazzFeatureService = clazzFeatureService;
         this.classScheduleMapper = classScheduleMapper;
         this.campusScope = campusScope;
+        this.campusService = campusService;
     }
 
     // ------------------------------------------------------------------
@@ -124,6 +127,11 @@ public class ClazzService {
     }
 
     public ClazzPageVO list(long page, long size, String keyword) {
+        return list(page, size, keyword, null);
+    }
+
+    /** 列表（可按校区筛选；多校区改造 R5b）。 */
+    public ClazzPageVO list(long page, long size, String keyword, Long campusId) {
         CurrentUser cu = AuthUtils.requireUser();
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), 100);
@@ -132,6 +140,11 @@ public class ClazzService {
         qw.eq(Clazz::getDeleted, false);
         if (keyword != null && !keyword.isBlank()) {
             qw.apply("lower(name) LIKE lower({0})", "%" + keyword.trim() + "%");
+        }
+        if (campusId != null) {
+            // 校区级用户只能筛自己校区（resolve 里做 403 判定）；校级可任意
+            campusScope.resolve(cu, campusId, PermKeys.CLAZZ_EDIT_SCHOOL);
+            qw.eq(Clazz::getCampusId, campusId);
         }
 
         if (PermissionService.has(cu, PermKeys.CLAZZ_EDIT_ANY)
@@ -176,6 +189,8 @@ public class ClazzService {
             item.setOwnerUsername(owner == null ? null : owner.getUsername());
             item.setGradeId(c.getGradeId());
             item.setGradeName(gradeService.nameOf(c.getGradeId()));
+            item.setCampusId(c.getCampusId());
+            item.setCampusName(campusService.nameOf(c.getCampusId()));
             item.setMemberCount(countMembers(c.getId()));
             item.setStudentCount(studentUserIds(c.getId()).size());
             item.setMyRole(myRoleLabel(c, cu, staffIds));

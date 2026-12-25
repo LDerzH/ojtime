@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { createAnnouncement, updateAnnouncement } from '@/api/announcement'
-import type { AnnouncementVO } from '@/types/api'
+import { listEnabledCampuses } from '@/api/campus'
+import type { AnnouncementVO, CampusVO } from '@/types/api'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 import { limitOf } from '@/composables/useContentLimits'
 import { useDialogDraft } from '@/composables/useDialogDraft'
@@ -22,7 +23,19 @@ const editingId = ref<number | null>(null)
 const saving = ref(false)
 const formRef = ref<FormInstance>()
 
+// 校区（多校区改造 R5b）：'' = 全校公告（需校级权限），否则只在该校区显示
+const campuses = ref<CampusVO[]>([])
+async function loadCampuses() {
+  try {
+    campuses.value = await listEnabledCampuses()
+  } catch {
+    campuses.value = []
+  }
+}
+onMounted(loadCampuses)
+
 const form = reactive({
+  campusId: '' as number | '',
   title: '',
   content: '',
   highlight: false,
@@ -57,6 +70,7 @@ function resetForm() {
   form.content = ''
   form.highlight = false
   form.pin = 0
+  form.campusId = ''
   form.published = true
   form.popup = false
   form.popupDeadline = null
@@ -78,6 +92,7 @@ function openEdit(row: AnnouncementVO) {
   form.content = row.content ?? ''
   form.highlight = row.highlight
   form.pin = row.pin ?? 0
+  form.campusId = row.campusId ?? ''
   form.published = row.published
   form.popup = !!row.popup
   form.popupDeadline = row.popupDeadline ?? null
@@ -107,6 +122,7 @@ async function handleSave() {
   saving.value = true
   try {
     const payload = {
+      campusId: form.campusId === '' ? null : form.campusId,
       title: form.title,
       content: form.content,
       highlight: form.highlight,
@@ -146,6 +162,21 @@ defineExpose({ openCreate, openEdit })
     <el-form ref="formRef" :model="form" :rules="rules" label-width="80px">
       <el-form-item label="标题" prop="title">
         <el-input v-model="form.title" placeholder="公告标题" :maxlength="titleMax" show-word-limit />
+      </el-form-item>
+      <el-form-item label="校区">
+        <el-select
+          v-model="form.campusId"
+          placeholder="全校公告"
+          clearable
+          :value-on-clear="''"
+          style="width: 260px"
+        >
+          <el-option label="全校（所有校区）" value="" />
+          <el-option v-for="c in campuses" :key="c.id" :label="c.name" :value="c.id" />
+        </el-select>
+        <span class="hint-inline" style="margin-left: 8px">
+          留空 = 全校公告（需校级权限）；选具体校区 = 只在该校区显示
+        </span>
       </el-form-item>
       <el-form-item label="内容">
         <MarkdownEditor

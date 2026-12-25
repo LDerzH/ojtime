@@ -18,7 +18,8 @@ import {
 } from '@/api/clazz'
 import ClazzGroupDialog from './ClazzGroupDialog.vue'
 import { listEnabledGrades } from '@/api/grade'
-import type { ClazzDetailVO, ClazzListItemVO, ClazzMemberVO, GradeVO } from '@/types/api'
+import { listEnabledCampuses } from '@/api/campus'
+import type { CampusVO, ClazzDetailVO, ClazzListItemVO, ClazzMemberVO, GradeVO } from '@/types/api'
 import { formatDateTime, parseIdList } from '@/utils/format'
 import { limitOf } from '@/composables/useContentLimits'
 import { useUserStore } from '@/stores/user'
@@ -53,7 +54,19 @@ const query = reactive({
   page: 1,
   size: 20,
   keyword: '',
+  campusId: undefined as number | undefined,
 })
+
+// 校区筛选选项（多校区改造 R5b；仅启用中的校区）
+const campuses = ref<CampusVO[]>([])
+
+async function loadCampuses() {
+  try {
+    campuses.value = await listEnabledCampuses()
+  } catch {
+    campuses.value = []
+  }
+}
 
 async function load() {
   loading.value = true
@@ -62,6 +75,7 @@ async function load() {
       page: query.page,
       size: query.size,
       keyword: query.keyword || undefined,
+      campusId: query.campusId,
     })
     items.value = data.items
     total.value = data.total
@@ -79,6 +93,7 @@ function handleSearch() {
 
 function handleReset() {
   query.keyword = ''
+  query.campusId = undefined
   query.page = 1
   load()
 }
@@ -347,6 +362,7 @@ async function doRemoveMember(member: ClazzMemberVO) {
 }
 
 onMounted(() => {
+  loadCampuses()
   load()
   loadGrades()
 })
@@ -364,6 +380,16 @@ onMounted(() => {
             class="filter-keyword"
             @keyup.enter="handleSearch"
           />
+          <el-select
+            v-if="campuses.length > 1"
+            v-model="query.campusId"
+            placeholder="全部校区"
+            clearable
+            class="filter-keyword"
+            @change="handleSearch"
+          >
+            <el-option v-for="c in campuses" :key="c.id" :label="c.name" :value="c.id" />
+          </el-select>
           <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
           <el-button :icon="Refresh" @click="handleReset">重置</el-button>
         </div>
@@ -377,6 +403,12 @@ onMounted(() => {
         <el-table-column label="简介" min-width="220">
           <template #default="{ row }">
             <span class="desc">{{ row.description || '-' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="校区" width="120">
+          <template #default="{ row }">
+            <span v-if="row.campusName">{{ row.campusName }}</span>
+            <span v-else class="desc">-</span>
           </template>
         </el-table-column>
         <el-table-column label="年级" width="120">

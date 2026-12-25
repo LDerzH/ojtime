@@ -17,6 +17,8 @@ export interface ClazzListParams {
   page?: number
   size?: number
   keyword?: string
+  /** 校区筛选（多校区改造 R5b） */
+  campusId?: number
 }
 
 /** 分页查询我的班级（管理员看全部；教师看自己创建 + 加入的；学生看加入的） */

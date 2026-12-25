@@ -73,13 +73,15 @@ public class AnnouncementService {
     private Long resolveAnnouncementCampus(CurrentUser cu, Long requested) {
         boolean cross = campusScope.canCross(cu, PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL);
         Long own = campusScope.campusIdOf(cu);
-        if (requested != null) {
-            if (!cross && own != null && !requested.equals(own)) {
+        if (!cross) {
+            // 校区级：只能发本校区（传了别校区 -> 403）
+            if (requested != null && own != null && !requested.equals(own)) {
                 throw new AccessDeniedException("无权发布其他校区的公告");
             }
-            return requested;
+            return own;
         }
-        return own;
+        // 校级：null = 全校公告；非空 = 指定校区
+        return requested;
     }
 
     /** 公开分页列表：仅已发布，pin DESC、created_at DESC。 */
