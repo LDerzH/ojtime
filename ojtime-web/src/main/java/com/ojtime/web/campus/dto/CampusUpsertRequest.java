@@ -19,4 +19,7 @@ public class CampusUpsertRequest {
 
     /** 是否启用（可选，默认 true） */
     private Boolean enabled;
+
+    /** OIerDb 获奖数据匹配校名（换行/逗号分隔，可选） */
+    private String oierSchools;
 }

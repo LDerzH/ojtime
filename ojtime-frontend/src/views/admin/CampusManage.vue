@@ -21,6 +21,11 @@ const loading = ref(false)
 const items = ref<CampusVO[]>([])
 const keyword = ref('')
 
+function parseSchools(raw?: string): string[] {
+  if (!raw) return []
+  return raw.split(/\r?\n|[,，;；]/).map((s) => s.trim()).filter(Boolean)
+}
+
 function filtered() {
   const kw = keyword.value.trim().toLowerCase()
   if (!kw) return items.value
@@ -60,6 +65,7 @@ const form = reactive({
   code: '',
   sort: 0,
   enabled: true,
+  oierSchools: '',
 })
 
 const rules: FormRules = {
@@ -71,6 +77,7 @@ function resetForm() {
   form.code = ''
   form.sort = 0
   form.enabled = true
+  form.oierSchools = ''
   formRef.value?.clearValidate()
 }
 
@@ -89,6 +96,7 @@ function openEdit(row: CampusVO) {
   form.code = row.code || ''
   form.sort = row.sort ?? 0
   form.enabled = row.enabled
+  form.oierSchools = row.oierSchools || ''
   dialogVisible.value = true
 }
 
@@ -106,6 +114,7 @@ async function handleSave() {
       code: form.code.trim() || null,
       sort: form.sort,
       enabled: form.enabled,
+      oierSchools: form.oierSchools,
     }
     if (dialogMode.value === 'create') {
       await createCampus(payload)
@@ -182,8 +191,16 @@ onMounted(load)
             <span class="campus-name">{{ row.name }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="代号" width="120">
+        <el-table-column label="代号" width="100">
           <template #default="{ row }">{{ row.code || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="OIerDb 匹配校名" min-width="220">
+          <template #default="{ row }">
+            <div v-if="parseSchools(row.oierSchools).length" class="school-tags">
+              <el-tag v-for="s in parseSchools(row.oierSchools)" :key="s" size="small" effect="plain">{{ s }}</el-tag>
+            </div>
+            <span v-else class="text-muted">未配置</span>
+          </template>
         </el-table-column>
         <el-table-column label="排序" width="100" align="right">
           <template #default="{ row }">
@@ -234,6 +251,17 @@ onMounted(load)
         <el-form-item label="排序">
           <el-input-number v-model="form.sort" :min="0" :step="1" class="w-full" />
         </el-form-item>
+        <el-form-item label="OIerDb 校名">
+          <el-input
+            v-model="form.oierSchools"
+            type="textarea"
+            :rows="4"
+            placeholder="每行填写一个学校名称，支持多个曾用名或简称"
+          />
+          <div style="font-size:12px;color:var(--oj-text-muted);margin-top:4px;line-height:1.5;">
+            支持换行或逗号分隔；保存后自动触发 OIerDb 获奖数据刷新，各校区学生仅匹配本校区配置的校名。
+          </div>
+        </el-form-item>
         <el-form-item label="启用">
           <el-switch v-model="form.enabled" active-text="启用" inactive-text="停用" />
         </el-form-item>
@@ -266,4 +294,6 @@ onMounted(load)
 .campus-manage .campus-name {
   font-weight: 600;
 }
+.school-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.text-muted { color: var(--oj-text-muted); font-size: 12px; }
 </style>

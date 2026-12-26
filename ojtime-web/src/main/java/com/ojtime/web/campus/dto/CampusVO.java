@@ -20,6 +20,9 @@ public class CampusVO {
 
     private Boolean enabled;
 
+    /** OIerDb 获奖数据匹配校名（换行分隔） */
+    private String oierSchools;
+
     private OffsetDateTime createdAt;
 
     private OffsetDateTime updatedAt;

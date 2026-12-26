@@ -2603,6 +2603,7 @@ export interface CampusVO {
   code?: string | null
   sort: number
   enabled: boolean
+  oierSchools?: string
   createdAt?: string
   updatedAt?: string
 }
@@ -2613,6 +2614,7 @@ export interface CampusUpsertRequest {
   code?: string | null
   sort?: number
   enabled?: boolean
+  oierSchools?: string
 }
 
 /** 教学班简要信息（ClazzBriefVO，阶段49）：实名表单「选班级」下拉用 */

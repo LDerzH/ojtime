@@ -16,12 +16,15 @@ import com.ojtime.web.grade.entity.Grade;
 import com.ojtime.web.grade.mapper.GradeMapper;
 import com.ojtime.web.record.entity.User;
 import com.ojtime.web.record.mapper.UserMapper;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 校区服务（多校区改造 P1，2026-12-25）。
@@ -37,20 +40,24 @@ public class CampusService {
 
     private static final int MAX_NAME_LEN = 64;
     private static final int MAX_CODE_LEN = 32;
+    private static final int MAX_OIER_SCHOOLS_LEN = 2000;
 
     private final CampusMapper campusMapper;
     private final GradeMapper gradeMapper;
     private final ClazzMapper clazzMapper;
     private final UserMapper userMapper;
+    private final ApplicationEventPublisher events;
 
     public CampusService(CampusMapper campusMapper,
                          GradeMapper gradeMapper,
                          ClazzMapper clazzMapper,
-                         UserMapper userMapper) {
+                         UserMapper userMapper,
+                         ApplicationEventPublisher events) {
         this.campusMapper = campusMapper;
         this.gradeMapper = gradeMapper;
         this.clazzMapper = clazzMapper;
         this.userMapper = userMapper;
+        this.events = events;
     }
 
     // ------------------------------------------------------------------
@@ -144,11 +151,13 @@ public class CampusService {
         c.setCode(normalizeCode(req.getCode()));
         c.setSort(req.getSort() == null ? 0 : req.getSort());
         c.setEnabled(req.getEnabled() == null || req.getEnabled());
+        c.setOierSchools(normalizeOierSchools(req.getOierSchools()));
         c.setCreatedAt(OffsetDateTime.now());
         c.setUpdatedAt(OffsetDateTime.now());
         campusMapper.insert(c);
         // 多校区改造 R6：新建校区时复制一份默认年级模板（否则新校区建不了班）
         seedDefaultGrades(c);
+        events.publishEvent(new CampusOierSchoolsChangedEvent(c.getId()));
         return toVO(c);
     }
 
@@ -177,8 +186,12 @@ public class CampusService {
         if (req.getEnabled() != null) {
             c.setEnabled(req.getEnabled());
         }
+        if (req.getOierSchools() != null) {
+            c.setOierSchools(normalizeOierSchools(req.getOierSchools()));
+        }
         c.setUpdatedAt(OffsetDateTime.now());
         campusMapper.updateById(c);
+        events.publishEvent(new CampusOierSchoolsChangedEvent(c.getId()));
         return toVO(c);
     }
 
@@ -267,6 +280,28 @@ public class CampusService {
         return out;
     }
 
+    public static List<String> parseOierSchools(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        Set<String> unique = new LinkedHashSet<>();
+        for (String part : raw.split("\\r?\\n|[,，;；]")) {
+            String s = part.trim();
+            if (!s.isEmpty()) {
+                unique.add(s);
+            }
+        }
+        return List.copyOf(unique);
+    }
+
+    private String normalizeOierSchools(String raw) {
+        String joined = String.join("\n", parseOierSchools(raw));
+        if (joined.length() > MAX_OIER_SCHOOLS_LEN) {
+            throw new IllegalArgumentException("OIerDb 匹配校名总长度不能超过 " + MAX_OIER_SCHOOLS_LEN + " 个字符");
+        }
+        return joined;
+    }
+
     private CampusVO toVO(Campus c) {
         CampusVO vo = new CampusVO();
         vo.setId(c.getId());
@@ -274,6 +309,7 @@ public class CampusService {
         vo.setCode(c.getCode());
         vo.setSort(c.getSort());
         vo.setEnabled(c.getEnabled());
+        vo.setOierSchools(c.getOierSchools() == null ? "" : c.getOierSchools());
         vo.setCreatedAt(c.getCreatedAt());
         vo.setUpdatedAt(c.getUpdatedAt());
         return vo;

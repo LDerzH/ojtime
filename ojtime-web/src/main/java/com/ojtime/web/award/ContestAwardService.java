@@ -88,8 +88,14 @@ public class ContestAwardService {
         return names.getFirst();
     }
 
+    private Long userCampusId(long userId) {
+        var ids = jdbc.queryForList("SELECT campus_id FROM users WHERE id = ?", Long.class, userId);
+        return ids.isEmpty() ? null : ids.getFirst();
+    }
+
     public List<OierAwardLookup.Award> lookupAwards() {
-        return lookup.awards(verifiedName(AuthUtils.requireUser().id(), false));
+        long user = AuthUtils.requireUser().id();
+        return lookup.awards(verifiedName(user, false), userCampusId(user));
     }
 
     @Transactional
@@ -100,7 +106,7 @@ public class ContestAwardService {
         Set<Long> selected = Set.copyOf(recordIds);
         long user = AuthUtils.requireUser().id();
         String name = verifiedName(user, false);
-        var records = lookup.awards(name).stream().filter(award -> selected.contains(award.id())).toList();
+        var records = lookup.awards(name, userCampusId(user)).stream().filter(award -> selected.contains(award.id())).toList();
         if (records.size() != selected.size()) throw new IllegalArgumentException("部分记录无法核验，请重新查询");
         if (!name.equals(verifiedName(user, true))) throw new IllegalArgumentException("实名信息已变更，请重新查询");
         long total = jdbc.queryForObject("SELECT count(*) FROM contest_award WHERE user_id = ?", Long.class, user);

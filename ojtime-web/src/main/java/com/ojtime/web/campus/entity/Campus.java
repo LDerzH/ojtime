@@ -1,6 +1,7 @@
 package com.ojtime.web.campus.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -30,6 +31,10 @@ public class Campus {
 
     /** 是否启用（停用后不出现在下拉，存量引用保留） */
     private Boolean enabled;
+
+    /** OIerDb 获奖数据匹配校名（换行分隔，可配置多个曾用名/全称） */
+    @TableField("oier_schools")
+    private String oierSchools;
 
     private OffsetDateTime createdAt;
 
