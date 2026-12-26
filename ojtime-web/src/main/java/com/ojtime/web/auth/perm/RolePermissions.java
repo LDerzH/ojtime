@@ -309,7 +309,11 @@ public final class RolePermissions {
         Set<String> s = new LinkedHashSet<>(TEACHER);
         s.addAll(ADMIN_ONLY);
         s.add(PermKeys.CONTEST_REJUDGE_CAMPUS);
+        s.add(PermKeys.SOLUTION_REVIEW_CAMPUS);
+        s.add(PermKeys.PROBLEM_CONTRIBUTE_CAMPUS);
+        s.add(PermKeys.STUDENT_COMMUNITY_ASSIGN);
         s.add(PermKeys.AWARD_REVIEW);
+        s.add(PermKeys.AWARD_REVIEW_SCHOOL);
         s.add(PermKeys.FORCE_NOTICE_ALL);
         s.add(PermKeys.ANTI_AI_REVOKE);
         s.add(PermKeys.ANTI_AI_MARK);

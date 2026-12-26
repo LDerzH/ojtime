@@ -113,6 +113,7 @@ export function canWriteProblem(
   const list = perms ?? []
   if (list.includes('problem.edit.any')) return true
   if (campusAllowed(list, myCampusId, problemCampusId, 'problem.edit.campus')) return true
+  if (campusAllowed(list, myCampusId, problemCampusId, 'problem.contribute.campus')) return true
   return ownedAllowed(list, ownerId, myId, 'problem.edit.own', 'problem.edit.any')
 }
 

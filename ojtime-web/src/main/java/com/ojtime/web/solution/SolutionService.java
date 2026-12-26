@@ -154,15 +154,14 @@ public class SolutionService {
             return empty;
         }
 
-        boolean mod = PermissionService.has(me, PermKeys.SOLUTION_MODERATE);
-        boolean campusLimited = mod && campusScope.needsCampusFilter(me, PermKeys.SOLUTION_MODERATE_SCHOOL);
-
+        boolean reviewer = canReview(me);
+        String requestedStatus = normalizeStatus(status);
         LambdaQueryWrapper<Solution> qw = new LambdaQueryWrapper<>();
         qw.eq(Solution::getDeleted, false);
-        if (campusLimited) {
-            Long own = campusScope.campusIdOf(me);
-            if (own != null) {
-                qw.apply("author_id IN (SELECT id FROM users WHERE campus_id = {0})", own);
+        if (!mine && reviewer && requestedStatus != null && !STATUS_APPROVED.equals(requestedStatus)) {
+            filterReviewCampus(qw, me);
+            if (!PermissionService.has(me, PermKeys.SOLUTION_MODERATE)) {
+                qw.ne(Solution::getAuthorId, me.id());
             }
         }
         if (problemId == null && me != null && oiContestGuard.shouldBlind()) {
@@ -189,13 +188,12 @@ public class SolutionService {
         if (targetAuthor != null) {
             qw.eq(Solution::getAuthorId, targetAuthor);
         }
-        String requestedStatus = normalizeStatus(status);
         if (mine) {
             if (requestedStatus != null) qw.eq(Solution::getStatus, requestedStatus);
         } else {
-            qw.eq(Solution::getStatus, mod && requestedStatus != null ? requestedStatus : STATUS_APPROVED);
+            qw.eq(Solution::getStatus, reviewer && requestedStatus != null ? requestedStatus : STATUS_APPROVED);
         }
-        if (mod && !mine && STATUS_REJECTED.equals(requestedStatus)) {
+        if (reviewer && !mine && STATUS_REJECTED.equals(requestedStatus)) {
             qw.orderByDesc(Solution::getReviewedAt);
         }
         qw.orderByDesc(Solution::getCreatedAt, Solution::getId);
@@ -216,7 +214,7 @@ public class SolutionService {
             SolutionListItemVO it = toListItem(sol, names.get(sol.getAuthorId()), problems.get(sol.getProblemId()));
             it.setLikeCount(likeCounts.getOrDefault(sol.getId(), 0L));
             it.setLikedByMe(myLikes.contains(sol.getId()));
-            if (mine || mod) {
+            if (mine || (reviewer && requestedStatus != null)) {
                 it.setReviewReason(sol.getReviewReason());
                 it.setReviewedAt(sol.getReviewedAt());
                 it.setReviewRound(sol.getReviewRound());
@@ -427,13 +425,21 @@ public class SolutionService {
     @Audit(action = "solution.review", targetType = "solution", idArg = 0)
     @Transactional
     public SolutionDetailVO review(Long id, String action, String reason, String expectedVersion) {
-        CurrentUser cu = PermissionService.require(PermKeys.SOLUTION_MODERATE, "仅教师及以上可审核题解");
+        CurrentUser cu = PermissionService.requireAny(PermKeys.SOLUTION_MODERATE, PermKeys.SOLUTION_REVIEW_CAMPUS);
         Solution sol = findForUpdate(id);
         if (sol == null || Boolean.TRUE.equals(sol.getDeleted())) {
             throw new ResourceNotFoundException("题解不存在: id=" + id);
         }
-        if (!campusScope.coversAuthor(cu, sol.getAuthorId(), PermKeys.SOLUTION_MODERATE_SCHOOL)) {
-            throw new AccessDeniedException("无权审核其他校区学生的题解");
+        if (!canReviewAuthor(cu, sol.getAuthorId())) {
+            throw new AccessDeniedException("只能审核有权限范围内的题解，学生协作者不能审核自己的题解");
+        }
+        if (!PermissionService.has(cu, PermKeys.SOLUTION_MODERATE)) {
+            if (!STATUS_PENDING.equals(sol.getStatus())) {
+                throw new IllegalArgumentException("学生协作者只能审核待审题解");
+            }
+            if (oiContestGuard.shouldHideSolutionsAndDiscussions(sol.getProblemId()) || awaitsJourneyAttempt(sol.getProblemId())) {
+                throw new AccessDeniedException("该题解目前处于赛事或训练保护范围内");
+            }
         }
         if (expectedVersion != null && !expectedVersion.equals(reviewVersion(sol))) {
             throw new IllegalArgumentException("题解内容或审核状态已更新，请重新查看后再审核");
@@ -475,15 +481,13 @@ public class SolutionService {
 
     /** 待审题解数量（需 solution.moderate）。 */
     public long pendingCount() {
-        CurrentUser pcCu = PermissionService.require(PermKeys.SOLUTION_MODERATE, "仅教师及以上可查看待审题解");
+        CurrentUser pcCu = PermissionService.requireAny(PermKeys.SOLUTION_MODERATE, PermKeys.SOLUTION_REVIEW_CAMPUS);
         LambdaQueryWrapper<Solution> pcQw = new LambdaQueryWrapper<Solution>()
                 .eq(Solution::getDeleted, false)
                 .eq(Solution::getStatus, STATUS_PENDING);
-        if (campusScope.needsCampusFilter(pcCu, PermKeys.SOLUTION_MODERATE_SCHOOL)) {
-            Long own = campusScope.campusIdOf(pcCu);
-            if (own != null) {
-                pcQw.apply("author_id IN (SELECT id FROM users WHERE campus_id = {0})", own);
-            }
+        filterReviewCampus(pcQw, pcCu);
+        if (!PermissionService.has(pcCu, PermKeys.SOLUTION_MODERATE)) {
+            pcQw.ne(Solution::getAuthorId, pcCu.id());
         }
         Long n = solutionMapper.selectCount(pcQw);
         return n == null ? 0L : n;
@@ -641,19 +645,37 @@ public class SolutionService {
             return sol;
         }
         CurrentUser me = AuthUtils.currentUser();
-        boolean mod = PermissionService.has(me, PermKeys.SOLUTION_MODERATE);
         boolean author = me != null && me.id() != null && sol.getAuthorId() != null
                 && sol.getAuthorId().equals(me.id());
-        if (mod || author) {
+        if (author || canReviewAuthor(me, sol.getAuthorId())) {
             return sol;
         }
         throw new ResourceNotFoundException("题解不存在: id=" + id);
     }
 
     private void assertEditable(Solution sol, CurrentUser cu) {
-        if (!sol.getAuthorId().equals(cu.id()) && !PermissionService.has(cu, PermKeys.SOLUTION_MODERATE)) {
+        if (!sol.getAuthorId().equals(cu.id()) && !(PermissionService.has(cu, PermKeys.SOLUTION_MODERATE)
+                && campusScope.coversAuthor(cu, sol.getAuthorId(), PermKeys.SOLUTION_MODERATE_SCHOOL))) {
             throw new AccessDeniedException("无权操作该题解");
         }
+    }
+
+    private boolean canReview(CurrentUser actor) {
+        return PermissionService.hasAny(actor, PermKeys.SOLUTION_MODERATE, PermKeys.SOLUTION_REVIEW_CAMPUS);
+    }
+
+    private boolean canReviewAuthor(CurrentUser actor, Long authorId) {
+        return canReview(actor)
+                && (PermissionService.has(actor, PermKeys.SOLUTION_MODERATE) || !actor.id().equals(authorId))
+                && campusScope.coversAuthor(actor, authorId,
+                PermissionService.has(actor, PermKeys.SOLUTION_MODERATE) ? PermKeys.SOLUTION_MODERATE_SCHOOL : null);
+    }
+
+    private void filterReviewCampus(LambdaQueryWrapper<Solution> query, CurrentUser actor) {
+        String schoolKey = PermissionService.has(actor, PermKeys.SOLUTION_MODERATE)
+                ? PermKeys.SOLUTION_MODERATE_SCHOOL : null;
+        Long campusId = campusScope.resolve(actor, null, schoolKey);
+        query.apply(campusId != null, "author_id IN (SELECT id FROM users WHERE campus_id = {0})", campusId);
     }
 
     private void publishPending(Solution solution) {

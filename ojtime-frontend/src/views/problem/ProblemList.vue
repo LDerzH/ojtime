@@ -244,7 +244,7 @@ onMounted(() => {
         <h1 class="page-title">题库</h1>
         <div class="head-actions">
           <el-button
-            v-if="userStore.can('problem.create')"
+            v-if="userStore.can(['problem.create', 'problem.contribute.campus'])"
             type="primary"
             :icon="Plus"
             @click="openCreate"
@@ -252,7 +252,7 @@ onMounted(() => {
             创建题目
           </el-button>
           <RLink
-            v-if="userStore.can('problem.create')"
+            v-if="userStore.can(['problem.create', 'problem.contribute.campus'])"
             to="/admin/problems"
             class="header-nav-btn"
           >

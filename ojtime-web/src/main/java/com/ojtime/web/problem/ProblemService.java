@@ -154,7 +154,13 @@ public class ProblemService {
         CurrentUser cu = AuthUtils.currentUser();
         boolean privileged = PermissionService.viewStaff(cu, PermKeys.PROBLEM_VIEW_STAFF);
         if (!privileged) {
-            qw.eq(Problem::getIsPublic, true);
+            if (PermissionService.has(cu, PermKeys.PROBLEM_CONTRIBUTE_CAMPUS)) {
+                Long ownCampus = campusScope.requireOwnCampusId(cu);
+                qw.and(w -> w.eq(Problem::getIsPublic, true).or(draft ->
+                        draft.eq(Problem::getOwnerId, cu.id()).eq(Problem::getCampusId, ownCampus)));
+            } else {
+                qw.eq(Problem::getIsPublic, true);
+            }
             // 阶段181：比赛期间隐藏题目——排除「正进行中且 hide_problems=true」的比赛所挂题目。
             // 仅影响题库列表/搜索；题目详情不受影响（比赛页仍可进入题面）。
             qw.notInSql(Problem::getId,
@@ -362,7 +368,7 @@ public class ProblemService {
     @Audit(action = "problem.create", targetType = "problem")
     @Transactional
     public ProblemVO create(ProblemCreateRequest req) {
-        CurrentUser cu = PermissionService.require(PermKeys.PROBLEM_CREATE, "仅教师或管理员可执行该操作");
+        CurrentUser cu = PermissionService.requireAny(PermKeys.PROBLEM_CREATE, PermKeys.PROBLEM_CONTRIBUTE_CAMPUS);
 
         String pid = ProblemSupport.trim(req.getPid());
         String title = ProblemSupport.trim(req.getTitle());
@@ -406,7 +412,8 @@ public class ProblemService {
         }
         problem.setOwnerId(cu.id());
         problem.setCampusId(campusScope.campusIdOf(cu));
-        problem.setIsPublic(req.getIsPublic() == null || req.getIsPublic());
+        problem.setIsPublic(PermissionService.has(cu, PermKeys.PROBLEM_CREATE)
+                && (req.getIsPublic() == null || req.getIsPublic()));
         problem.setDeleted(false);
         // 防AI蜜罐变量名
         problem.setAntiAiVar(ProblemSupport.trimToNull(req.getAntiAiVar()));
@@ -465,7 +472,10 @@ public class ProblemService {
             objectiveSupport.parseStdAnswers(objAns); // 校验 JSON 合法
             problem.setObjectiveAnswers(objAns);
         }
-        if (req.getIsPublic() != null) {
+        if (req.getIsPublic() != null && !req.getIsPublic().equals(problem.getIsPublic())) {
+            if (usesContributorAccess(cu)) {
+                throw new AccessDeniedException("学生协作者不能修改题目的公开状态");
+            }
             problem.setIsPublic(req.getIsPublic());
         }
         // 防AI蜜罐变量名：传了就更新（空字符串 = 清除，使用全局默认）
@@ -612,13 +622,34 @@ public class ProblemService {
     private CurrentUser requireWriteIdentity() {
         CurrentUser cu = AuthUtils.requireUser();
         if (!PermissionService.hasAny(cu, PermKeys.PROBLEM_EDIT_OWN,
-                PermKeys.PROBLEM_EDIT_CAMPUS, PermKeys.PROBLEM_EDIT_ANY)) {
+                PermKeys.PROBLEM_EDIT_CAMPUS, PermKeys.PROBLEM_EDIT_ANY, PermKeys.PROBLEM_CONTRIBUTE_CAMPUS)) {
             throw new AccessDeniedException("仅教师或管理员可执行该操作");
         }
         return cu;
     }
 
+    private boolean usesContributorAccess(CurrentUser actor) {
+        return PermissionService.has(actor, PermKeys.PROBLEM_CONTRIBUTE_CAMPUS)
+                && !PermissionService.hasAny(actor, PermKeys.PROBLEM_EDIT_ANY, PermKeys.PROBLEM_EDIT_CAMPUS)
+                && !PermissionService.has(actor, PermKeys.IDENTITY_TEACHER);
+    }
+
     private void assertCanWrite(Problem problem, CurrentUser cu) {
+        if (usesContributorAccess(cu)) {
+            if (!campusScope.withinCampus(cu, problem.getCampusId(), null)
+                    || (!Boolean.TRUE.equals(problem.getIsPublic()) && !cu.id().equals(problem.getOwnerId()))) {
+                throw new AccessDeniedException("只能编辑本校区公开题目或自己的本校区草稿");
+            }
+            boolean inAssessment = contestProblemMapper.exists(new LambdaQueryWrapper<ContestProblem>()
+                    .eq(ContestProblem::getProblemId, problem.getId()).apply("""
+                            contest_id IN (SELECT id FROM contest WHERE NOT deleted
+                            AND (end_at IS NULL OR end_at > now()))
+                            """));
+            if (inAssessment) {
+                throw new AccessDeniedException("比赛或作业结束后才能协作编辑题目");
+            }
+            return;
+        }
         if (PermissionService.has(cu, PermKeys.PROBLEM_EDIT_ANY)) {
             return;
         }

@@ -25,6 +25,7 @@ import UserCreateDialog from '@/components/admin/UserCreateDialog.vue'
 import UserResetPasswordDialog from '@/components/admin/UserResetPasswordDialog.vue'
 import UserRenameDialog from '@/components/admin/UserRenameDialog.vue'
 import UserRoleAssignDialog from '@/components/admin/UserRoleAssignDialog.vue'
+import CampusStudentGrantDialog from '@/components/admin/CampusStudentGrantDialog.vue'
 import UserImportDialog from '@/components/admin/UserImportDialog.vue'
 import MuteUserDialog from '@/components/admin/MuteUserDialog.vue'
 import MarkdownView from '@/components/MarkdownView.vue'
@@ -239,6 +240,7 @@ function onRowCommand(command: string, row: AdminUserVO) {
     case 'reset': openResetDialog(row); break
     case 'rename': openRenameDialog(row); break
     case 'role': openRoleDialog(row); break
+    case 'community': communityDialogRef.value?.open(row); break
     case 'mute': openMuteDialog(row); break
   }
 }
@@ -368,6 +370,13 @@ const createDialogRef = ref<InstanceType<typeof UserCreateDialog>>()
 const resetDialogRef = ref<InstanceType<typeof UserResetPasswordDialog>>()
 const renameDialogRef = ref<InstanceType<typeof UserRenameDialog>>()
 const roleDialogRef = ref<InstanceType<typeof UserRoleAssignDialog>>()
+const communityDialogRef = ref<InstanceType<typeof CampusStudentGrantDialog>>()
+const canAssignCommunity = computed(() => userStore.can(['role.manage', 'student.community.assign']))
+function canManageStudentCommunity(row: AdminUserVO) {
+  return canAssignCommunity.value && !row.isOwner && !row.isSystem
+    && (row.roles ?? []).some(role => role.name === '学生')
+    && !(row.roles ?? []).some(role => role.name === '受限学生')
+}
 const importDialogRef = ref<InstanceType<typeof UserImportDialog>>()
 const muteDialogRef = ref<InstanceType<typeof MuteUserDialog>>()
 
@@ -654,6 +663,7 @@ watch(() => route.query, load, { deep: true })
                     <el-dropdown-item v-if="userStore.can('user.manage')" command="reset" :disabled="row.isOwner || row.isSystem">重置密码</el-dropdown-item>
                     <el-dropdown-item v-if="userStore.can('user.manage')" command="rename" :disabled="row.isOwner || row.isSystem">修改用户名</el-dropdown-item>
                     <el-dropdown-item v-if="canAssignRole" command="role" :disabled="row.isOwner || row.isSystem">设置角色</el-dropdown-item>
+                    <el-dropdown-item v-if="canManageStudentCommunity(row)" command="community">分配社区协作权限</el-dropdown-item>
                     <el-dropdown-item v-if="userStore.can('mute.apply')" command="mute" divided>禁言</el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
@@ -687,6 +697,7 @@ watch(() => route.query, load, { deep: true })
     <UserRenameDialog ref="renameDialogRef" @success="onRenameSuccess" />
     <!-- 角色分配 dialog（阶段31） -->
     <UserRoleAssignDialog ref="roleDialogRef" :role-options="assignableRoles" :limited="!fullRoleAccess" @success="onRoleAssignSuccess" />
+    <CampusStudentGrantDialog ref="communityDialogRef" />
     <!-- 批量设年级 dialog（阶段42：由行内改为按钮弹窗，纳入操作区） -->
     <UserBatchGradeDialog
       ref="batchGradeDialogRef" :grade-options="gradeOptions"

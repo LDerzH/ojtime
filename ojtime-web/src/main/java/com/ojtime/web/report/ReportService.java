@@ -154,8 +154,8 @@ public class ReportService {
      * 不传 userId 时行为与旧接口完全一致。</p>
      */
     public List<ReportVO> adminList(String status, Long userId) {
-        PermissionService.require(PermKeys.CONTENT_MODERATE, "仅教师或管理员可处理举报");
-
+        CurrentUser actor = PermissionService.require(PermKeys.CONTENT_MODERATE, "仅教师或管理员可处理举报");
+        Long campusId = campusScope.resolve(actor, null, PermKeys.CONTENT_MODERATE_SCHOOL);
         LambdaQueryWrapper<Report> qw = new LambdaQueryWrapper<>();
         if (status != null && !status.isBlank()) {
             String s = status.trim().toLowerCase();
@@ -167,12 +167,8 @@ public class ReportService {
         qw.orderByDesc(Report::getCreatedAt).orderByDesc(Report::getId);
         List<ReportVO> vos = buildVOs(reportMapper.selectList(qw));
         // 多校区改造 R6d：校区级处理人只看本校区学生的举报
-        CurrentUser rpCu = AuthUtils.currentUser();
-        if (campusScope.needsCampusFilter(rpCu, PermKeys.CONTENT_MODERATE_SCHOOL)) {
-            Long own = campusScope.campusIdOf(rpCu);
-            if (own != null) {
-                vos = vos.stream().filter(v -> own.equals(campusScope.campusIdOf(v.getTargetAuthorId()))).toList();
-            }
+        if (campusId != null) {
+            vos = vos.stream().filter(v -> campusId.equals(campusScope.campusIdOf(v.getTargetAuthorId()))).toList();
         }
         if (userId == null) {
             return vos;
@@ -182,11 +178,17 @@ public class ReportService {
                 .toList();
     }
 
+    private void requireTargetCampus(CurrentUser actor, Long authorId) {
+        if (!campusScope.coversAuthor(actor, authorId, PermKeys.CONTENT_MODERATE_SCHOOL)) {
+            throw new AccessDeniedException("无权处理其他校区学生的举报");
+        }
+    }
+
     public record TargetContent(String text, String attachmentName) {}
 
     /** 按举报单读取目标原文，避免在列表中传输全文。 */
     public TargetContent targetContent(Long id) {
-        PermissionService.require(PermKeys.CONTENT_MODERATE, "无权查看举报原文");
+        CurrentUser actor = PermissionService.require(PermKeys.CONTENT_MODERATE, "无权查看举报原文");
         Report report = reportMapper.selectById(id);
         if (report == null) {
             throw new ResourceNotFoundException("举报不存在: id=" + id);
@@ -195,14 +197,17 @@ public class ReportService {
         return switch (report.getTargetType()) {
             case TYPE_DISCUSSION -> {
                 Discussion target = discussionMapper.selectById(targetId);
+                requireTargetCampus(actor, target == null ? null : target.getAuthorId());
                 yield new TargetContent(target == null ? null : target.getContent(), null);
             }
             case TYPE_REPLY -> {
                 DiscussionReply target = discussionReplyMapper.selectById(targetId);
+                requireTargetCampus(actor, target == null ? null : target.getAuthorId());
                 yield new TargetContent(target == null ? null : target.getContent(), null);
             }
             case TYPE_PM -> {
                 Message target = messageMapper.selectById(targetId);
+                requireTargetCampus(actor, target == null ? null : target.getFromId());
                 yield target == null ? new TargetContent(null, null)
                         : new TargetContent(target.getContent(), target.getFileName());
             }
@@ -230,10 +235,7 @@ public class ReportService {
         if (report == null) throw new ResourceNotFoundException("举报不存在: id=" + id);
         // 多校区改造 R6d：校区级处理人只能处理本校区学生的举报
         ReportVO pre = buildVOs(List.of(report)).getFirst();
-        if (!campusScope.withinCampus(operator, campusScope.campusIdOf(pre.getTargetAuthorId()),
-                PermKeys.CONTENT_MODERATE_SCHOOL)) {
-            throw new AccessDeniedException("无权处理其他校区学生的举报");
-        }
+        requireTargetCampus(operator, pre.getTargetAuthorId());
         AuditContext.before(report);
         OffsetDateTime now = OffsetDateTime.now();
         int written = reportMapper.update(null, new LambdaUpdateWrapper<Report>()

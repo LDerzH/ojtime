@@ -6,7 +6,7 @@ export const adminReviewLinks = {
   report: { label: '举报处理', to: '/admin/reports' },
   realname: { label: '实名审核', to: '/admin/realname' },
   contestAwards: { label: '竞赛奖项审核', to: '/admin/contest-awards', permission: 'award.review' },
-  solution: { label: '题解审核', to: '/admin/solution-reviews', permission: 'solution.moderate' },
+  solution: { label: '题解审核', to: '/admin/solution-reviews' },
   avatar: { label: '头像检查', to: '/admin/avatars' },
 } as const
 

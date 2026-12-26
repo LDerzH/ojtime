@@ -27,7 +27,7 @@ const router = useRouter()
 const userStore = useUserStore()
 
 const canPost = computed(() => userStore.can('solution.post'))
-const canModerate = computed(() => userStore.can('solution.moderate'))
+const canModerate = computed(() => userStore.can(['solution.moderate', 'solution.review.campus']))
 
 const loading = ref(false)
 const items = ref<SolutionListItemVO[]>([])

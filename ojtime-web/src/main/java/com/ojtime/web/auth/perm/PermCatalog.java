@@ -77,6 +77,7 @@ public final class PermCatalog {
                 new PermItem(PermKeys.PROBLEM_CREATE, "新建题目"),
                 new PermItem(PermKeys.PROBLEM_EDIT_OWN, "编辑自己的题目"),
                 new PermItem(PermKeys.PROBLEM_EDIT_ANY, "编辑任意题目"),
+                new PermItem(PermKeys.PROBLEM_CONTRIBUTE_CAMPUS, "学生协作：新建草稿及编辑本校区题目"),
                 new PermItem(PermKeys.PROBLEM_DELETE, "删除题目"),
                 new PermItem(PermKeys.PROBLEM_DELETE_OWN, "删除自己的题目"),
                 new PermItem(PermKeys.PROBLEM_DATA, "测试数据管理"),
@@ -141,7 +142,8 @@ public final class PermCatalog {
                 new PermItem(PermKeys.DISCUSS_POST, "发帖 / 回复"),
                 new PermItem(PermKeys.DISCUSS_MODERATE, "讨论版主操作"),
                 new PermItem(PermKeys.SOLUTION_POST, "发布题解"),
-                new PermItem(PermKeys.SOLUTION_MODERATE, "题解管理（审核）")
+                new PermItem(PermKeys.SOLUTION_MODERATE, "题解管理（审核）"),
+                new PermItem(PermKeys.SOLUTION_REVIEW_CAMPUS, "学生协作：审核本校区待审题解")
         )));
 
         groups.add(new PermGroup("提交 / 看板", List.of(
@@ -190,6 +192,7 @@ public final class PermCatalog {
                 new PermItem(PermKeys.USER_VIEW, "查看用户/名册（只读）"),
                 new PermItem(PermKeys.USER_MANAGE, "用户管理"),
                 new PermItem(PermKeys.USER_ROLE_ASSIGN, "分配学生角色"),
+                new PermItem(PermKeys.STUDENT_COMMUNITY_ASSIGN, "分配学生社区协作权限"),
                 new PermItem(PermKeys.USER_GROUP, "年级分组"),
                 new PermItem(PermKeys.SYSTEM_SETTING, "系统设置"),
                 new PermItem(PermKeys.LADDER_MANAGE, "查看全站对战及天梯积分"),
@@ -206,7 +209,8 @@ public final class PermCatalog {
 
         groups.add(new PermGroup("实名认证", List.of(
                 new PermItem(PermKeys.REALNAME_REVIEW, "实名认证审核"),
-                new PermItem(PermKeys.AWARD_REVIEW, "竞赛奖项审核"),
+                new PermItem(PermKeys.AWARD_REVIEW, "竞赛奖项审核（本校区）"),
+                new PermItem(PermKeys.AWARD_REVIEW_SCHOOL, "竞赛奖项审核（跨校区）"),
                 new PermItem(PermKeys.GRADE_MANAGE, "年级字典管理")
         )));
 

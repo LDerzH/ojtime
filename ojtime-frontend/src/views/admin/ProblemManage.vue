@@ -324,7 +324,7 @@ onMounted(async () => {
           >
             批量删除（{{ selectedProblemCount }}）
           </el-button>
-          <el-button v-if="userStore.can('problem.create')" type="primary" :icon="Plus" @click="openCreate">新建题目</el-button>
+          <el-button v-if="userStore.can(['problem.create', 'problem.contribute.campus'])" type="primary" :icon="Plus" @click="openCreate">新建题目</el-button>
         </div>
       </div>
 

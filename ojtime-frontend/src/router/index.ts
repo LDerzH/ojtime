@@ -363,7 +363,7 @@ const routes: RouteRecordRaw[] = [
         path: 'admin/problems',
         name: 'admin-problems',
         component: () => import('@/views/admin/ProblemManage.vue'),
-        meta: { title: '题目管理', perm: 'problem.create' },
+        meta: { title: '题目管理', perm: ['problem.create', 'problem.contribute.campus'] },
       },
       { path: 'admin/problem-360/:id', redirect: '/admin/problems' },
       {
@@ -521,7 +521,7 @@ const routes: RouteRecordRaw[] = [
         name: 'admin-solution-reviews',
         component: () => import('@/views/solution/SolutionReview.vue'),
         props: { inline: true },
-        meta: { title: '题解审核', perm: 'solution.moderate' },
+        meta: { title: '题解审核', perm: ['solution.moderate', 'solution.review.campus'] },
       },
       {
         // 阶段207 头像审核（被动）：上传即展示，管理员事后主动检查、不合格下架

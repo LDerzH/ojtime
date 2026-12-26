@@ -189,6 +189,9 @@ public final class PermKeys {
     public static final String SOLUTION_POST = "solution.post";
     /** 题解管理：删除 / 编辑任意题解（teacher 起）。 */
     public static final String SOLUTION_MODERATE = "solution.moderate";
+    public static final String SOLUTION_REVIEW_CAMPUS = "solution.review.campus";
+    public static final String PROBLEM_CONTRIBUTE_CAMPUS = "problem.contribute.campus";
+    public static final String STUDENT_COMMUNITY_ASSIGN = "student.community.assign";
 
     // ---------------- 提交记录 ----------------
     /** 查看他人提交 / 全量提交（privileged 标志）。 */
@@ -277,6 +280,7 @@ public final class PermKeys {
     /** 实名认证审核：查看待审列表、通过 / 拒绝实名申请（管理员专属）。 */
     public static final String REALNAME_REVIEW = "realname.review";
     public static final String AWARD_REVIEW = "award.review";
+    public static final String AWARD_REVIEW_SCHOOL = "award.review.school";
     /** 年级字典管理：新建 / 编辑 / 删除年级（管理员专属）。 */
     public static final String GRADE_MANAGE = "grade.manage";
 

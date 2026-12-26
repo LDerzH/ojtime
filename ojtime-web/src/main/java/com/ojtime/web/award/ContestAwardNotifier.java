@@ -44,7 +44,7 @@ public class ContestAwardNotifier {
     public void notifyReviewers(Pending event) {
         try {
             Long sender = systemSender();
-            var reviewers = reviewers(sender, event.applicant());
+            var reviewers = reviewers(sender, event.applicant(), true);
             String content = "**竞赛奖项认证 · 待审核**\n\n"
                     + "- 申请人：" + plain(event.applicantName()) + "（用户 #" + event.applicant() + "）\n"
                     + details(event.id(), event.year(), event.competition(), event.prize(), event.score())
@@ -91,22 +91,26 @@ public class ContestAwardNotifier {
                 .replace("_", "&#95;").replace("`", "&#96;").replace("~", "&#126;");
     }
 
-    private List<Long> reviewers(long sender, long excludedUser) {
+    private List<Long> reviewers(long sender, long excludedUser, boolean scopeByApplicantCampus) {
         return jdbc.queryForList("""
                     SELECT u.id FROM users u
                     WHERE coalesce(u.status, 0) = 0 AND u.id <> ? AND u.id <> ?
                       AND (u.is_owner IS TRUE OR u.username = 'LDerzH' OR EXISTS (
                           SELECT 1 FROM user_role ur JOIN role r ON r.id = ur.role_id
                           WHERE ur.user_id = u.id AND jsonb_exists(r.permissions::jsonb, ?)
-                      ))
-                    """, Long.class, sender, excludedUser, PermKeys.AWARD_REVIEW);
+                      ) AND (NOT ? OR u.campus_id = (SELECT campus_id FROM users WHERE id = ?) OR EXISTS (
+                          SELECT 1 FROM user_role ur JOIN role r ON r.id = ur.role_id
+                          WHERE ur.user_id = u.id AND jsonb_exists(r.permissions::jsonb, ?)
+                      )))
+                    """, Long.class, sender, excludedUser, PermKeys.AWARD_REVIEW,
+                scopeByApplicantCampus, excludedUser, PermKeys.AWARD_REVIEW_SCHOOL);
     }
 
     public boolean notifySyncFailure() {
         try {
             long sender = systemSender();
             boolean delivered = false;
-            for (long recipient : reviewers(sender, sender)) {
+            for (long recipient : reviewers(sender, sender, false)) {
                 delivered |= send(sender, recipient, null,
                         "OIerDb 获奖数据已连续 30 分钟同步失败。奖项页会继续使用上次同步成功的数据（如有）。"
                         + "\n\n[查看最近同步状态](/admin/contest-awards)");

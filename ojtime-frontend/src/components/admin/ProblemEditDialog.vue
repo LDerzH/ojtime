@@ -21,6 +21,8 @@ import { DIFFICULTY_LEVELS } from '@/utils/format'
 import { canWriteProblem } from '@/utils/perm'
 
 const userStore = useUserStore()
+const delegatedEditor = computed(() => userStore.can('problem.contribute.campus')
+  && !userStore.can(['problem.edit.any', 'problem.edit.campus', 'identity.teacher']))
 
 const MarkdownEditor = defineAsyncComponent(() => import('@/components/MarkdownEditor.vue'))
 
@@ -274,7 +276,7 @@ async function handleSave() {
       totalScore: Math.max(1, Math.round(form.totalScore)),
       type: form.type,
       content: form.content,
-      isPublic: form.isPublic,
+      isPublic: delegatedEditor.value ? undefined : form.isPublic,
       antiAiVar: form.antiAiVar || undefined,
       ...(objectiveAnswers !== undefined ? { objectiveAnswers } : {}),
     }
@@ -300,6 +302,7 @@ async function handleSave() {
 
 /** 保存后同步标签（全量覆盖） */
 async function applyTags(problemId: number) {
+  if (!userStore.can('problem.tag')) return
   try {
     await setProblemTags(problemId, form.tagIds)
   } catch {
@@ -380,7 +383,7 @@ defineExpose({ openCreate, openEdit })
           </el-form-item>
         </el-col>
       </el-row>
-      <el-form-item label="公开">
+      <el-form-item v-if="!delegatedEditor" label="公开">
         <el-switch v-model="form.isPublic" />
         <span class="hint">关闭后仅教师/管理员可见</span>
       </el-form-item>
@@ -388,7 +391,7 @@ defineExpose({ openCreate, openEdit })
         <el-input v-model="form.antiAiVar" placeholder="留空则使用全局默认（answer_buffer）" clearable style="max-width: 360px" />
         <span class="hint">在题面中埋入该变量名，AI 生成的代码若包含此变量则判定为作弊</span>
       </el-form-item>
-      <el-form-item label="标签">
+      <el-form-item v-if="userStore.can('problem.tag')" label="标签">
         <el-select
           v-model="form.tagIds"
           multiple

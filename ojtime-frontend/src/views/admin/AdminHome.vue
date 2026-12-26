@@ -18,7 +18,9 @@ const queues = [
   { key: 'realname', permission: 'realname.review', load: async () => (await listPendingRealname({ size: 1 })).total },
   { key: 'solution', permission: 'solution.moderate', load: async () => (await getPendingSolutionCount()).count },
 ] as const
-const visibleQueues = computed(() => queues.filter(queue => user.can(queue.permission)))
+const visibleQueues = computed(() => queues.filter(queue =>
+  user.can(queue.permission) || (queue.key === 'solution' && user.can('solution.review.campus')),
+))
 const counts = ref<Partial<Record<typeof queues[number]['key'], number>>>({})
 const loading = ref(false)
 let requestId = 0

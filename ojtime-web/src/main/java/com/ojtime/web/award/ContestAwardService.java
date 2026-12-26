@@ -3,9 +3,11 @@ package com.ojtime.web.award;
 import com.ojtime.web.audit.Audit;
 import com.ojtime.web.audit.AuditContext;
 import com.ojtime.web.auth.AuthUtils;
+import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.common.ResourceNotFoundException;
+import com.ojtime.web.clazz.CampusScope;
 import com.ojtime.web.realname.RealnameStatus;
 import com.ojtime.web.setting.SystemSettingService;
 import org.springframework.context.ApplicationEventPublisher;
@@ -43,13 +45,15 @@ public class ContestAwardService {
 
     private final ApplicationEventPublisher events;
     private final OierAwardLookup lookup;
+    private final CampusScope campusScope;
 
     public ContestAwardService(JdbcTemplate jdbc, SystemSettingService settings,
-                               ApplicationEventPublisher events, OierAwardLookup lookup) {
+                               ApplicationEventPublisher events, OierAwardLookup lookup, CampusScope campusScope) {
         this.jdbc = jdbc;
         this.settings = settings;
         this.events = events;
         this.lookup = lookup;
+        this.campusScope = campusScope;
     }
 
     public List<PublicAward> publicAwards(long userId) {
@@ -147,7 +151,9 @@ public class ContestAwardService {
     @Transactional
     public void correct(long id, String competition, int year, BigDecimal score,
                         String certificateNumber, String prize, String proofUrl) {
-        long reviewer = requireReviewer();
+        CurrentUser actor = requireReviewer();
+        requireAwardInCampus(id, actor);
+        long reviewer = actor.id();
         validateResult(competition, year, score);
         certificateNumber = text(certificateNumber, 80, "证书编号");
         prize = text(prize, 80, "奖项");
@@ -171,18 +177,22 @@ public class ContestAwardService {
     }
 
     public Page queue(String status, int page) {
-        requireReviewer();
+        Long campusId = campusScope.resolve(requireReviewer(), null, PermKeys.AWARD_REVIEW_SCHOOL);
         if (!STATUSES.contains(status) || page < 1) throw new IllegalArgumentException("无效的筛选条件");
-        List<Application> rows = jdbc.query("SELECT " + COLUMNS
-                        + " FROM contest_award a WHERE a.status = ? ORDER BY a.id DESC LIMIT ? OFFSET ?",
-                APPLICATION, status, PAGE_SIZE + 1, (page - 1L) * PAGE_SIZE);
+        List<Application> rows = jdbc.query("SELECT " + COLUMNS + """
+                 FROM contest_award a JOIN users u ON u.id = a.user_id
+                 WHERE a.status = ? AND (CAST(? AS bigint) IS NULL OR u.campus_id = ?)
+                 ORDER BY a.id DESC LIMIT ? OFFSET ?
+                """, APPLICATION, status, campusId, campusId, PAGE_SIZE + 1, (page - 1L) * PAGE_SIZE);
         return new Page(rows.subList(0, Math.min(rows.size(), PAGE_SIZE)), rows.size() > PAGE_SIZE, lookup.syncStatus());
     }
 
     @Audit(action = "award.review", targetType = "user")
     @Transactional
     public void review(long id, String decision, String reason) {
-        long reviewer = requireReviewer();
+        CurrentUser actor = requireReviewer();
+        requireAwardInCampus(id, actor);
+        long reviewer = actor.id();
         String previous = switch (decision) {
             case "approved", "rejected" -> "pending";
             case "revoked" -> "approved";
@@ -224,17 +234,20 @@ public class ContestAwardService {
     }
 
     public Proof proof(long id, boolean reviewing) {
-        long viewer;
+        CurrentUser viewer;
+        Long campusId = null;
         if (reviewing) {
             viewer = requireReviewer();
+            campusId = campusScope.resolve(viewer, null, PermKeys.AWARD_REVIEW_SCHOOL);
         } else {
             requireEnabled();
-            viewer = AuthUtils.requireUser().id();
+            viewer = AuthUtils.requireUser();
         }
         List<Proof> matches = jdbc.query("""
-                SELECT proof_kind, proof_bytes FROM contest_award
-                WHERE id = ? AND proof_bytes IS NOT NULL AND (? OR user_id = ?)
-                """, (rs, row) -> new Proof(rs.getString(1), rs.getBytes(2)), id, reviewing, viewer);
+                SELECT a.proof_kind, a.proof_bytes FROM contest_award a JOIN users u ON u.id = a.user_id
+                WHERE a.id = ? AND a.proof_bytes IS NOT NULL AND (? OR a.user_id = ?)
+                    AND (CAST(? AS bigint) IS NULL OR u.campus_id = ?)
+                """, (rs, row) -> new Proof(rs.getString(1), rs.getBytes(2)), id, reviewing, viewer.id(), campusId, campusId);
         if (matches.isEmpty()) throw new ResourceNotFoundException("证书附件不存在");
         return matches.getFirst();
     }
@@ -248,10 +261,19 @@ public class ContestAwardService {
         if (!enabled()) throw new AccessDeniedException("竞赛奖项认证已关闭");
     }
 
-    private long requireReviewer() {
+    private CurrentUser requireReviewer() {
         requireEnabled();
-        PermissionService.require(PermKeys.AWARD_REVIEW);
-        return AuthUtils.requireUser().id();
+        return PermissionService.require(PermKeys.AWARD_REVIEW);
+    }
+
+    private void requireAwardInCampus(long id, CurrentUser actor) {
+        Long campusId = campusScope.resolve(actor, null, PermKeys.AWARD_REVIEW_SCHOOL);
+        if (campusId != null && jdbc.queryForList("""
+                SELECT u.id FROM contest_award a JOIN users u ON u.id = a.user_id
+                WHERE a.id = ? AND u.campus_id = ? FOR UPDATE OF u
+                """, Long.class, id, campusId).isEmpty()) {
+            throw new AccessDeniedException("只能审核本校区学生的竞赛奖项");
+        }
     }
 
     private static String text(String value, int max, String field) {

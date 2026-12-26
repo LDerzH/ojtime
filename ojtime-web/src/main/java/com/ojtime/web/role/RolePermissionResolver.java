@@ -1,9 +1,11 @@
 package com.ojtime.web.role;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.ojtime.web.auth.perm.PermKeys;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ojtime.web.auth.perm.OwnerRegistry;
+import com.ojtime.web.auth.perm.RolePermissions;
 import com.ojtime.web.record.entity.User;
 import com.ojtime.web.record.mapper.UserMapper;
 import com.ojtime.web.role.entity.Role;
@@ -85,6 +87,14 @@ public class RolePermissionResolver {
             for (Role r : roles) {
                 if (restrictedStudent && UserRoleService.STUDENT.equals(r.getName())) continue;
                 union.addAll(parsePermissions(r.getPermissions()));
+            }
+            boolean student = roles.stream().anyMatch(r -> UserRoleService.STUDENT.equals(r.getName()));
+            if (student && !restrictedStudent && !RolePermissions.canSeeRealname(union)) {
+                StudentCommunityGrant grant = userRoleMapper.studentCommunityGrant(userId);
+                if (grant != null) {
+                    if (grant.solutionReview()) union.add(PermKeys.SOLUTION_REVIEW_CAMPUS);
+                    if (grant.problemEdit()) union.add(PermKeys.PROBLEM_CONTRIBUTE_CAMPUS);
+                }
             }
             // 权限 = 各角色授予并集（阶段48：档位回退已废；阶段50：排除权限 deny 机制已废除）。
             // 不做减法；无角色 → union 为空集。Owner/System 在上面已返回全量。

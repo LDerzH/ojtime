@@ -47,9 +47,13 @@ public class SolutionReviewNotifier {
                         u.is_owner IS TRUE OR u.username = 'LDerzH' OR EXISTS (
                             SELECT 1 FROM user_role ur JOIN role r ON r.id = ur.role_id
                             WHERE ur.user_id = u.id AND jsonb_exists(r.permissions::jsonb, ?)
-                        )
+                        ) AND (u.campus_id = (SELECT campus_id FROM users WHERE id = ?) OR EXISTS (
+                            SELECT 1 FROM user_role ur JOIN role r ON r.id = ur.role_id
+                            WHERE ur.user_id = u.id AND jsonb_exists(r.permissions::jsonb, ?)
+                        ))
                     )
-                    """, Long.class, sender, event.authorId(), PermKeys.SOLUTION_MODERATE);
+                    """, Long.class, sender, event.authorId(), PermKeys.SOLUTION_MODERATE,
+                    event.authorId(), PermKeys.SOLUTION_MODERATE_SCHOOL);
             for (Long recipient : recipients) {
                 send(sender, recipient, event.solutionId(), "有题解等待第 " + event.reviewRound() + " 轮审核。"
                         + " [查看题解 #" + event.solutionId() + "](/solutions/" + event.solutionId() + ")"

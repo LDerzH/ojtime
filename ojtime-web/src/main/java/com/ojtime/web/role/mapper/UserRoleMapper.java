@@ -3,11 +3,13 @@ package com.ojtime.web.role.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.ojtime.web.role.dto.RoleCountRow;
 import com.ojtime.web.role.entity.UserRole;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
+import com.ojtime.web.role.StudentCommunityGrant;
 
 /**
  * 用户-角色关联 Mapper（阶段31）。
@@ -18,6 +20,26 @@ public interface UserRoleMapper extends BaseMapper<UserRole> {
             "WHERE ur.role_id=#{roleId} ORDER BY u.id LIMIT #{limit} OFFSET #{offset}")
     List<com.ojtime.web.role.dto.RoleUserVO> listRoleUsers(@Param("roleId") Long roleId,
             @Param("limit") int limit, @Param("offset") int offset);
+
+    @Select("""
+            SELECT g.solution_review, g.problem_edit
+            FROM student_community_grant g
+            JOIN users u ON u.id=g.user_id AND u.campus_id=g.campus_id
+            WHERE g.user_id=#{userId}
+            """)
+    StudentCommunityGrant studentCommunityGrant(@Param("userId") Long userId);
+
+    @Insert("""
+            INSERT INTO student_community_grant(user_id,campus_id,solution_review,problem_edit)
+            VALUES(#{userId},#{campusId},#{solutionReview},#{problemEdit})
+            ON CONFLICT(user_id) DO UPDATE SET campus_id=excluded.campus_id,
+              solution_review=excluded.solution_review, problem_edit=excluded.problem_edit
+            """)
+    void saveStudentCommunityGrant(@Param("userId") Long userId, @Param("campusId") Long campusId,
+            @Param("solutionReview") boolean solutionReview, @Param("problemEdit") boolean problemEdit);
+
+    @Delete("DELETE FROM student_community_grant WHERE user_id=#{userId} AND campus_id=#{campusId}")
+    void deleteStudentCommunityGrant(@Param("userId") Long userId, @Param("campusId") Long campusId);
 
     /** 每个角色绑定的用户数（role_id → 人数）。 */
     @Select("SELECT role_id AS roleId, count(*) AS cnt FROM user_role GROUP BY role_id")
