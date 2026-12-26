@@ -3,11 +3,14 @@ package com.ojtime.web.avatar;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
+import com.ojtime.web.clazz.CampusScope;
 import com.ojtime.web.moderation.AccountReviewHistory;
 import com.ojtime.web.record.entity.User;
 import com.ojtime.web.record.mapper.UserMapper;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,9 +34,12 @@ public class AvatarAuditService {
 
     private final AccountReviewHistory reviewHistory;
 
-    public AvatarAuditService(UserMapper userMapper, AccountReviewHistory reviewHistory) {
+    private final CampusScope campusScope;
+
+    public AvatarAuditService(UserMapper userMapper, AccountReviewHistory reviewHistory, CampusScope campusScope) {
         this.userMapper = userMapper;
         this.reviewHistory = reviewHistory;
+        this.campusScope = campusScope;
     }
 
     /**
@@ -45,12 +51,14 @@ public class AvatarAuditService {
      * @param keyword 用户名/真名模糊搜索，可空
      */
     public Map<String, Object> list(String status, int page, int size, String keyword) {
-        PermissionService.require(PermKeys.USER_VIEW, "仅管理员可查看头像列表");
+        CurrentUser actor = PermissionService.require(PermKeys.USER_VIEW, "无权查看头像列表");
+        Long campusId = campusScope.resolve(actor, null, PermKeys.USER_VIEW_SCHOOL);
 
         int p = Math.max(page, 1);
         int s = Math.min(Math.max(size, 1), 100);
 
-        LambdaQueryWrapper<User> qw = new LambdaQueryWrapper<>();
+        LambdaQueryWrapper<User> qw = new LambdaQueryWrapper<User>()
+                .eq(campusId != null, User::getCampusId, campusId);
         // 只看有头像的用户
         qw.isNotNull(User::getAvatarFileId);
         String st = status == null ? "all" : status.trim().toLowerCase();
@@ -88,14 +96,16 @@ public class AvatarAuditService {
         res.put("total", result.getTotal());
         res.put("page", p);
         res.put("size", s);
-        res.put("rejectedCount", countRejected());
+        res.put("rejectedCount", countRejected(campusId));
         return res;
     }
 
     /** 已下架总数（管理后台角标用）。 */
-    public long countRejected() {
-        LambdaQueryWrapper<User> qw = new LambdaQueryWrapper<>();
-        qw.isNotNull(User::getAvatarFileId).isNotNull(User::getAvatarRejectedAt);
+    private long countRejected(Long campusId) {
+        LambdaQueryWrapper<User> qw = new LambdaQueryWrapper<User>()
+                .eq(campusId != null, User::getCampusId, campusId)
+                .isNotNull(User::getAvatarFileId)
+                .isNotNull(User::getAvatarRejectedAt);
         Long n = userMapper.selectCount(qw);
         return n == null ? 0L : n;
     }
@@ -103,8 +113,8 @@ public class AvatarAuditService {
     /** 下架头像：打上时间与原因，前端随即不再显示。 */
     @Transactional
     public void reject(Long userId, String reason) {
-        PermissionService.require(PermKeys.USER_MANAGE, "仅管理员可审核头像");
-        User u = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getId, userId).last("FOR UPDATE"));
+        CurrentUser actor = PermissionService.require(PermKeys.USER_MANAGE, "无权审核头像");
+        User u = lockTarget(userId, actor);
         if (u == null) {
             throw new IllegalArgumentException("用户不存在");
         }
@@ -129,12 +139,27 @@ public class AvatarAuditService {
     /** 恢复显示：清除下架标记。 */
     @Transactional
     public void restore(Long userId) {
-        PermissionService.require(PermKeys.USER_MANAGE, "仅管理员可审核头像");
+        CurrentUser actor = PermissionService.require(PermKeys.USER_MANAGE, "无权审核头像");
+        if (lockTarget(userId, actor) == null) {
+            return;
+        }
         int updated = userMapper.update(null, new LambdaUpdateWrapper<User>()
                 .eq(User::getId, userId)
                 .isNotNull(User::getAvatarRejectedAt)
                 .set(User::getAvatarRejectedAt, null)
                 .set(User::getAvatarRejectReason, null));
         if (updated > 0) reviewHistory.record(userId, "avatar", "restore", null, OffsetDateTime.now());
+    }
+
+    private User lockTarget(Long userId, CurrentUser actor) {
+        Long campusId = campusScope.resolve(actor, null, PermKeys.USER_MANAGE_SCHOOL);
+        User target = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                .eq(User::getId, userId)
+                .eq(campusId != null, User::getCampusId, campusId)
+                .last("FOR UPDATE"));
+        if (campusId != null && target == null) {
+            throw new AccessDeniedException("无权审核其他校区用户的头像");
+        }
+        return target;
     }
 }

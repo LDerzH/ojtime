@@ -2890,6 +2890,7 @@ export interface UserProfileVO {
   signature?: string | null
   /** 提交记录是否公开（172）：true=任何人可看（默认），false=仅本人+教师/管理员 */
   recordsPublic?: boolean | null
+  canViewRecords?: boolean
   problemActivity?: ProblemActivityVO | null
   /** 角色提示：学生 / 教师 / 管理员 */
   permissionLevelHint: string | null

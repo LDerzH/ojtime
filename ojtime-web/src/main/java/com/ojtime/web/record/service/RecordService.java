@@ -620,8 +620,9 @@ public class RecordService {
                 throw new ResourceNotFoundException("用户不存在: id=" + userId);
             }
             boolean self = userId.equals(cu.id());
-            // 隐私判定：非本人、非教师/管理员时，目标用户必须「公开提交记录」
-            if (!self && !privileged && !isRecordsPublic(target)) {
+            boolean staffInScope = privileged
+                    && campusScope.withinCampus(cu, target.getCampusId(), PermKeys.RECORD_VIEW_SCHOOL);
+            if (!self && !staffInScope && !isRecordsPublic(target)) {
                 throw new AccessDeniedException("该用户未公开提交记录");
             }
             qw.eq(Record::getUserId, userId);

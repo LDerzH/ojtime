@@ -3,6 +3,7 @@ package com.ojtime.web.profile;
 import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.RealnameMasker;
+import com.ojtime.web.clazz.CampusScope;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.auth.perm.RolePermissions;
@@ -48,15 +49,16 @@ public class ProfileService {
     private final com.ojtime.web.role.RoleService roleService;
 
     private final RealnameMasker realnameMasker;
+    private final CampusScope campusScope;
 
-    public ProfileService(
-                      RealnameMasker realnameMasker,
-                  UserMapper userMapper,
+    public ProfileService(RealnameMasker realnameMasker,
+                          UserMapper userMapper,
                           ProfileMapper profileMapper,
                           BadgeService badgeService,
-                          com.ojtime.web.role.RoleService roleService) {
-
+                          com.ojtime.web.role.RoleService roleService,
+                          CampusScope campusScope) {
         this.realnameMasker = realnameMasker;
+        this.campusScope = campusScope;
         this.userMapper = userMapper;
         this.profileMapper = profileMapper;
         this.badgeService = badgeService;
@@ -108,7 +110,9 @@ public class ProfileService {
         vo.setPermissionLevelHint(levelHint(user));
         vo.setCreatedAt(user.getCreatedAt());
         vo.setStats(stats);
-        if (canViewRecords(user, viewer)) {
+        boolean canViewRecords = canViewRecords(user, viewer);
+        vo.setCanViewRecords(canViewRecords);
+        if (canViewRecords) {
             LocalDate today = LocalDate.now(ACTIVITY_ZONE);
             LocalDate start = today.minusDays(89);
             vo.setProblemActivity(new ProblemActivityVO(start, today, profileMapper.problemActivity(
@@ -152,9 +156,10 @@ public class ProfileService {
     // 内部
     // ------------------------------------------------------------------
 
-    private static boolean canViewRecords(User user, CurrentUser viewer) {
+    private boolean canViewRecords(User user, CurrentUser viewer) {
         return isRecordsPublic(user) || user.getId().equals(viewer.id())
-                || PermissionService.viewStaff(viewer, PermKeys.RECORD_VIEW_STAFF);
+                || (PermissionService.viewStaff(viewer, PermKeys.RECORD_VIEW_STAFF)
+                && campusScope.withinCampus(viewer, user.getCampusId(), PermKeys.RECORD_VIEW_SCHOOL));
     }
 
     /** 提交记录是否公开（172）：null 视为公开（与列默认 true 一致）。 */

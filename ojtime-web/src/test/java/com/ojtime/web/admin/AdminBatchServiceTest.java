@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.ojtime.web.admin.dto.BatchResultVO;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
+import com.ojtime.web.clazz.CampusScope;
 import com.ojtime.web.message.PmAdminService;
 import com.ojtime.web.message.mute.MuteService;
 import com.ojtime.web.message.mute.dto.MuteRowVO;
@@ -64,7 +65,7 @@ class AdminBatchServiceTest {
         problemService = mock(ProblemService.class);
         userMapper = mock(UserMapper.class);
         recordMapper = mock(RecordMapper.class);
-        service = new AdminBatchService(muteService, pmAdminService, problemService, userMapper, recordMapper);
+        service = new AdminBatchService(muteService, pmAdminService, problemService, userMapper, recordMapper, new CampusScope(userMapper));
         login(admin());
     }
 

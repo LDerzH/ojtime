@@ -50,8 +50,11 @@ public class UserProfileVO {
     /** 最近 5 条题解摘要（147，「TA 的题解」区块） */
     private List<SolutionSummaryVO> recentSolutions = new ArrayList<>();
 
-    /** 提交记录是否公开（172）：true=任何人可看（默认），false=仅本人+教师/管理员 */
+    /** 用户选择是否公开提交记录。 */
     private Boolean recordsPublic;
+
+    /** 当前访问者是否可查看提交及提交活动。 */
+    private boolean canViewRecords;
 
     private ProblemActivityVO problemActivity;
 }

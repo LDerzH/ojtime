@@ -11,6 +11,7 @@ import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
+import com.ojtime.web.clazz.CampusScope;
 import com.ojtime.web.message.entity.Message;
 import com.ojtime.web.message.entity.UserMute;
 import com.ojtime.web.message.mapper.MessageMapper;
@@ -25,6 +26,7 @@ import com.ojtime.web.record.mapper.UserMapper;
 import com.ojtime.web.role.RolePermissionResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -82,17 +84,19 @@ public class MuteService {
     private final MessageMapper messageMapper;
     private final RolePermissionResolver permissionResolver;
     private final ObjectMapper objectMapper;
+    private final CampusScope campusScope;
 
     public MuteService(UserMuteMapper muteMapper,
                        UserMapper userMapper,
                        MessageMapper messageMapper,
                        RolePermissionResolver permissionResolver,
-                       ObjectMapper objectMapper) {
+                       ObjectMapper objectMapper, CampusScope campusScope) {
         this.muteMapper = muteMapper;
         this.userMapper = userMapper;
         this.messageMapper = messageMapper;
         this.permissionResolver = permissionResolver;
         this.objectMapper = objectMapper;
+        this.campusScope = campusScope;
     }
 
     // ------------------------------------------------------------------
@@ -112,10 +116,7 @@ public class MuteService {
     @Transactional
     public MuteRowVO apply(Long uid, Set<String> scope, Duration duration, String reason) {
         CurrentUser cu = PermissionService.require(PermKeys.MUTE_APPLY, "无权限执行禁言");
-        String deny = muteDenyReason(uid, cu.id());
-        if (deny != null) {
-            throw new IllegalArgumentException(deny);
-        }
+        requireMutableTarget(uid, cu);
 
         Set<String> scopes = MuteScope.normalize(scope);
         if (scopes.isEmpty()) {
@@ -139,12 +140,7 @@ public class MuteService {
     @Transactional
     public void lift(Long uid) {
         CurrentUser cu = PermissionService.require(PermKeys.MUTE_LIFT, "无权限解除禁言");
-        if (uid == null) {
-            throw new IllegalArgumentException("用户 id 不能为空");
-        }
-        if (userMapper.selectById(uid) == null) {
-            throw new IllegalArgumentException("用户不存在: id=" + uid);
-        }
+        requireTarget(uid, cu);
         doLift(uid, cu.id());
     }
 
@@ -200,11 +196,7 @@ public class MuteService {
         result.setRequested(ids.size());
         for (Long uid : ids) {
             try {
-                String deny = muteDenyReason(uid, cu.id());
-                if (deny != null) {
-                    result.addSkip(uid, deny);
-                    continue;
-                }
+                requireMutableTarget(uid, cu);
                 if (activeMute(uid).isPresent()) {
                     result.addSkip(uid, "已处于禁言中");
                     continue;
@@ -233,10 +225,7 @@ public class MuteService {
         result.setRequested(ids.size());
         for (Long uid : ids) {
             try {
-                if (userMapper.selectById(uid) == null) {
-                    result.addSkip(uid, "用户不存在");
-                    continue;
-                }
+                requireTarget(uid, cu);
                 if (activeMute(uid).isEmpty()) {
                     result.addSkip(uid, "未处于禁言中");
                     continue;
@@ -300,13 +289,15 @@ public class MuteService {
      * @param keyword 用户名 / 真实姓名 / UID（可为空）
      */
     public MuteUserPageVO listUsers(String status, String keyword, long page, long size) {
-        PermissionService.requireAny(PermKeys.MUTE_APPLY, PermKeys.MUTE_LIFT);
+        CurrentUser actor = PermissionService.requireAny(PermKeys.MUTE_APPLY, PermKeys.MUTE_LIFT);
+        Long campusId = campusScope.resolve(actor, null, PermKeys.USER_MANAGE_SCHOOL);
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), 200);
         String st = status == null || status.isBlank() ? "all" : status.trim().toLowerCase();
         String kw = keyword == null ? null : keyword.trim();
 
-        LambdaQueryWrapper<User> qw = new LambdaQueryWrapper<>();
+        LambdaQueryWrapper<User> qw = new LambdaQueryWrapper<User>()
+                .eq(campusId != null, User::getCampusId, campusId);
         if (kw != null && !kw.isEmpty()) {
             Long asId = parseId(kw);
             qw.and(w -> {
@@ -344,7 +335,10 @@ public class MuteService {
 
     /** 某用户全部禁言记录（含已解除 / 已过期），按禁言时间倒序。 */
     public List<MuteRowVO> history(Long uid) {
-        PermissionService.requireAny(PermKeys.MUTE_VIEW, PermKeys.MUTE_APPLY, PermKeys.MUTE_LIFT);
+        CurrentUser actor = PermissionService.requireAny(PermKeys.MUTE_VIEW, PermKeys.MUTE_APPLY, PermKeys.MUTE_LIFT);
+        if (!campusScope.coversAuthor(actor, uid, PermKeys.USER_MANAGE_SCHOOL)) {
+            throw new AccessDeniedException("无权查看其他校区用户的禁言记录");
+        }
         return historyRows(uid, true);
     }
 
@@ -379,12 +373,14 @@ public class MuteService {
      * @param activeOnly true=只看当前生效（active 且未到期）
      */
     public MutePageVO list(boolean activeOnly, long page, long size) {
-        PermissionService.requireAny(PermKeys.MUTE_APPLY, PermKeys.MUTE_LIFT);
+        CurrentUser actor = PermissionService.requireAny(PermKeys.MUTE_APPLY, PermKeys.MUTE_LIFT);
+        Long campusId = campusScope.resolve(actor, null, PermKeys.USER_MANAGE_SCHOOL);
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), 200);
         OffsetDateTime now = OffsetDateTime.now();
 
-        LambdaQueryWrapper<UserMute> qw = new LambdaQueryWrapper<>();
+        LambdaQueryWrapper<UserMute> qw = new LambdaQueryWrapper<UserMute>()
+                .apply(campusId != null, "user_id IN (SELECT id FROM users WHERE campus_id = {0})", campusId);
         if (activeOnly) {
             qw.eq(UserMute::getActive, true)
                     .and(w -> w.isNull(UserMute::getExpiresAt).or().gt(UserMute::getExpiresAt, now));
@@ -447,31 +443,41 @@ public class MuteService {
     // 内部
     // ------------------------------------------------------------------
 
-    /**
-     * 判定某用户能否被禁言；允许 → null，不允许 → 中文原因。
-     *
-     * @param uid        目标 users.id
-     * @param operatorId 操作者 users.id
-     */
-    private String muteDenyReason(Long uid, Long operatorId) {
-        if (uid == null) {
-            return "用户 id 不能为空";
+    private void requireMutableTarget(Long uid, CurrentUser actor) {
+        if (actor.id().equals(uid)) {
+            throw new IllegalArgumentException("不能禁言自己");
         }
-        if (uid.equals(operatorId)) {
-            return "不能禁言自己";
-        }
-        User target = userMapper.selectById(uid);
-        if (target == null) {
-            return "用户不存在: id=" + uid;
-        }
+        User target = requireTarget(uid, actor);
         if (permissionResolver.isProtected(uid)) {
-            return "不能禁言管理员";
+            throw new IllegalArgumentException("不能禁言管理员");
         }
         Set<String> targetPerms = permissionResolver.effectivePermissions(uid, target.getPermission());
         if (targetPerms != null && targetPerms.contains(PermKeys.MUTE_APPLY)) {
-            return "不能禁言管理员";
+            throw new IllegalArgumentException("不能禁言管理员");
         }
-        return null;
+    }
+
+    /** 锁定校区内的操作对象，避免校区变更与禁言写入交错。 */
+    private User requireTarget(Long uid, CurrentUser actor) {
+        if (uid == null) {
+            throw new IllegalArgumentException("用户 id 不能为空");
+        }
+        Long campusId = campusScope.resolve(actor, null, PermKeys.USER_MANAGE_SCHOOL);
+        if (campusId == null) {
+            User target = userMapper.selectById(uid);
+            if (target == null) {
+                throw new IllegalArgumentException("用户不存在: id=" + uid);
+            }
+            return target;
+        }
+        User target = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                .eq(User::getId, uid)
+                .eq(User::getCampusId, campusId)
+                .last("FOR UPDATE"));
+        if (target == null) {
+            throw new AccessDeniedException("无权操作其他校区的用户");
+        }
+        return target;
     }
 
     private String requireReason(String reason) {

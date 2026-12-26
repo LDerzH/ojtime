@@ -3,8 +3,10 @@ package com.ojtime.web.admin;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ojtime.web.admin.dto.BatchResultVO;
 import com.ojtime.web.audit.Audit;
+import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
+import com.ojtime.web.clazz.CampusScope;
 import com.ojtime.web.message.PmAdminService;
 import com.ojtime.web.message.mute.MuteScope;
 import com.ojtime.web.message.mute.MuteService;
@@ -58,17 +60,20 @@ public class AdminBatchService {
     private final ProblemService problemService;
     private final UserMapper userMapper;
     private final RecordMapper recordMapper;
+    private final CampusScope campusScope;
 
     public AdminBatchService(MuteService muteService,
                              PmAdminService pmAdminService,
                              ProblemService problemService,
                              UserMapper userMapper,
-                             RecordMapper recordMapper) {
+                             RecordMapper recordMapper,
+                             CampusScope campusScope) {
         this.muteService = muteService;
         this.pmAdminService = pmAdminService;
         this.problemService = problemService;
         this.userMapper = userMapper;
         this.recordMapper = recordMapper;
+        this.campusScope = campusScope;
     }
 
     // ------------------------------------------------------------------
@@ -168,8 +173,10 @@ public class AdminBatchService {
     /** 导出用户为 xlsx。需 {@code user.view}。 */
     @Audit(action = "admin.batch.export.users", targetType = "user")
     public void exportUsers(OutputStream out) throws IOException {
-        PermissionService.require(PermKeys.USER_VIEW, "无权限导出用户");
+        CurrentUser actor = PermissionService.require(PermKeys.USER_VIEW, "无权限导出用户");
+        Long campusId = campusScope.resolve(actor, null, PermKeys.USER_VIEW_SCHOOL);
         List<User> users = userMapper.selectList(new LambdaQueryWrapper<User>()
+                .eq(campusId != null, User::getCampusId, campusId)
                 .orderByAsc(User::getId)
                 .last("LIMIT " + EXPORT_MAX));
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
@@ -196,8 +203,10 @@ public class AdminBatchService {
     /** 导出提交记录为 xlsx。需 {@code record.view.staff}。 */
     @Audit(action = "admin.batch.export.records", targetType = "record")
     public void exportRecords(OutputStream out) throws IOException {
-        PermissionService.require(PermKeys.RECORD_VIEW_STAFF, "无权限导出提交记录");
+        CurrentUser actor = PermissionService.require(PermKeys.RECORD_VIEW_STAFF, "无权限导出提交记录");
+        Long campusId = campusScope.resolve(actor, null, PermKeys.RECORD_VIEW_SCHOOL);
         List<Record> records = recordMapper.selectList(new LambdaQueryWrapper<Record>()
+                .apply(campusId != null, "user_id IN (SELECT id FROM users WHERE campus_id = {0})", campusId)
                 .orderByDesc(Record::getId)
                 .last("LIMIT " + EXPORT_MAX));
         Map<Long, String> usernames = loadUsernames(records);

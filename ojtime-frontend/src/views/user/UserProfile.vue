@@ -73,12 +73,8 @@ const ojBars = computed(() => {
 
 const isSelf = computed(() => userStore.userInfo?.id === userId.value)
 
-/** 172：是否具备查看他人提交的权限（教师/管理员） */
-const canViewStaffRecords = computed(() => userStore.can('record.view.staff'))
-
-/** 172：提交记录对当前访客是否可见（本人 / 教师管理员 / 目标用户公开） */
 const recordsVisible = computed(
-  () => isSelf.value || canViewStaffRecords.value || profile.value?.recordsPublic !== false,
+  () => profile.value?.canViewRecords ?? (isSelf.value || profile.value?.recordsPublic !== false),
 )
 
 /** 「最近提交 → 查看全部」跳转（172）：本人进我的提交；他人带 userId 进筛选页 */

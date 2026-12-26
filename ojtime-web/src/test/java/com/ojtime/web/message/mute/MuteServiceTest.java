@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
+import com.ojtime.web.clazz.CampusScope;
 import com.ojtime.web.message.entity.Message;
 import com.ojtime.web.message.entity.UserMute;
 import com.ojtime.web.message.mapper.MessageMapper;
@@ -73,7 +74,7 @@ class MuteServiceTest {
         userMapper = mock(UserMapper.class);
         messageMapper = mock(MessageMapper.class);
         resolver = mock(RolePermissionResolver.class);
-        service = new MuteService(muteMapper, userMapper, messageMapper, resolver, new ObjectMapper());
+        service = new MuteService(muteMapper, userMapper, messageMapper, resolver, new ObjectMapper(), new CampusScope(userMapper));
         login(admin());
     }
 
