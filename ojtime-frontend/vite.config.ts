@@ -11,13 +11,13 @@ export default defineConfig({
     vue(),
     // Element Plus 按需引入：自动 import API（ElMessage、ElMessageBox 等）
     AutoImport({
-      resolvers: [ElementPlusResolver()],
+      resolvers: [ElementPlusResolver({ importStyle: false })],
       imports: ['vue', 'vue-router', 'pinia'],
       dts: 'src/auto-imports.d.ts',
     }),
     // Element Plus 按需引入：自动注册组件（ElButton、ElTable 等）
     Components({
-      resolvers: [ElementPlusResolver()],
+      resolvers: [ElementPlusResolver({ importStyle: false })],
       // Both rename dialogs use explicit imports. Only auto-register the public one.
       globs: ['src/components/**/*.vue', '!src/components/admin/UserRenameDialog.vue'],
       dts: 'src/components.d.ts',

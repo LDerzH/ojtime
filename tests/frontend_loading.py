@@ -101,6 +101,7 @@ with sync_playwright() as pw:
     assert missing('codemirror-', 'markdown-editor-'), paths
     page.get_by_role('button', name='IDE', exact=True).click()
     expect(page.locator('.cm-editor').first).to_be_visible()
+    expect(page.locator('.ide-lang .el-select__wrapper')).to_have_css('display', 'flex')
     assert not missing('codemirror-')
     page.close()
     role = 'teacher'

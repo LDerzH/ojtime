@@ -3,11 +3,8 @@ import { createPinia } from 'pinia'
 // Element Plus 按需引入已由 unplugin-vue-components / unplugin-auto-import 处理
 // 这里只引入 locale 和需要修改全局默认 props 的组件
 import { ElDialog, ElDrawer } from 'element-plus'
-// 函数式调用的组件（ElMessageBox / ElMessage / ElNotification）样式不会被 unplugin 自动注入，需手动引入
-import 'element-plus/theme-chalk/el-message-box.css'
-import 'element-plus/theme-chalk/el-message.css'
-import 'element-plus/theme-chalk/el-notification.css'
-import 'element-plus/theme-chalk/el-overlay.css'
+// 样式统一由应用入口引入，发布构建不依赖组件按需解析时附带的样式导入。
+import 'element-plus/dist/index.css'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import App from './App.vue'
 import router from './router'
