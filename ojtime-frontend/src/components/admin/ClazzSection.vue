@@ -23,26 +23,35 @@ import type { CampusVO, ClazzDetailVO, ClazzListItemVO, ClazzMemberVO, GradeVO }
 import { formatDateTime, parseIdList } from '@/utils/format'
 import { limitOf } from '@/composables/useContentLimits'
 import { useUserStore } from '@/stores/user'
-import { ownedAllowed } from '@/utils/perm'
+import { canWriteScoped } from '@/utils/perm'
 
 const userStore = useUserStore()
 
-// 行操作按钮显隐（复刻后端 assertCanWrite：任意 / 自己的）
+// 行操作按钮显隐（复刻后端 assertCanWrite：本校区任意（校级可跨校区）/ 自己的）
 const canCreateRow = () => userStore.can('clazz.create')
+const CLAZZ_WRITE = { own: 'clazz.edit.own', any: 'clazz.edit.any', school: 'clazz.edit.school' }
 const rowWritable = (row: ClazzListItemVO) =>
-  ownedAllowed(userStore.permissions, row.ownerId, userStore.userInfo?.id, 'clazz.edit.own', 'clazz.edit.any')
+  canWriteScoped(
+    userStore.permissions,
+    row.ownerId,
+    userStore.userInfo?.id,
+    userStore.userInfo?.campusId,
+    row.campusId,
+    CLAZZ_WRITE,
+  )
 const canEditRow = (row: ClazzListItemVO) => rowWritable(row)
 const canMemberRow = (row: ClazzListItemVO) => userStore.can('clazz.member') && rowWritable(row)
 const canDeleteRow = (row: ClazzListItemVO) => userStore.can('clazz.delete') && rowWritable(row)
 
-/** 当前编辑弹窗可写（用于功能开关显隐）：clazz.edit.any 或 本人为 owner */
+/** 当前编辑弹窗可写（用于功能开关显隐）：本校区任意 / 本人为 owner */
 const canEditCurrent = computed(() =>
-  ownedAllowed(
+  canWriteScoped(
     userStore.permissions,
     editOwnerId.value,
     userStore.userInfo?.id,
-    'clazz.edit.own',
-    'clazz.edit.any',
+    userStore.userInfo?.campusId,
+    editCampusId.value,
+    CLAZZ_WRITE,
   ),
 )
 
@@ -107,6 +116,8 @@ const dialogMode = ref<'create' | 'edit'>('create')
 const editingId = ref<number | null>(null)
 /** 当前编辑弹窗对应班级的 owner id（用于功能开关的写权限判定） */
 const editOwnerId = ref<number | null>(null)
+/** 编辑中班级的校区 id（多校区 R8：判定 clazz.edit.any 是否在本校区） */
+const editCampusId = ref<number | null>(null)
 const saving = ref(false)
 const formRef = ref<FormInstance>()
 
@@ -151,6 +162,7 @@ function openCreate() {
   dialogMode.value = 'create'
   editingId.value = null
   editOwnerId.value = userStore.userInfo?.id ?? null
+  editCampusId.value = userStore.userInfo?.campusId ?? null
   resetForm()
   dialogVisible.value = true
 }
@@ -159,6 +171,7 @@ async function openEdit(row: ClazzListItemVO) {
   dialogMode.value = 'edit'
   editingId.value = row.id
   editOwnerId.value = row.ownerId ?? null
+  editCampusId.value = row.campusId ?? null
   resetForm()
   form.name = row.name
   form.description = row.description
@@ -258,6 +271,8 @@ const groupDialogVisible = ref(false)
 const memberClazzId = ref<number | null>(null)
 /** 当前成员管理弹窗对应班级的 owner id（用于显隐添加/移除按钮） */
 const memberOwnerId = ref<number | null>(null)
+/** 成员管理目标班级的校区 id（多校区 R8） */
+const memberCampusId = ref<number | null>(null)
 const memberLoading = ref(false)
 const members = ref<ClazzMemberVO[]>([])
 /** 加学生（唯一班限制） */
@@ -267,11 +282,18 @@ const addingMembers = ref(false)
 const addTeacherIdsText = ref('')
 const addingTeachers = ref(false)
 
-/** 是否可管理该班成员：clazz.member 且（任意 / 本人） */
+/** 是否可管理该班成员：clazz.member 且（本校区任意（校级可跨校区）/ 本人） */
 const canManageMembers = computed(
   () =>
     userStore.can('clazz.member') &&
-    (userStore.can('clazz.edit.any') || memberOwnerId.value === userStore.userInfo?.id),
+    canWriteScoped(
+      userStore.permissions,
+      memberOwnerId.value,
+      userStore.userInfo?.id,
+      userStore.userInfo?.campusId,
+      memberCampusId.value,
+      CLAZZ_WRITE,
+    ),
 )
 
 /** 成员身份文案（阶段68：按身份权限点判定，不再读 clazz_member.role） */
@@ -282,6 +304,7 @@ function memberRoleText(teacher: boolean) {
 async function openMembers(row: ClazzListItemVO) {
   memberClazzId.value = row.id
   memberOwnerId.value = row.ownerId ?? null
+  memberCampusId.value = row.campusId ?? null
   addIdsText.value = ''
   addTeacherIdsText.value = ''
   memberDialogVisible.value = true

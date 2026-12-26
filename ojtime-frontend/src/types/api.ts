@@ -620,6 +620,10 @@ export interface ContestListItemVO {
   participantCount: number
   /** 横幅图片 URL（可空） */
   bannerUrl?: string | null
+  /** 所属校区 id（多校区 R8：前端判定 contest.edit.any 是否在本校区） */
+  campusId?: number | null
+  /** 创建者用户 id（多校区 R8：前端行内判定 contest.edit.own） */
+  ownerId?: number | null
 }
 
 /** 比赛横幅轮播项（ContestBannerVO）：比赛列表页顶部 / 首页轮播 */
@@ -696,6 +700,8 @@ export interface ContestDetailVO {
   /** 当前用户是否已参与 */
   canViewRanking?: boolean
   participated: boolean
+  /** 所属校区 id（多校区 R8：前端判定 contest.edit.any 是否在本校区） */
+  campusId?: number | null
   problems: ContestProblemVO[]
 }
 
@@ -916,6 +922,8 @@ export interface TrainingListItemVO {
   ownerUsername: string
   problemCount: number
   createdAt: string
+  /** 所属校区 id（多校区 R8：前端判定 training.edit.any 是否在本校区） */
+  campusId?: number | null
 }
 
 /** 题单分页（TrainingPageVO） */
@@ -955,6 +963,8 @@ export interface TrainingDetailVO {
   /** 当前用户已 AC 题目数 */
   completedCount: number
   createdAt: string
+  /** 所属校区 id（多校区 R8：前端判定 training.edit.any 是否在本校区） */
+  campusId?: number | null
   problems: TrainingProblemVO[]
 }
 

@@ -28,6 +28,7 @@ import type { ClazzListItemVO, ContestDetailVO, ContestMySubmissionVO, Discussio
 import type { TagType } from '@/utils/judge'
 import { formatDateTime, contestRuleLabel } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
+import { campusAllowed, canWriteScoped } from '@/utils/perm'
 import { useGoBack } from '@/composables/useGoBack'
 
 const route = useRoute()
@@ -50,11 +51,17 @@ const canViewProblems = computed(() => {
   return contest.value.status !== 'upcoming'
 })
 
-/** 有编辑权限才显示「编辑比赛」 */
+/** 有编辑权限才显示「编辑比赛」（本校区任意（校级可跨校区）/ 本人是 owner） */
 const canEditContest = computed(() => {
   if (!userStore.isLoggedIn) return false
-  if (userStore.can('contest.edit.any')) return true
-  return userStore.can('contest.edit.own') && contest.value?.ownerId === userStore.userInfo?.id
+  return canWriteScoped(
+    userStore.permissions,
+    contest.value?.ownerId,
+    userStore.userInfo?.id,
+    userStore.userInfo?.campusId,
+    contest.value?.campusId,
+    { own: 'contest.edit.own', any: 'contest.edit.any', school: 'contest.edit.school' },
+  )
 })
 
 const loading = ref(false)
@@ -183,11 +190,23 @@ function openSubmissions() {
   subDialogRef.value?.open(contest.value.id, contest.value.title)
 }
 
-/** 整场重测权限：比赛创建者或管理员（admin: judge.rejudge）；按钮已移入「提交情况」弹窗（阶段180） */
+/**
+ * 整场重测权限（复刻后端 RejudgeService.rejudgeContest）：
+ * 比赛创建者，或（judge.rejudge 且本校区；校级 contest.edit.school 可跨校区）。
+ */
 const canRejudgeContest = computed(() => {
   if (!userStore.isLoggedIn || !contest.value) return false
-  if (userStore.can('judge.rejudge')) return true
-  return contest.value.ownerId === userStore.userInfo?.id
+  if (contest.value.ownerId === userStore.userInfo?.id) return true
+  if (!userStore.can('judge.rejudge')) return false
+  return (
+    userStore.can('contest.edit.school') ||
+    campusAllowed(
+      userStore.permissions,
+      userStore.userInfo?.campusId,
+      contest.value.campusId,
+      'contest.edit.school',
+    )
+  )
 })
 
 // ---- 我的提交状态（阶段180） ----

@@ -32,4 +32,7 @@ public class TrainingListItemVO {
     private Integer problemCount;
 
     private OffsetDateTime createdAt;
+
+    /** 所属校区 id（多校区 R8：前端判定 training.edit.any 是否在本校区） */
+    private Long campusId;
 }

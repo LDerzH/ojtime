@@ -10,6 +10,7 @@ import type { TrainingDetailVO } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { TRAINING_VISIBILITY_META, trainingVisibilityOf } from '@/utils/trainingVisibility'
 import { useUserStore } from '@/stores/user'
+import { canWriteScoped } from '@/utils/perm'
 import RLink from '@/components/RLink.vue'
 import { useGoBack } from '@/composables/useGoBack'
 
@@ -20,11 +21,17 @@ const { goBack } = useGoBack('/training')
 const loading = ref(false)
 const training = ref<TrainingDetailVO | null>(null)
 
-/** 有编辑权限才显示「编辑题单」 */
+/** 有编辑权限才显示「编辑题单」（本校区任意（校级可跨校区）/ 本人是 owner） */
 const canEditTraining = computed(() => {
   if (!userStore.isLoggedIn) return false
-  if (userStore.can('training.edit.any')) return true
-  return userStore.can('training.edit.own') && training.value?.ownerId === userStore.userInfo?.id
+  return canWriteScoped(
+    userStore.permissions,
+    training.value?.ownerId,
+    userStore.userInfo?.id,
+    userStore.userInfo?.campusId,
+    training.value?.campusId,
+    { own: 'training.edit.own', any: 'training.edit.any', school: 'training.edit.school' },
+  )
 })
 
 const sortedProblems = computed(() =>

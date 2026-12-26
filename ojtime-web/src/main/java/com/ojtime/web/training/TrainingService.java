@@ -168,6 +168,7 @@ public class TrainingService {
         vo.setClazzId(training.getClazzId());
         vo.setClazzName(clazzNameOf(training.getClazzId()));
         vo.setOwnerId(training.getOwnerId());
+        vo.setCampusId(training.getCampusId());
         User owner = training.getOwnerId() == null ? null : userMapper.selectById(training.getOwnerId());
         vo.setOwnerUsername(owner == null ? null : owner.getUsername());
         vo.setCreatedAt(training.getCreatedAt());
@@ -478,6 +479,7 @@ public class TrainingService {
         item.setClazzId(t.getClazzId());
         item.setClazzName(clazzNameOf(t.getClazzId()));
         item.setOwnerId(t.getOwnerId());
+        item.setCampusId(t.getCampusId());
         User owner = t.getOwnerId() == null ? null : userMapper.selectById(t.getOwnerId());
         item.setOwnerUsername(owner == null ? null : owner.getUsername());
         item.setProblemCount(countProblems(t.getId()));

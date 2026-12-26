@@ -19,7 +19,7 @@ import type { TrainingListItemVO } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
 import { TRAINING_VISIBILITY_META, trainingVisibilityOf } from '@/utils/trainingVisibility'
-import { ownedAllowed } from '@/utils/perm'
+import { canWriteScoped } from '@/utils/perm'
 import TrainingEditDialog from '@/components/admin/TrainingEditDialog.vue'
 import { useListQuery } from '@/composables/useListQuery'
 
@@ -28,10 +28,19 @@ const userStore = useUserStore()
 
 // 行操作按钮显隐（复刻后端 assertCanWrite：任意 / 自己的）
 const canCreateRow = () => userStore.can('training.create')
+const TRAINING_WRITE = { own: 'training.edit.own', any: 'training.edit.any', school: 'training.edit.school' }
 const canEditRow = (row: TrainingListItemVO) =>
-  ownedAllowed(userStore.permissions, row.ownerId, userStore.userInfo?.id, 'training.edit.own', 'training.edit.any')
+  canWriteScoped(
+    userStore.permissions,
+    row.ownerId,
+    userStore.userInfo?.id,
+    userStore.userInfo?.campusId,
+    row.campusId,
+    TRAINING_WRITE,
+  )
 const canDeleteRow = (row: TrainingListItemVO) =>
-  userStore.can('training.delete') && canEditRow(row)
+  canEditRow(row) &&
+  (userStore.can('training.delete') || row.ownerId === userStore.userInfo?.id)
 
 const loading = ref(false)
 const items = ref<TrainingListItemVO[]>([])

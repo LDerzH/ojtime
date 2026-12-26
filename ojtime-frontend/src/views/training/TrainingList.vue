@@ -12,6 +12,7 @@ import { useUserStore } from '@/stores/user'
 import TrainingEditDialog from '@/components/admin/TrainingEditDialog.vue'
 import RLink from '@/components/RLink.vue'
 import { useListQuery } from '@/composables/useListQuery'
+import { canWriteScoped } from '@/utils/perm'
 
 defineOptions({ name: 'TrainingList' })
 
@@ -65,8 +66,22 @@ function goDetail(row: TrainingListItemVO) {
 
 const editDialogRef = ref<InstanceType<typeof TrainingEditDialog> | null>(null)
 
+const TRAINING_WRITE = { own: 'training.edit.own', any: 'training.edit.any', school: 'training.edit.school' }
+/** 该题单是否可写（本校区任意（校级可跨校区）/ 本人是 owner）——复刻后端 assertCanWrite */
 function owns(row: TrainingListItemVO) {
-  return userStore.isLoggedIn && userStore.userInfo?.id === row.ownerId
+  if (!userStore.isLoggedIn) return false
+  return canWriteScoped(
+    userStore.permissions,
+    row.ownerId,
+    userStore.userInfo?.id,
+    userStore.userInfo?.campusId,
+    row.campusId,
+    TRAINING_WRITE,
+  )
+}
+/** 可删除：可写 且（本人是 owner 或持 training.delete）——复刻后端 delete 规则 */
+function canRemoveRow(row: TrainingListItemVO) {
+  return owns(row) && (userStore.can('training.delete') || row.ownerId === userStore.userInfo?.id)
 }
 
 async function removeOwn(row: TrainingListItemVO) {
@@ -164,7 +179,7 @@ onMounted(load)
           <template #default="{ row }">
             <template v-if="owns(row)">
               <el-button link type="primary" @click.stop="editDialogRef?.openEdit(row.id)">编辑</el-button>
-              <el-button link type="danger" @click.stop="removeOwn(row)">删除</el-button>
+              <el-button v-if="canRemoveRow(row)" link type="danger" @click.stop="removeOwn(row)">删除</el-button>
             </template>
           </template>
         </el-table-column>

@@ -21,17 +21,29 @@ import {
 import type { ContestListItemVO, ParticipantVO } from '@/types/api'
 import { formatDateTime, parseIdList, contestRuleLabel } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
+import { canWriteScoped } from '@/utils/perm'
 import ContestEditDialog from '@/components/admin/ContestEditDialog.vue'
 import { useListQuery } from '@/composables/useListQuery'
 
 const route = useRoute()
 const userStore = useUserStore()
 
-// 行操作按钮显隐（与后端权限点一致；列表 VO 无 ownerId，按权限点判定）
+// 行操作按钮显隐（与后端一致：contest.delete 需再经 assertCanWrite；多校区 R8 按本校区判定）
 const canCreateRow = () => userStore.can('contest.create')
-const canEditRow = () => userStore.can('contest.edit.own') || userStore.can('contest.edit.any')
+const CONTEST_WRITE = { own: 'contest.edit.own', any: 'contest.edit.any', school: 'contest.edit.school' }
+/** 该行是否可写（本校区任意（校级可跨校区）/ 本人是 owner） */
+const canWriteRow = (row: ContestListItemVO) =>
+  canWriteScoped(
+    userStore.permissions,
+    row.ownerId,
+    userStore.userInfo?.id,
+    userStore.userInfo?.campusId,
+    row.campusId,
+    CONTEST_WRITE,
+  )
+const canEditRow = (row: ContestListItemVO) => canWriteRow(row)
 const canParticipantRow = () => userStore.can('contest.participant')
-const canDeleteRow = () => userStore.can('contest.delete')
+const canDeleteRow = (row: ContestListItemVO) => userStore.can('contest.delete') && canWriteRow(row)
 
 const loading = ref(false)
 const items = ref<ContestListItemVO[]>([])
@@ -249,10 +261,10 @@ onMounted(async () => {
         <!-- @vue-generic {ContestListItemVO} -->
         <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="canEditRow()" size="small" :icon="Edit" @click="openEdit(row)">编辑</el-button>
+            <el-button v-if="canEditRow(row)" size="small" :icon="Edit" @click="openEdit(row)">编辑</el-button>
             <el-button v-if="canParticipantRow()" size="small" :icon="User" @click="openParticipants(row)">{{ row.kind === 'homework' ? '名单' : '报名' }}</el-button>
             <el-button
-              v-if="canDeleteRow()"
+              v-if="canDeleteRow(row)"
               size="small"
               type="danger"
               :icon="Delete"

@@ -78,5 +78,8 @@ public class ContestDetailVO {
     /** 首页轮播专用横幅 URL（可空） */
     private String homeBannerUrl;
 
+    /** 所属校区 id（多校区 R8：前端判定 contest.edit.any 是否在本校区） */
+    private Long campusId;
+
     private List<ContestProblemVO> problems = new ArrayList<>();
 }

@@ -167,6 +167,8 @@ public class ContestService {
             item.setProblemCount(countProblems(c.getId()));
             item.setParticipantCount(countParticipants(c));
             item.setBannerUrl(c.getBannerUrl());
+            item.setCampusId(c.getCampusId());
+            item.setOwnerId(c.getOwnerId());
             vo.getItems().add(item);
         }
         return vo;
@@ -352,6 +354,7 @@ public class ContestService {
         vo.setBannerUrl(contest.getBannerUrl());
         vo.setHomeBannerUrl(contest.getHomeBannerUrl());
         vo.setOwnerId(contest.getOwnerId());
+        vo.setCampusId(contest.getCampusId());
         vo.setStatus(ContestSupport.computeStatus(contest));
         vo.setParticipantCount(countParticipants(contest));
         vo.setHomeworkAudience(contest.getHomeworkAudience());

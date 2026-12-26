@@ -66,6 +66,37 @@ export function campusAllowed(
   )
 }
 
+/** 「任意 / 本校区 / 自己的」写判定所需权限点（contest / training / clazz 同形） */
+export interface ScopedWriteKeys {
+  own: string
+  any: string
+  /** 校级权限点（可跨校区）；不传则 any 仅在本校区生效 */
+  school?: string
+}
+
+/**
+ * 「任意 / 本校区 / 自己的」写判定（复刻后端 `assertCanWrite`，contest / training / clazz 同形）：
+ * - `any` 且（持 `school` 或目标与本人同校区）→ 允许；
+ * - 或 `own` 且本人是 owner → 允许。
+ *
+ * 多校区 R8：后端把「全校任意」收窄成「本校区任意」，`school` 才放行跨校区；
+ * 前端若只判 `any` 就会在别的校区的行上显示按钮、点了 403。
+ */
+export function canWriteScoped(
+  perms: readonly string[] | undefined | null,
+  ownerId: number | null | undefined,
+  myId: number | undefined,
+  myCampusId: number | null | undefined,
+  targetCampusId: number | null | undefined,
+  keys: ScopedWriteKeys,
+): boolean {
+  const list = perms ?? []
+  const cross = keys.school != null && list.includes(keys.school)
+  const sameCampus = myCampusId != null && targetCampusId != null && myCampusId === targetCampusId
+  if (list.includes(keys.any) && (cross || sameCampus)) return true
+  return list.includes(keys.own) && ownerId != null && myId != null && ownerId === myId
+}
+
 /**
  * 题目可写判定（复刻后端 `ProblemService.assertCanWrite`，三档）：
  * 1) `problem.edit.any` → 任意题；

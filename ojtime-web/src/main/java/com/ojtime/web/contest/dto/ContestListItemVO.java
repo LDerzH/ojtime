@@ -43,4 +43,10 @@ public class ContestListItemVO {
 
     /** 横幅图片 URL（可空） */
     private String bannerUrl;
+
+    /** 所属校区 id（多校区 R8：前端判定 contest.edit.any 是否在本校区） */
+    private Long campusId;
+
+    /** 创建者用户 id（多校区 R8：前端行内判定 contest.edit.own） */
+    private Long ownerId;
 }
