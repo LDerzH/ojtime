@@ -74,6 +74,12 @@ public class ContestCreateRequest {
     /** 比赛/作业内是否允许在线 Studio C++ 断点调试（默认 false）。 */
     private Boolean studioEnabled = false;
 
+    /** 是否开启防切屏全屏监控（默认 false）。 */
+    private Boolean screenSwitchMonitor = false;
+
+    /** 防切屏异常标红阈值（次；0 表示仅记录不标红；默认 3）。 */
+    private Integer screenSwitchLimit = 3;
+
     /** 横幅图片 URL（可空，空则前端自动生成默认样式横幅） */
     private String bannerUrl;
 

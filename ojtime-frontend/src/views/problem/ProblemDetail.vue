@@ -12,6 +12,7 @@ import ObjectiveDock from '@/components/ObjectiveDock.vue'
 import ProblemHeader from '@/components/problem/ProblemHeader.vue'
 import ProblemSidePanel from '@/components/problem/ProblemSidePanel.vue'
 import ProblemIdePanel from '@/components/problem/ProblemIdePanel.vue'
+import ContestScreenGuard from '@/components/contest/ContestScreenGuard.vue'
 import ProblemAskDialog from '@/components/problem/ProblemAskDialog.vue'
 import ProblemSolutionPublishDialog from '@/components/problem/ProblemSolutionPublishDialog.vue'
 import ProblemEditDialog from '@/components/admin/ProblemEditDialog.vue'
@@ -385,19 +386,29 @@ const sideLocked = computed(() => {
  * OI 赛制且比赛未结束时，考中禁用 AI 提问（等于开外挂）。
  * 教师/管理员不受限。
  */
+const contestGuardInfo = ref<{ id: number; screenSwitchMonitor: boolean; status: string; screenSwitchLimit: number } | null>(null)
+
 watch(
   () => contestId.value,
   async (cid) => {
     if (cid === undefined || cid === null || isStaff.value) {
       aiWidget.setContestLock(false)
+      contestGuardInfo.value = null
       return
     }
     try {
       const c = await getContest(Number(cid))
+      contestGuardInfo.value = {
+        id: c.id,
+        screenSwitchMonitor: c.screenSwitchMonitor === true,
+        status: c.status,
+        screenSwitchLimit: c.screenSwitchLimit ?? 3,
+      }
       const running = c.rule === 'OI' && c.status !== 'ended'
       aiWidget.setContestLock(running, '比赛进行中，AI 提问已禁用，请等待比赛结束')
     } catch {
       aiWidget.setContestLock(false)
+      contestGuardInfo.value = null
     }
   },
   { immediate: true },
@@ -584,6 +595,16 @@ onUnmounted(() => {
 
     <template v-else-if="problem">
       <!-- ============ 顶部：标题行 + meta 行 ============ -->
+      <ContestScreenGuard
+        v-if="contestGuardInfo && contestId !== undefined"
+        :contest-id="contestGuardInfo.id"
+        :enabled="contestGuardInfo.screenSwitchMonitor"
+        :running="contestGuardInfo.status === 'running'"
+        :limit="contestGuardInfo.screenSwitchLimit"
+        :problem-pid="problem.pid"
+        :exempt="isStaff || userStore.isImpersonating"
+      />
+
       <ProblemHeader
         :problem="problem"
         :contest-id="contestId"

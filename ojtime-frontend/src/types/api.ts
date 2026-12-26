@@ -688,6 +688,10 @@ export interface ContestDetailVO {
   allowLateSubmit?: boolean
   /** 比赛/作业内是否允许在线 Studio C++ 断点调试（默认 false） */
   studioEnabled?: boolean
+  /** 是否开启防切屏全屏监控（默认 false） */
+  screenSwitchMonitor?: boolean
+  /** 防切屏异常标红阈值（次；0 表示仅记录不标红） */
+  screenSwitchLimit?: number
   ownerId: number
   ownerUsername: string
   clazzId: number | null
@@ -1112,6 +1116,10 @@ export interface ContestCreateRequest {
   allowLateSubmit?: boolean
   /** 比赛/作业内是否允许在线 Studio C++ 断点调试（默认 false） */
   studioEnabled?: boolean
+  /** 是否开启防切屏全屏监控（默认 false） */
+  screenSwitchMonitor?: boolean
+  /** 防切屏异常标红阈值（次；0 表示仅记录不标红） */
+  screenSwitchLimit?: number
   clazzId?: number | null
   /** 多班：关联班级 id 列表（与 clazzId 合并去重） */
   clazzIds?: number[]
@@ -1148,6 +1156,10 @@ export interface ContestUpdateRequest {
   allowLateSubmit?: boolean
   /** 比赛/作业内是否允许在线 Studio C++ 断点调试；不传则不修改 */
   studioEnabled?: boolean
+  /** 是否开启防切屏全屏监控；不传则不修改 */
+  screenSwitchMonitor?: boolean
+  /** 防切屏异常标红阈值（次）；不传则不修改 */
+  screenSwitchLimit?: number
   clazzId?: number | null
   /** 横幅图片 URL（传空串清除，回到默认样式） */
   bannerUrl?: string | null

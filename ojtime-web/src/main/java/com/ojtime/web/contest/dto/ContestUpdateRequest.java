@@ -50,6 +50,12 @@ public class ContestUpdateRequest {
     /** 比赛/作业内是否允许在线 Studio C++ 断点调试；null 不改。 */
     private Boolean studioEnabled;
 
+    /** 是否开启防切屏全屏监控；null 不改。 */
+    private Boolean screenSwitchMonitor;
+
+    /** 防切屏异常标红阈值（次，0~100）；null 不改。 */
+    private Integer screenSwitchLimit;
+
     /** 班级范围参与：指定班级 id（兼容单值） */
     private Long clazzId;
 

@@ -66,6 +66,8 @@ const form = reactive({
   hideProblems: true,
   allowLateSubmit: true,
   studioEnabled: false,
+  screenSwitchMonitor: false,
+  screenSwitchLimit: 3,
   clazzIds: [] as number[],
   problems: [] as ContestProblemDraft[],
   /** 横幅图片 URL（可空 → 默认样式横幅） */
@@ -282,6 +284,8 @@ function resetForm() {
   form.hideProblems = true
   form.allowLateSubmit = true
   form.studioEnabled = false
+  form.screenSwitchMonitor = false
+  form.screenSwitchLimit = 3
   form.clazzIds = []
   form.problems = []
   formRef.value?.clearValidate()
@@ -325,6 +329,8 @@ async function openEdit(id: number) {
     form.hideProblems = d.hideProblems !== false
     form.allowLateSubmit = d.allowLateSubmit !== false
     form.studioEnabled = d.studioEnabled === true
+    form.screenSwitchMonitor = d.screenSwitchMonitor === true
+    form.screenSwitchLimit = d.screenSwitchLimit ?? 3
     form.clazzIds = (d.clazzIds && d.clazzIds.length ? [...d.clazzIds] : (d.clazzId != null ? [d.clazzId] : []))
     originalEndAt.value = d.endAt ? new Date(d.endAt) : null
     originalLadderEnabled.value = d.ladderEnabled !== false
@@ -421,6 +427,8 @@ async function handleSave() {
       hideProblems: form.hideProblems,
       allowLateSubmit: form.allowLateSubmit,
       studioEnabled: form.studioEnabled,
+      screenSwitchMonitor: form.screenSwitchMonitor,
+      screenSwitchLimit: form.screenSwitchLimit,
       ...(scopedHomework.value
         ? {
             homeworkAudience: form.homeworkAudience,
@@ -594,6 +602,22 @@ defineExpose({ openCreate, openEdit })
           <el-form-item label="Studio 调试">
             <el-switch v-model="form.studioEnabled" active-text="开启" inactive-text="关闭" />
             <span class="hint-inline">开启后，学生可在比赛/作业页面内使用在线 C++ 断点调试，减少切屏</span>
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-row :gutter="12">
+        <el-col :span="16">
+          <el-form-item label="防切屏监控">
+            <el-switch v-model="form.screenSwitchMonitor" active-text="开启" inactive-text="关闭" />
+            <span class="hint-inline">开启后学生需点击进入全屏作答，退出全屏或离开页面将记入监考日志（建议同时开启 Studio 调试）</span>
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-row v-if="form.screenSwitchMonitor" :gutter="12">
+        <el-col :span="12">
+          <el-form-item label="异常标红阈值">
+            <el-input-number v-model="form.screenSwitchLimit" :min="0" :max="100" :step="1" />
+            <span class="hint-inline">次（0 表示仅记录不标红）</span>
           </el-form-item>
         </el-col>
       </el-row>

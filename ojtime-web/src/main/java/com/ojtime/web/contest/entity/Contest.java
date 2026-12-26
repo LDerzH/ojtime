@@ -85,6 +85,14 @@ public class Contest {
     @TableField("studio_enabled")
     private Boolean studioEnabled;
 
+    /** 是否开启防切屏全屏监控（默认 false）。 */
+    @TableField("screen_switch_monitor")
+    private Boolean screenSwitchMonitor;
+
+    /** 防切屏异常标红阈值（次；0 表示仅记录不标红；默认 3）。 */
+    @TableField("screen_switch_limit")
+    private Integer screenSwitchLimit;
+
     private Long ownerId;
 
     /** 校区 id（多校区改造 P3）：创建人所属校区 */

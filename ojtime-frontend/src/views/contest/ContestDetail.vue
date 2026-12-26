@@ -21,6 +21,8 @@ import ContestEditDialog from '@/components/admin/ContestEditDialog.vue'
 import ContestAnnouncePanel from '@/components/contest/ContestAnnouncePanel.vue'
 import DiscussionEditDialog from '@/components/discussion/DiscussionEditDialog.vue'
 import ContestSubmissionsDialog from '@/components/contest/ContestSubmissionsDialog.vue'
+import ContestScreenGuard from '@/components/contest/ContestScreenGuard.vue'
+import ContestScreenMonitorPanel from '@/components/contest/ContestScreenMonitorPanel.vue'
 import RecordDetailDialog from '@/components/contest/RecordDetailDialog.vue'
 import MarkdownView from '@/components/MarkdownView.vue'
 import RLink from '@/components/RLink.vue'
@@ -508,7 +510,7 @@ watchEffect(() => {
                     v-if="row.contentVisible"
                     :to="{ path: `/problems/${row.pid}`, query: contestId !== undefined ? { contestId } : {} }"
                     class="prob-title-link"
-                    target="_blank"
+                    :target="(contest.screenSwitchMonitor && contest.status === 'running' && !isStaff && !canManage) ? undefined : '_blank'"
                     stop
                   >{{ row.title }}</RLink>
                   <span v-else class="prob-title-link prob-locked">{{ row.title }}</span>
@@ -539,7 +541,7 @@ watchEffect(() => {
                     v-if="row.contentVisible"
                     :to="{ path: `/problems/${row.pid}`, query: contestId !== undefined ? { contestId } : {} }"
                     class="prob-action-link"
-                    target="_blank"
+                    :target="(contest.screenSwitchMonitor && contest.status === 'running' && !isStaff && !canManage) ? undefined : '_blank'"
                     stop
                   >提交 / 查看</RLink>
                   <span v-else class="prob-action-disabled">提交 / 查看</span>
@@ -645,11 +647,28 @@ watchEffect(() => {
             </el-table>
             <p v-if="!manageLoading && participants.length === 0" class="manage-empty">暂无参赛人。</p>
           </el-tab-pane>
+
+          <el-tab-pane v-if="canManage" name="monitor" label="切屏监控">
+            <ContestScreenMonitorPanel
+              :contest-id="contest.id"
+              :monitor-enabled="contest.screenSwitchMonitor === true"
+              :active="activeTab === 'monitor'"
+            />
+          </el-tab-pane>
         </el-tabs>
       </el-card>
     </template>
 
     <!-- 就地编辑比赛（复用比赛管理页弹窗） -->
+    <ContestScreenGuard
+      v-if="contest"
+      :contest-id="contest.id"
+      :enabled="contest.screenSwitchMonitor === true"
+      :running="contest.status === 'running'"
+      :limit="contest.screenSwitchLimit ?? 3"
+      :exempt="isStaff || canManage"
+    />
+
     <ContestEditDialog ref="contestDialogRef" @saved="load" />
 
     <!-- 就地发起讨论 -->

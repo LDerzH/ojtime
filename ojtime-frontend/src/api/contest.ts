@@ -136,3 +136,37 @@ export function getContestAiAnalysisTask(id: number, taskId: string) {
 export function getContestAiAnalysisDetail(id: number, userId: number) {
   return request.get<unknown, ContestAiAnalysisDetailVO>(`/contests/${id}/ai-analysis/${userId}`)
 }
+
+export interface ScreenSwitchReportPayload {
+  logId?: number | null
+  eventType?: 'hidden' | 'blur' | 'exit_fullscreen'
+  problemPid?: string
+  durationMs?: number
+}
+export interface ScreenSwitchReportResult { logId: number | null; totalCount: number; limit: number }
+export interface ScreenSwitchMyStatus { totalCount: number; limit: number }
+export interface ScreenSwitchSummary {
+  userId: number; username: string; realname: string; count: number
+  totalDurationMs: number; lastAt: string; flagged: boolean
+}
+export interface ScreenSwitchLogItem {
+  id: number; userId: number; username: string; realname: string
+  problemPid: string | null; eventType: string; leftAt: string
+  returnedAt: string | null; durationMs: number | null
+}
+export interface ScreenSwitchOverview {
+  limit: number; totalEvents: number; flaggedUsers: number
+  summaries: ScreenSwitchSummary[]; logs: ScreenSwitchLogItem[]
+}
+
+export function reportContestScreenSwitch(id: number, data: ScreenSwitchReportPayload) {
+  return request.post<unknown, ScreenSwitchReportResult>(`/contests/${id}/screen-switch`, data)
+}
+export function getMyContestScreenSwitch(id: number) {
+  return request.get<unknown, ScreenSwitchMyStatus>(`/contests/${id}/screen-switch/my`)
+}
+export function getContestScreenSwitchReport(id: number, userId?: number) {
+  return request.get<unknown, ScreenSwitchOverview>(`/contests/${id}/screen-switch`, {
+    params: userId != null ? { userId } : undefined,
+  })
+}

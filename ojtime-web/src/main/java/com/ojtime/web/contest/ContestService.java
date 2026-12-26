@@ -346,6 +346,8 @@ public class ContestService {
         // 阶段191：缺省视为允许（与列默认 true 一致）
         vo.setAllowLateSubmit(contest.getAllowLateSubmit() == null || contest.getAllowLateSubmit());
         vo.setStudioEnabled(Boolean.TRUE.equals(contest.getStudioEnabled()));
+        vo.setScreenSwitchMonitor(Boolean.TRUE.equals(contest.getScreenSwitchMonitor()));
+        vo.setScreenSwitchLimit(contest.getScreenSwitchLimit() == null ? 3 : contest.getScreenSwitchLimit());
         vo.setClazzId(contest.getClazzId());
         vo.setClazzName(clazzNameOf(contest.getClazzId()));
         List<Clazz> detailClasses = clazzMapper.selectInDisplayOrder(clazzIdsOf(contest.getId(), contest.getClazzId()));
@@ -425,6 +427,9 @@ public class ContestService {
         contest.setHideProblems(req.getHideProblems() == null || req.getHideProblems());
         contest.setAllowLateSubmit(req.getAllowLateSubmit() == null || req.getAllowLateSubmit());
         contest.setStudioEnabled(Boolean.TRUE.equals(req.getStudioEnabled()));
+        contest.setScreenSwitchMonitor(Boolean.TRUE.equals(req.getScreenSwitchMonitor()));
+        int ssl = req.getScreenSwitchLimit() == null ? 3 : Math.max(0, Math.min(100, req.getScreenSwitchLimit()));
+        contest.setScreenSwitchLimit(ssl);
         contest.setClazzId(homework ? null : req.getClazzId());
         // 天梯：缺省计入；显式 false 才排除；作业（homework）恒不计入天梯
         contest.setLadderEnabled(!!"contest".equals(kind) && !Boolean.FALSE.equals(req.getLadderEnabled()));
@@ -537,6 +542,12 @@ public class ContestService {
         }
         if (req.getStudioEnabled() != null) {
             contest.setStudioEnabled(req.getStudioEnabled());
+        }
+        if (req.getScreenSwitchMonitor() != null) {
+            contest.setScreenSwitchMonitor(req.getScreenSwitchMonitor());
+        }
+        if (req.getScreenSwitchLimit() != null) {
+            contest.setScreenSwitchLimit(Math.max(0, Math.min(100, req.getScreenSwitchLimit())));
         }
         if (req.getLadderEnabled() != null) {
             contest.setLadderEnabled(req.getLadderEnabled());
