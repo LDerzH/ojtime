@@ -634,6 +634,11 @@ onMounted(() => {
 .compact .filter-row:first-child { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .compact .filter-row:first-child:not(.folded) { grid-template-columns: repeat(2, minmax(0,1fr)); }
 .compact .filter-keyword { width: 100%; min-width: 0; }
+.compact .filter-bar :deep(.el-input__inner),
+.compact .filter-bar :deep(.el-select__input) {
+  min-width: 0;
+  max-width: 100%;
+}
 .compact .filter-toggle { margin-left: 0; padding: 0 11px; }
 .compact .filter-row:not(.folded) .filter-toggle { margin-right: 1px; }
 .compact .filter-select { width: 100%; min-width: 0; }
