@@ -45,5 +45,26 @@ public class AdminUserUpdateRequest {
      * 仅对学生生效；教师/管理员身份用户在名册改班会被拒绝。
      */
     private Long clazzId;
+
+    /**
+     * 校区 id（多校区 R7）：
+     * <ul>
+     *   <li>{@code null}：不改校区；</li>
+     *   <li>{@code >0}：把该用户改到目标校区（须存在且启用；跨校区需校级权限
+     *       {@code user.manage.school}，校区级管理员只能在本校区范围内调整）。</li>
+     * </ul>
+     * 改校区时年级 / 班级怎么处理由 {@link #clearPlacement} 决定。
+     */
+    private Long campusId;
+
+    /**
+     * 改校区时是否<b>同时清空</b>年级 / 班级（多校区 R7，可选）：
+     * <ul>
+     *   <li>{@code null} 或 {@code true}：清空（默认，避免年级 / 班级跨校区不一致）；</li>
+     *   <li>{@code false}：保留原年级 / 班级（须仍属于目标校区，否则 400 报错）。</li>
+     * </ul>
+     * 仅在本次确实改了校区、且未显式传 {@code gradeId} / {@code clazzId} 时生效。
+     */
+    private Boolean clearPlacement;
 }
 

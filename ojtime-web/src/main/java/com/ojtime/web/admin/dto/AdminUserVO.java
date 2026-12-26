@@ -47,6 +47,12 @@ public class AdminUserVO {
 
     private OffsetDateTime createdAt;
 
+    /** 所属校区 id（多校区 R7；名册可改） */
+    private Long campusId;
+
+    /** 所属校区名称（多校区 R7，展示用） */
+    private String campusName;
+
     /** 所属班级 id 列表（批量查询，避免 N+1） */
     private List<Long> clazzIds = new ArrayList<>();
 

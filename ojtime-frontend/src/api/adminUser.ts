@@ -41,6 +41,8 @@ export interface AdminUserListParams {
   role?: string
   /** 只看未实名 */
   unverified?: boolean
+  /** 多校区 R7：校区筛选（校区级管理员恒看本校区，校级 user.view.school 可任选） */
+  campusId?: number
 }
 
 /** 分页查询学生名册 */

@@ -45,7 +45,9 @@ public class AdminUserController {
     }
 
     /**
-     * GET /api/admin/users?page&size&keyword&grade&gradeId&clazzId&role&roleId&unverified 分页名册。
+     * GET /api/admin/users?page&size&keyword&grade&gradeId&clazzId&role&roleId&unverified&campusId 分页名册。
+     *
+     * <p>多校区 R7：{@code campusId} 按校区筛选（校区级管理员恒看本校区，校级 {@code user.view.school} 可任选）。</p>
      *
      * <p>年级筛选（阶段97）：优先 {@code gradeId}（年级字典 id，推荐）；未指定时回退旧文本参数
      * {@code grade}（按启用年级字典名解析为 id 过滤，解析不到再退化为文本精确匹配）。</p>
@@ -62,8 +64,10 @@ public class AdminUserController {
                                            @RequestParam(required = false) Long clazzId,
                                            @RequestParam(required = false) String role,
                                            @RequestParam(required = false) Long roleId,
-                                           @RequestParam(required = false) Boolean unverified) {
-        return ApiResult.ok(adminUserService.list(page, size, keyword, grade, gradeId, clazzId, role, roleId, unverified));
+                                           @RequestParam(required = false) Boolean unverified,
+                                           @RequestParam(required = false) Long campusId) {
+        return ApiResult.ok(adminUserService.list(page, size, keyword, grade, gradeId, clazzId, role, roleId,
+                unverified, campusId));
     }
 
     /**
@@ -96,7 +100,10 @@ public class AdminUserController {
     }
 
     /**
-     * PUT /api/admin/users/{id} 修改 实名 / 年级 / 状态（不动密码与权限）。
+     * PUT /api/admin/users/{id} 修改 实名 / 年级 / 状态 / 校区（不动密码与权限）。
+     *
+     * <p>多校区 R7：{@code campusId} + {@code clearPlacement} 支持给已有用户改校区；
+     * 改校区默认同时清空年级/班级，传 {@code clearPlacement=false} 可保留（须仍属目标校区）。</p>
      */
     @PutMapping("/{id}")
     public ApiResult<AdminUserVO> update(@PathVariable Long id,

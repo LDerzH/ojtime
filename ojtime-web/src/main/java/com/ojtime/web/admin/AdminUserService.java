@@ -25,6 +25,7 @@ import com.ojtime.web.clazz.entity.ClazzMember;
 import com.ojtime.web.clazz.mapper.ClazzMapper;
 import com.ojtime.web.clazz.mapper.ClazzMemberMapper;
 import com.ojtime.web.clazz.ClazzService;
+import com.ojtime.web.campus.CampusService;
 import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.admin.dto.AdminUserDetailVO;
 import com.ojtime.web.record.entity.Record;
@@ -73,6 +74,7 @@ public class AdminUserService {
     private static final int MAX_REALNAME_LEN = 64;
 
     private final com.ojtime.web.clazz.CampusScope campusScope;
+    private final CampusService campusService;
     private final UserMapper userMapper;
     private final ClazzMapper clazzMapper;
     private final ClazzMemberMapper clazzMemberMapper;
@@ -100,8 +102,10 @@ public class AdminUserService {
                             CheckinRecordMapper checkinRecordMapper,
                             AiCreditBalanceMapper aiCreditBalanceMapper,
                             UserBadgeMapper userBadgeMapper,
-                            com.ojtime.web.clazz.CampusScope campusScope) {
+                            com.ojtime.web.clazz.CampusScope campusScope,
+                            CampusService campusService) {
         this.campusScope = campusScope;
+        this.campusService = campusService;
         this.userMapper = userMapper;
         this.clazzMapper = clazzMapper;
         this.clazzMemberMapper = clazzMemberMapper;
@@ -122,7 +126,8 @@ public class AdminUserService {
     // ------------------------------------------------------------------
 
     public AdminUserPageVO list(long page, long size, String keyword,
-                                String grade, Long gradeId, Long clazzId, String role, Long roleId, Boolean unverified) {
+                                String grade, Long gradeId, Long clazzId, String role, Long roleId,
+                                Boolean unverified, Long campusId) {
         CurrentUser listCu = PermissionService.require(PermKeys.USER_VIEW, "无权限查看用户名册");
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
@@ -134,6 +139,9 @@ public class AdminUserService {
             if (own != null) {
                 qw.eq(User::getCampusId, own);
             }
+        } else if (campusId != null) {
+            // 多校区 R7：名册按校区筛选（校级 user.view.school 可任选）
+            qw.eq(User::getCampusId, campusId);
         }
         if (keyword != null && !keyword.isBlank()) {
             String kw = keyword.trim();
@@ -199,11 +207,13 @@ public class AdminUserService {
         Map<Long, List<Long>> clazzIdsByUser = loadClazzIds(records);
         Map<Long, String> clazzNameById = loadClazzNames(clazzIdsByUser.values());
         Map<Long, List<RoleBriefVO>> rolesByUser = loadRoles(records);
+        // 多校区 R7：校区名缓存（避免逐行查库）
+        Map<Long, String> campusNameCache = new LinkedHashMap<>();
         // 阶段96：一次性取「教师/管理员身份」用户集合，供名册判断班级可否编辑
         Set<Long> staffIds = roleService.staffUserIds();
 
         for (User u : records) {
-            AdminUserVO item = toVO(u);
+            AdminUserVO item = toVO(u, campusNameCache);
             item.setRoles(rolesByUser.getOrDefault(u.getId(), new ArrayList<>()));
             item.setIsStaff(staffIds.contains(u.getId()));
             item.setIsTeacher(roleService.isTeacherIdentity(u.getId()));
@@ -253,6 +263,25 @@ public class AdminUserService {
         uw.eq(User::getId, id);
         boolean any = false;
 
+        // 多校区 R7：改校区（null = 不改；>0 = 改到目标校区，须存在且启用；
+        // 跨校区需校级 user.manage.school，校区级管理员只能在本校区内调整）。
+        boolean campusChanged = false;
+        Long effectiveCampusId = user.getCampusId();
+        if (req.getCampusId() != null) {
+            Long targetCampusId = campusService.requireEnabledId(req.getCampusId());
+            if (!java.util.Objects.equals(user.getCampusId(), targetCampusId)) {
+                campusScope.resolveForWrite(actor, targetCampusId, PermKeys.USER_MANAGE_SCHOOL);
+                // 站长口径（2026-12-26）：名下带班的老师也允许直接改校区，不做拦截
+                // （其名下教学班仍留在原校区，需到「年级班级」自行转交）。
+                uw.set(User::getCampusId, targetCampusId);
+                any = true;
+                campusChanged = true;
+                effectiveCampusId = targetCampusId;
+            }
+        }
+        // 改校区时是否连带清空年级 / 班级（默认清空；clearPlacement=false 则保留并校验同校区）
+        boolean clearPlacement = req.getClearPlacement() == null || req.getClearPlacement();
+
         if (req.getRealname() != null) {
             String realname = normalize(req.getRealname(), MAX_REALNAME_LEN, "实名");
             uw.set(User::getRealname, realname);
@@ -272,7 +301,7 @@ public class AdminUserService {
                 uw.set(User::getGrade, null);
             } else {
                 Long gid = gradeService.requireEnabledId(req.getGradeId());
-                if (!java.util.Objects.equals(user.getCampusId(), gradeService.campusIdOf(gid))) {
+                if (!java.util.Objects.equals(effectiveCampusId, gradeService.campusIdOf(gid))) {
                     throw new IllegalArgumentException("所选年级与用户校区不一致");
                 }
                 newGradeId = gid;
@@ -283,11 +312,19 @@ public class AdminUserService {
             any = true;
         } else if (req.getGrade() != null) {
             String gradeName = normalize(req.getGrade(), MAX_GRADE_LEN, "年级");
-            Long gid = gradeService.findEnabledIdByName(gradeName, user.getCampusId());
+            Long gid = gradeService.findEnabledIdByName(gradeName, effectiveCampusId);
             uw.set(User::getGrade, gradeName);
             uw.set(User::getGradeId, gid);
             gradeChanged = !java.util.Objects.equals(oldGradeId, gid);
             any = true;
+        } else if (campusChanged && clearPlacement) {
+            // 多校区 R7：改校区且选择清空 → 一并清掉原校区的年级
+            if (oldGradeId != null || user.getGrade() != null) {
+                uw.set(User::getGradeId, null);
+                uw.set(User::getGrade, null);
+                any = true;
+                gradeChanged = oldGradeId != null;
+            }
         }
         if (req.getStatus() != null) {
             int status = req.getStatus();
@@ -302,15 +339,38 @@ public class AdminUserService {
             any = true;
         }
 
+        boolean isStaffUser = roleService.staffUserIds().contains(id) || roleService.isProtectedUser(user);
+        // 多校区 R7：选了「不清空年级 / 班级」→ 原年级与所在班必须都属于目标校区，否则拒绝（避免跨校区脏数据）
+        if (campusChanged && !clearPlacement && req.getGradeId() == null && req.getGrade() == null
+                && !isStaffUser && oldGradeId != null
+                && !java.util.Objects.equals(gradeService.campusIdOf(oldGradeId), effectiveCampusId)) {
+            throw new IllegalArgumentException("该用户的原年级不属于目标校区，请勾选「同时清空年级/班级」，"
+                    + "或把年级改为目标校区的年级");
+        }
+        if (campusChanged && !clearPlacement && req.getClazzId() == null && !isStaffUser) {
+            List<Long> keptClazzIds = clazzMemberMapper.selectList(new LambdaQueryWrapper<ClazzMember>()
+                            .eq(ClazzMember::getUserId, id))
+                    .stream().map(ClazzMember::getClazzId).toList();
+            if (!keptClazzIds.isEmpty()) {
+                Long foreign = clazzMapper.selectCount(new LambdaQueryWrapper<Clazz>()
+                        .in(Clazz::getId, keptClazzIds)
+                        .ne(Clazz::getCampusId, effectiveCampusId));
+                if (foreign != null && foreign > 0) {
+                    throw new IllegalArgumentException("该用户所在的班级不属于目标校区，请勾选「同时清空年级/班级」，"
+                            + "或改为目标校区的班级");
+                }
+            }
+        }
         // 班级调整（阶段96）：null=不改；0=清空；>0=改到该班。仅学生可改。
         if (req.getClazzId() != null) {
-            if (roleService.staffUserIds().contains(id) || roleService.isProtectedUser(user)) {
+            if (isStaffUser) {
                 throw new IllegalArgumentException("教师/管理员的班级请在「年级班级」中管理，名册内不可修改");
             }
             Long targetClazzId = req.getClazzId() == 0L ? null : req.getClazzId();
             clazzService.reassignStudentClazz(id, targetClazzId);
-        } else if (gradeChanged && !roleService.staffUserIds().contains(id) && !roleService.isProtectedUser(user)) {
+        } else if (!isStaffUser && (gradeChanged || (campusChanged && clearPlacement))) {
             // 阶段98：改年级（且年级确实变化）→ 自动清空该学生的班级（移出所有班）。
+            // 多校区 R7：改校区且选择清空 → 一并清班（班属于原校区）。
             // 只对学生生效：教师/管理员（持 teacher/admin 身份）不受影响，其班级请在「年级班级」中管理。
             clazzService.reassignStudentClazz(id, null);
         }
@@ -660,7 +720,26 @@ public class AdminUserService {
     }
 
     private AdminUserVO toVO(User u) {
+        return toVO(u, null);
+    }
+
+    /**
+     * 多校区 R7：VO 附带校区（id + 名称；名称走缓存，避免列表 N+1）。
+     *
+     * @param campusNames 校区名缓存（可为 null，null 时每次查库）
+     */
+    private AdminUserVO toVO(User u, Map<Long, String> campusNames) {
         AdminUserVO vo = new AdminUserVO();
+        vo.setCampusId(u.getCampusId());
+        if (u.getCampusId() != null) {
+            String campusName;
+            if (campusNames == null) {
+                campusName = campusService.nameOf(u.getCampusId());
+            } else {
+                campusName = campusNames.computeIfAbsent(u.getCampusId(), campusService::nameOf);
+            }
+            vo.setCampusName(campusName);
+        }
         vo.setId(u.getId());
         vo.setUsername(u.getUsername());
         vo.setRealname(u.getRealname());

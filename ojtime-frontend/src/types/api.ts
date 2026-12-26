@@ -2423,6 +2423,10 @@ export interface AdminUserVO {
   grade: string | null
   /** 年级 id（阶段49，引用 grade；可空） */
   gradeId?: number | null
+  /** 多校区 R7：所属校区 id（名册可改） */
+  campusId?: number | null
+  /** 多校区 R7：所属校区名称（展示用） */
+  campusName?: string | null
   /** 0=学生 10=教师 100=管理员 */
   permission: number
   /** 站点所有者（阶段32；阶段194 仅 LDerzH）：前端展示「站点所有者」标记，角色分配入口对其禁用 */
@@ -2518,6 +2522,16 @@ export interface AdminUserUpdateRequest {
    * 目标为教师/管理员身份时后端拒绝（400）。
    */
   clazzId?: number
+  /**
+   * 多校区 R7：校区 id。不传 = 不改校区；>0 = 改到该校区（须存在且启用；
+   * 跨校区需校级权限 user.manage.school，且该用户名下不能还有教学班）。
+   */
+  campusId?: number | null
+  /**
+   * 多校区 R7：改校区时是否**同时清空**年级/班级（可选）。
+   * 不传 / true = 清空（默认）；false = 保留（须仍属目标校区，否则后端 400）。
+   */
+  clearPlacement?: boolean | null
 }
 
 /** 管理员单个添加用户请求体（阶段38）：字段规则与注册一致 */

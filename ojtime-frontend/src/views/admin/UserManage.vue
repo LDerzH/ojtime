@@ -10,9 +10,10 @@ import { listEnabledGrades } from '@/api/grade'
 import { listRoles } from '@/api/role'
 import { fillRealname } from '@/api/realname'
 import { listClazz } from '@/api/clazz'
+import { listEnabledCampuses } from '@/api/campus'
 import type {
   AdminUserUpdateRequest, AdminUserVO, AdminUserDetailVO, BatchGradeResultVO, BatchRolesResultVO,
-  ClazzListItemVO, GradeVO, RoleVO,
+  CampusVO, ClazzListItemVO, GradeVO, RoleVO,
 } from '@/types/api'
 import { useUserStore } from '@/stores/user'
 import { useListQuery } from '@/composables/useListQuery'
@@ -45,6 +46,8 @@ const { state, reset: resetQuery } = useListQuery({
     gradeId: undefined as number | undefined,
     clazzId: undefined as number | undefined,
     roleId: undefined as number | undefined,
+    // 多校区 R7：按校区筛选（>1 个校区时才显示下拉）
+    campusId: undefined as number | undefined,
     unverified: false,
   },
   debounceKeys: ['kw'],
@@ -52,6 +55,7 @@ const { state, reset: resetQuery } = useListQuery({
 const gradeOptions = ref<string[]>([])
 const clazzOptions = ref<ClazzListItemVO[]>([])
 const roleOptions = ref<RoleVO[]>([])
+const campusOptions = ref<CampusVO[]>([])
 const fullRoleAccess = computed(() => userStore.can('role.manage'))
 const canAssignRole = computed(() => fullRoleAccess.value || userStore.can('user.role.assign'))
 const assignableRoles = computed(() => roleOptions.value.filter(role =>
@@ -72,12 +76,18 @@ async function loadClazzOptions() {
 async function loadRoleOptions() {
   try { roleOptions.value = await listRoles() } catch { /* 拦截器统一提示 */ }
 }
+async function loadCampuses() {
+  try { campusOptions.value = await listEnabledCampuses() } catch { /* 拦截器统一提示 */ }
+}
+/** 多校区 R7：多于 1 个校区才显示校区选择（单校区行为不变） */
+const multiCampus = computed(() => campusOptions.value.length > 1)
 async function load() {
   loading.value = true
   try {
     const data = await listUsers({
       page: state.page, size: state.size, keyword: state.kw || undefined,
       gradeId: state.gradeId, clazzId: state.clazzId, roleId: state.roleId,
+      campusId: state.campusId,
       unverified: state.unverified || undefined,
     })
     items.value = data.items
@@ -90,11 +100,30 @@ function handleReset() {
   load()
 }
 
+/** 筛选栏：年级下拉选项（多校区 R7：选了校区 → 只列该校区的年级） */
+const filterGradeOptions = computed(() => {
+  if (state.campusId == null) return gradeDict.value
+  return gradeDict.value.filter((g) => g.campusId == null || g.campusId === state.campusId)
+})
 /** 筛选栏：班级下拉选项（选中年级 → 只列该年级下的班；年级清空 → 全部班级） */
 const filteredClazzOptions = computed(() => {
-  if (state.gradeId == null) return clazzOptions.value
-  return clazzOptions.value.filter((c) => c.gradeId === state.gradeId)
+  let list = clazzOptions.value
+  if (state.campusId != null) {
+    list = list.filter((c) => c.campusId == null || c.campusId === state.campusId)
+  }
+  if (state.gradeId == null) return list
+  return list.filter((c) => c.gradeId === state.gradeId)
 })
+/** 多校区 R7：校区筛选变化 → 清掉不属于该校区的年级/班级，再触发查询 */
+function handleCampusFilterChange() {
+  if (state.gradeId != null && !filterGradeOptions.value.some((g) => g.id === state.gradeId)) {
+    state.gradeId = undefined
+  }
+  if (state.clazzId != null && !filteredClazzOptions.value.some((c) => c.id === state.clazzId)) {
+    state.clazzId = undefined
+  }
+  handleSearch()
+}
 /** 年级变化：已选班级若不属于新年级 → 清空，再触发查询 */
 function handleGradeChange() {
   if (state.clazzId != null && !filteredClazzOptions.value.some((c) => c.id === state.clazzId)) {
@@ -109,12 +138,54 @@ const savingId = ref<number | null>(null)
 const editForm = reactive({
   realname: '', gradeId: undefined as number | undefined,
   status: 0, clazzId: undefined as number | undefined,
+  // 多校区 R7：校区 + 改校区时是否同时清空年级/班级（默认清空）
+  campusId: undefined as number | undefined,
+  clearPlacement: true,
 })
 
-/** 行内编辑：班级下拉选项（按所选年级联动） */
+/** 多校区 R7：编辑中的行是否改了校区 */
+const campusDirty = computed(() => {
+  const row = items.value.find((x) => x.id === editingId.value)
+  return !!row && editForm.campusId != null && editForm.campusId !== row.campusId
+})
+
+/** 行内编辑：年级下拉选项（按所选校区联动） */
+const editGradeOptions = computed(() => {
+  if (editForm.campusId == null) return gradeDict.value
+  return gradeDict.value.filter((g) => g.campusId == null || g.campusId === editForm.campusId)
+})
+
+/** 多校区 R7：行内改校区 —— 清空勾选时同时清掉年级/班级；保留时把不属于新校区的选择清掉 */
+function handleEditCampusChange() {
+  if (editForm.clearPlacement) {
+    editForm.gradeId = undefined
+    editForm.clazzId = undefined
+    return
+  }
+  if (editForm.gradeId != null && !editGradeOptions.value.some((g) => g.id === editForm.gradeId)) {
+    editForm.gradeId = undefined
+  }
+  if (editForm.clazzId != null && !editClazzOptions.value.some((c) => c.id === editForm.clazzId)) {
+    editForm.clazzId = undefined
+  }
+}
+
+/** 多校区 R7：勾上「同时清空」→ 立刻清掉表单里的年级/班级选择 */
+function handleEditClearPlacementChange(val: boolean | string | number) {
+  if (val) {
+    editForm.gradeId = undefined
+    editForm.clazzId = undefined
+  }
+}
+
+/** 行内编辑：班级下拉选项（按所选校区 / 年级联动） */
 const editClazzOptions = computed(() => {
-  if (!editForm.gradeId) return clazzOptions.value
-  return clazzOptions.value.filter((c) => c.gradeId === editForm.gradeId)
+  let list = clazzOptions.value
+  if (editForm.campusId != null) {
+    list = list.filter((c) => c.campusId == null || c.campusId === editForm.campusId)
+  }
+  if (!editForm.gradeId) return list
+  return list.filter((c) => c.gradeId === editForm.gradeId)
 })
 /** 按年级名取字典 id（兼容仅存 grade 文本的旧数据） */
 function gradeIdOfName(name?: string | null): number | undefined {
@@ -132,6 +203,8 @@ function startEdit(row: AdminUserVO) {
   editForm.gradeId = row.gradeId ?? gradeIdOfName(row.grade)
   editForm.status = row.status
   editForm.clazzId = row.clazzIds && row.clazzIds.length ? row.clazzIds[0] : undefined
+  editForm.campusId = row.campusId ?? undefined
+  editForm.clearPlacement = true
 }
 /** 年级变化：已选班级若不属于新年级 → 清空（年级改由 gradeId 提交给后端） */
 function handleEditGradeChange() {
@@ -256,6 +329,11 @@ async function saveEdit(row: AdminUserVO) {
     const payload: AdminUserUpdateRequest = {
       realname: editForm.realname, gradeId: editForm.gradeId, status: editForm.status,
     }
+    // 多校区 R7：改了校区 → 一并提交校区 + 是否同时清空年级/班级
+    if (campusDirty.value && editForm.campusId != null) {
+      payload.campusId = editForm.campusId
+      payload.clearPlacement = editForm.clearPlacement
+    }
     // 学生：可改 / 清空班级（0 = 清空）；教师/管理员的班级只读，不动
     if (!row.isStaff) {
       payload.clazzId = editForm.clazzId ?? 0
@@ -364,7 +442,7 @@ function rowClassName({ row }: { row: AdminUserVO }): string {
   return row.realname ? '' : 'row-unverified'
 }
 
-onMounted(() => { loadGrades(); loadGradeDict(); loadClazzOptions(); loadRoleOptions(); load() })
+onMounted(() => { loadGrades(); loadGradeDict(); loadClazzOptions(); loadRoleOptions(); loadCampuses(); load() })
 
 // URL query 变化（前进 / 后退 / 筛选同步）→ 重新加载
 watch(() => route.query, load, { deep: true })
@@ -381,10 +459,16 @@ watch(() => route.query, load, { deep: true })
             class="filter-keyword" @keyup.enter="handleSearch"
           />
           <el-select
+            v-if="multiCampus" v-model="state.campusId" placeholder="校区" clearable
+            class="filter-select" @change="handleCampusFilterChange"
+          >
+            <el-option v-for="c in campusOptions" :key="c.id" :label="c.name" :value="c.id" />
+          </el-select>
+          <el-select
             v-model="state.gradeId" placeholder="年级" clearable class="filter-select"
             @change="handleGradeChange"
           >
-            <el-option v-for="g in gradeDict" :key="g.id" :label="g.name" :value="g.id" />
+            <el-option v-for="g in filterGradeOptions" :key="g.id" :label="g.name" :value="g.id" />
           </el-select>
           <el-select
             v-model="state.clazzId" placeholder="班级" clearable filterable
@@ -460,13 +544,34 @@ watch(() => route.query, load, { deep: true })
             </template>
           </template>
         </el-table-column>
+        <el-table-column label="校区" min-width="150">
+          <template #default="{ row }">
+            <template v-if="editingId === row.id && multiCampus">
+              <el-select
+                v-model="editForm.campusId" size="small" placeholder="校区"
+                class="campus-edit-select" @change="handleEditCampusChange"
+              >
+                <el-option v-for="c in campusOptions" :key="c.id" :label="c.name" :value="c.id" />
+              </el-select>
+              <el-checkbox
+                v-if="campusDirty" v-model="editForm.clearPlacement" size="small"
+                class="campus-clear-check" @change="handleEditClearPlacementChange"
+              >
+                同时清空年级/班级
+              </el-checkbox>
+            </template>
+            <span v-else-if="row.campusName">{{ row.campusName }}</span>
+            <span v-else class="muted">-</span>
+          </template>
+        </el-table-column>
         <el-table-column label="年级" width="100">
           <template #default="{ row }">
             <el-select
               v-if="editingId === row.id" v-model="editForm.gradeId" size="small" placeholder="年级"
-              filterable clearable @change="handleEditGradeChange"
+              filterable clearable :disabled="campusDirty && editForm.clearPlacement"
+              @change="handleEditGradeChange"
             >
-              <el-option v-for="g in gradeDict" :key="g.id" :label="g.name" :value="g.id" />
+              <el-option v-for="g in editGradeOptions" :key="g.id" :label="g.name" :value="g.id" />
             </el-select>
             <span v-else>{{ row.grade || gradeNameOf(row.gradeId) || '-' }}</span>
           </template>
@@ -477,6 +582,7 @@ watch(() => route.query, load, { deep: true })
               <el-select
                 v-if="!row.isStaff" v-model="editForm.clazzId" size="small" placeholder="班级"
                 filterable clearable class="clazz-edit-select"
+                :disabled="campusDirty && editForm.clearPlacement"
               >
                 <el-option v-for="c in editClazzOptions" :key="c.id" :label="c.name" :value="c.id" />
               </el-select>
@@ -773,6 +879,16 @@ watch(() => route.query, load, { deep: true })
 
 .staff-clazz-readonly {
   font-size: 12px;
+}
+
+/* 多校区 R7：行内改校区（下拉 + 「同时清空年级/班级」勾选） */
+.campus-edit-select {
+  width: 100%;
+}
+
+.campus-clear-check {
+  margin-top: 2px;
+  height: auto;
 }
 
 .role-tags {
