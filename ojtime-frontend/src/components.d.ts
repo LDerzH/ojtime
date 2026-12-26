@@ -158,6 +158,7 @@ declare module 'vue' {
     SolutionReviewHistory: typeof import('./components/SolutionReviewHistory.vue')['default']
     SpecialtyProblemPicker: typeof import('./components/SpecialtyProblemPicker.vue')['default']
     StatusTag: typeof import('./components/StatusTag.vue')['default']
+    StudioDebugPanel: typeof import('./components/problem/StudioDebugPanel.vue')['default']
     TrainingEditDialog: typeof import('./components/admin/TrainingEditDialog.vue')['default']
     UserAvatar: typeof import('./components/UserAvatar.vue')['default']
     UserBatchGradeDialog: typeof import('./components/admin/UserBatchGradeDialog.vue')['default']
