@@ -189,14 +189,21 @@ public class ContestService {
         return v;
     }
 
+    private static void requireCampusAudiencePlacement(Contest contest) {
+        if ("campus".equals(contest.getAudience()) && contest.getCampusId() == null) {
+            throw new IllegalArgumentException("本校区比赛必须有归属校区");
+        }
+    }
+
     private void applyVisibilityFilter(LambdaQueryWrapper<Contest> qw, CurrentUser cu) {
         boolean privileged = PermissionService.viewStaff(cu, PermKeys.CONTEST_VIEW_STAFF);
         // 校区（多校区改造 P3）：校区级教师只看本校区（或自己创建的）；校级（contest.view.school）看全部
         if (privileged && !campusScope.canCross(cu, PermKeys.CONTEST_VIEW_SCHOOL)) {
             Long own = campusScope.campusIdOf(cu);
-            if (own != null) {
-                qw.and(w -> w.eq(Contest::getCampusId, own).or().eq(Contest::getOwnerId, cu.id()));
-            }
+            qw.and(w -> {
+                w.eq(Contest::getOwnerId, cu.id());
+                if (own != null) w.or().eq(Contest::getCampusId, own);
+            });
         }
         if (!privileged) {
             // 学生/匿名：只看公开赛、已参与（报名/指定）的赛、或所属班级圈定的赛
@@ -208,7 +215,7 @@ public class ContestService {
                             .stream().map(ClazzMember::getClazzId).toList();
             Long myCampusId = cu == null ? null : campusScope.campusIdOf(cu);
             qw.and(w -> {
-                w.eq(Contest::getIsPublic, true);
+                w.nested(publicContest -> publicContest.eq(Contest::getAudience, "public").eq(Contest::getIsPublic, true));
                 // 多校区改造 R5：audience 四档对学生生效
                 //   public = 公开（含游客，等同 is_public）
                 //   school = 全校（登录学生可见，不分校区）
@@ -221,7 +228,7 @@ public class ContestService {
                     w.or(a -> a.eq(Contest::getAudience, "campus").eq(Contest::getCampusId, myCampusId));
                 }
                 if (!joinedContestIds.isEmpty()) {
-                    w.or(joined -> joined.in(Contest::getId, joinedContestIds)
+                    w.or(joined -> joined.eq(Contest::getAudience, "clazz").in(Contest::getId, joinedContestIds)
                             .and(audience -> audience.isNull(Contest::getHomeworkAudience)
                                     .or().ne(Contest::getHomeworkAudience, Contest.HOMEWORK_BY_CLASS)));
                 }
@@ -229,7 +236,7 @@ public class ContestService {
                     List<ContestClazz> classLinks = contestClazzMapper.selectList(
                             new LambdaQueryWrapper<ContestClazz>().in(ContestClazz::getClazzId, myClazzIds));
                     List<Long> legacyContestIds = classLinks.stream().map(ContestClazz::getContestId).distinct().toList();
-                    w.or(legacy -> legacy.isNull(Contest::getHomeworkAudience).and(classes -> {
+                    w.or(legacy -> legacy.eq(Contest::getAudience, "clazz").isNull(Contest::getHomeworkAudience).and(classes -> {
                         classes.in(Contest::getClazzId, myClazzIds);
                         if (!legacyContestIds.isEmpty()) classes.or().in(Contest::getId, legacyContestIds);
                     }));
@@ -240,7 +247,7 @@ public class ContestService {
                             .filter(link -> activeClassIds.contains(link.getClazzId()))
                             .map(ContestClazz::getContestId).distinct().toList();
                     if (!classHomeworkIds.isEmpty()) {
-                        w.or(homework -> homework.eq(Contest::getHomeworkAudience, Contest.HOMEWORK_BY_CLASS)
+                        w.or(homework -> homework.eq(Contest::getAudience, "clazz").eq(Contest::getHomeworkAudience, Contest.HOMEWORK_BY_CLASS)
                                 .in(Contest::getId, classHomeworkIds));
                     }
                 }
@@ -330,6 +337,7 @@ public class ContestService {
         vo.setEndAt(contest.getEndAt());
         vo.setLockAt(contest.getLockAt());
         vo.setIsPublic(contest.getIsPublic());
+        vo.setAudience(contest.getAudience());
         vo.setAllowRegister(contest.getAllowRegister());
         vo.setProblemPublic(contest.getProblemPublic());
         vo.setHideProblems(contest.getHideProblems());
@@ -420,8 +428,10 @@ public class ContestService {
         contest.setOwnerId(cu.id());
         contest.setCampusId(campusScope.campusIdOf(cu));
         // 可见范围四档（P3）：作业=按班；比赛按 isPublic 分公开 / 全校
-        contest.setAudience(normalizeAudience(req.getAudience(),
-                homework ? "clazz" : (contest.getIsPublic() ? "public" : "school")));
+        contest.setAudience(homework ? "clazz" : normalizeAudience(req.getAudience(),
+                Boolean.TRUE.equals(contest.getIsPublic()) ? "public" : "school"));
+        contest.setIsPublic("public".equals(contest.getAudience()));
+        requireCampusAudiencePlacement(contest);
         contest.setDeleted(false);
         contestMapper.insert(contest);
         saveContestClazz(contest.getId(), classIds);
@@ -492,9 +502,11 @@ public class ContestService {
             contest.setLockAt(ContestSupport.resolveLockAt(req.getFreezeEnabled(), req.getLockAt(),
                     req.getLockMinutesBeforeEnd(), contest.getEndAt()));
         }
-        if (req.getIsPublic() != null) {
-            contest.setIsPublic(req.getIsPublic());
+        if (req.getAudience() == null && req.getIsPublic() != null && !"homework".equals(contest.getKind())) {
+            contest.setAudience(req.getIsPublic() ? "public" : "school");
         }
+        contest.setIsPublic("public".equals(contest.getAudience()));
+        requireCampusAudiencePlacement(contest);
         if (req.getAllowRegister() != null) {
             contest.setAllowRegister(req.getAllowRegister());
         }
@@ -514,6 +526,7 @@ public class ContestService {
                 && (contest.getHomeworkAudience() != null || (req.getClazzIds() != null && req.getClazzId() == null));
         if (clearLegacyClass) contest.setClazzId(null);
         if (contest.getHomeworkAudience() != null) {
+            contest.setAudience("clazz");
             contest.setIsPublic(false);
             contest.setAllowRegister(false);
         }
@@ -581,6 +594,9 @@ public class ContestService {
     public void register(Long id) {
         CurrentUser cu = AuthUtils.requireUser();
         Contest contest = requireContestForUpdate(id);
+        if (!contestValidator.isVisibleTo(contest, cu) || "clazz".equals(contest.getAudience())) {
+            throw new AccessDeniedException("无权报名该比赛");
+        }
         if (contest.getHomeworkAudience() != null || !Boolean.TRUE.equals(contest.getAllowRegister())) {
             throw new AccessDeniedException("该比赛未开放自主报名");
         }

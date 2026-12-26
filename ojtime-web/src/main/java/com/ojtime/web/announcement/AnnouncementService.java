@@ -71,17 +71,7 @@ public class AnnouncementService {
      * 这里传了具体 campusId 时，校区级用户只能填自己校区。
      */
     private Long resolveAnnouncementCampus(CurrentUser cu, Long requested) {
-        boolean cross = campusScope.canCross(cu, PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL);
-        Long own = campusScope.campusIdOf(cu);
-        if (!cross) {
-            // 校区级：只能发本校区（传了别校区 -> 403）
-            if (requested != null && own != null && !requested.equals(own)) {
-                throw new AccessDeniedException("无权发布其他校区的公告");
-            }
-            return own;
-        }
-        // 校级：null = 全校公告；非空 = 指定校区
-        return requested;
+        return campusScope.resolve(cu, requested, PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL);
     }
 
     /** 公开分页列表：仅已发布，pin DESC、created_at DESC。 */
@@ -93,9 +83,7 @@ public class AnnouncementService {
         qw.eq(Announcement::getPublished, true);
         // 校区（P3b）：全校公告（campus_id IS NULL）+ 本人校区的公告
         Long myCampus = campusScope.campusIdOf(AuthUtils.currentUser());
-        if (myCampus != null) {
-            qw.and(w -> w.isNull(Announcement::getCampusId).or().eq(Announcement::getCampusId, myCampus));
-        }
+        filterVisibleCampus(qw, myCampus);
         qw.orderByDesc(Announcement::getPin).orderByDesc(Announcement::getCreatedAt);
         Page<Announcement> result = announcementMapper.selectPage(new Page<>(p, s), qw);
 
@@ -113,7 +101,7 @@ public class AnnouncementService {
     @Transactional
     public AnnouncementVO get(Long id) {
         Announcement a = announcementMapper.selectById(id);
-        if (a == null || !Boolean.TRUE.equals(a.getPublished())) {
+        if (a == null || !Boolean.TRUE.equals(a.getPublished()) || !visibleInCampus(a, AuthUtils.currentUser())) {
             throw new ResourceNotFoundException("公告不存在: id=" + id);
         }
         announcementMapper.update(null, new LambdaUpdateWrapper<Announcement>()
@@ -129,11 +117,14 @@ public class AnnouncementService {
 
     /** 管理员列表：含未发布（草稿/隐藏），pin DESC、created_at DESC，返回完整正文。 */
     public AnnouncementPageVO adminList(long page, long size) {
-        requireTeacherOrAbove();
+        CurrentUser cu = requireTeacherOrAbove();
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), 100);
 
         LambdaQueryWrapper<Announcement> qw = new LambdaQueryWrapper<>();
+        if (!campusScope.canCross(cu, PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL)) {
+            qw.eq(Announcement::getCampusId, campusScope.requireOwnCampusId(cu));
+        }
         qw.orderByDesc(Announcement::getPin).orderByDesc(Announcement::getCreatedAt);
         Page<Announcement> result = announcementMapper.selectPage(new Page<>(p, s), qw);
 
@@ -191,6 +182,7 @@ public class AnnouncementService {
         if (a == null) {
             throw new ResourceNotFoundException("公告不存在: id=" + id);
         }
+        requireCampusAccess(cu, a);
         AuditContext.before(a);
         // 版本留档：存「编辑前」的上一版
         versionService.record(ContentTypes.ANNOUNCEMENT, id, a.getTitle(), a.getContent(),
@@ -217,8 +209,12 @@ public class AnnouncementService {
         if (req.getPublished() != null) {
             a.setPublished(req.getPublished());
         }
-        if (req.getCampusId() != null) {
-            a.setCampusId(resolveAnnouncementCampus(cu, req.getCampusId()));
+        if (req.getCampusId() != null || Boolean.TRUE.equals(req.getSchoolWide())) {
+            if (Boolean.TRUE.equals(req.getSchoolWide())
+                    && !campusScope.canCross(cu, PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL)) {
+                throw new AccessDeniedException("无权发布全校公告");
+            }
+            a.setCampusId(resolveAnnouncementCampus(cu, Boolean.TRUE.equals(req.getSchoolWide()) ? null : req.getCampusId()));
         }
         if (req.getPopup() != null || req.getPopupDeadline() != null) {
             Boolean targetPopup = req.getPopup() != null ? req.getPopup() : a.getPopup();
@@ -244,6 +240,7 @@ public class AnnouncementService {
         if (a == null) {
             throw new ResourceNotFoundException("公告不存在: id=" + id);
         }
+        requireCampusAccess(cu, a);
         AuditContext.before(a);
         // 版本留档：存「删除前」的内容
         versionService.record(ContentTypes.ANNOUNCEMENT, id, a.getTitle(), a.getContent(),
@@ -284,6 +281,7 @@ public class AnnouncementService {
         if (target == null) {
             throw new ResourceNotFoundException("历史版本不存在: v" + versionNo);
         }
+        requireCampusAccess(cu, a);
         AuditContext.before(a);
         // 留档「回滚前」的当前内容，保证可再回滚
         versionService.record(ContentTypes.ANNOUNCEMENT, id, a.getTitle(), a.getContent(),
@@ -302,6 +300,9 @@ public class AnnouncementService {
         if (a == null) {
             throw new ResourceNotFoundException("公告不存在: id=" + id);
         }
+        if (a.getCampusId() != null || PermissionService.has(cu, PermKeys.ANNOUNCEMENT_MANAGE)) {
+            requireCampusAccess(cu, a);
+        }
         boolean owner = a.getOwnerId() != null && a.getOwnerId().equals(cu.id());
         boolean mod = PermissionService.has(cu, PermKeys.ANNOUNCEMENT_MANAGE);
         if (!owner && !mod) {
@@ -319,7 +320,9 @@ public class AnnouncementService {
      */
     public AnnouncementVO popupPending() {
         CurrentUser cu = AuthUtils.requireUser();
-        Announcement a = announcementMapper.selectOne(new LambdaQueryWrapper<Announcement>()
+        LambdaQueryWrapper<Announcement> qw = new LambdaQueryWrapper<>();
+        filterVisibleCampus(qw, campusScope.campusIdOf(cu));
+        Announcement a = announcementMapper.selectOne(qw
                 .eq(Announcement::getPublished, true)
                 .eq(Announcement::getPopup, true)
                 .isNotNull(Announcement::getPopupDeadline)
@@ -337,7 +340,7 @@ public class AnnouncementService {
     public void markPopupRead(Long id) {
         CurrentUser cu = AuthUtils.requireUser();
         Announcement a = announcementMapper.selectById(id);
-        if (a == null) {
+        if (a == null || !Boolean.TRUE.equals(a.getPublished()) || !visibleInCampus(a, cu)) {
             throw new ResourceNotFoundException("公告不存在: id=" + id);
         }
         Long exists = popupReadMapper.selectCount(new LambdaQueryWrapper<AnnouncementPopupRead>()
@@ -371,6 +374,24 @@ public class AnnouncementService {
     // 内部
     // ------------------------------------------------------------------
 
+    private boolean visibleInCampus(Announcement announcement, CurrentUser viewer) {
+        return announcement.getCampusId() == null
+                || announcement.getCampusId().equals(campusScope.campusIdOf(viewer));
+    }
+
+    private static void filterVisibleCampus(LambdaQueryWrapper<Announcement> query, Long campusId) {
+        query.and(scope -> {
+            scope.isNull(Announcement::getCampusId);
+            if (campusId != null) scope.or().eq(Announcement::getCampusId, campusId);
+        });
+    }
+
+    private void requireCampusAccess(CurrentUser actor, Announcement announcement) {
+        if (!campusScope.withinCampus(actor, announcement.getCampusId(), PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL)) {
+            throw new AccessDeniedException("无权管理该公告");
+        }
+    }
+
     private CurrentUser requireTeacherOrAbove() {
         return PermissionService.require(PermKeys.ANNOUNCEMENT_MANAGE, "仅教师或管理员可管理公告");
     }
@@ -378,6 +399,7 @@ public class AnnouncementService {
     private AnnouncementVO toVO(Announcement a, boolean includeContent) {
         AnnouncementVO vo = new AnnouncementVO();
         vo.setId(a.getId());
+        vo.setCampusId(a.getCampusId());
         vo.setTitle(a.getTitle());
         if (includeContent) {
             vo.setContent(a.getContent());

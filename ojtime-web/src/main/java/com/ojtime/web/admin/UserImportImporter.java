@@ -63,13 +63,16 @@ public class UserImportImporter {
     private final ClazzService clazzService;
     private final RealnameService realnameService;
     private final com.ojtime.web.campus.CampusService campusService;
+    private final com.ojtime.web.clazz.CampusScope campusScope;
 
     public UserImportImporter(UserMapper userMapper,
                               PasswordEncoder passwordEncoder,
                               GradeService gradeService,
                               ClazzService clazzService,
                               RealnameService realnameService,
-                              com.ojtime.web.campus.CampusService campusService) {
+                              com.ojtime.web.campus.CampusService campusService,
+                              com.ojtime.web.clazz.CampusScope campusScope) {
+        this.campusScope = campusScope;
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.gradeService = gradeService;
@@ -126,6 +129,13 @@ public class UserImportImporter {
             item.setPassword(r.password == null ? "" : r.password);
 
             String reason = invalidReason(r, username);
+            if (reason == null) {
+                try {
+                    resolvePlacement(item);
+                } catch (IllegalArgumentException | org.springframework.security.access.AccessDeniedException e) {
+                    reason = e.getMessage();
+                }
+            }
             if (reason != null) {
                 item.setStatus("invalid");
                 item.setReason(reason);
@@ -179,6 +189,40 @@ public class UserImportImporter {
             }
         }
         vo.setWillGeneratePassword(gen);
+    }
+
+    private record Placement(Long campusId, Long gradeId, Long clazzId) {}
+
+    private Placement resolvePlacement(UserImportRowVO row) {
+        String campusName = nz(row.getCampus());
+        String gradeName = nz(row.getGrade());
+        String clazzName = nz(row.getClazz());
+        Long campusId = campusName == null ? null : campusService.findEnabledIdByName(campusName);
+        if (campusName != null && campusId == null) {
+            throw new IllegalArgumentException("校区不存在或已停用");
+        }
+        var actor = com.ojtime.web.auth.AuthUtils.currentUser();
+        if (actor != null) {
+            campusId = campusScope.resolve(actor, campusId, com.ojtime.web.auth.perm.PermKeys.USER_MANAGE_SCHOOL);
+            if (campusId == null && (gradeName != null || clazzName != null)) {
+                var campuses = campusService.listEnabled();
+                if (campuses.size() != 1) {
+                    throw new IllegalArgumentException("填写年级或班级时请选择校区");
+                }
+                campusId = campuses.getFirst().getId();
+            }
+        }
+        Long gradeId = campusId == null ? gradeService.findEnabledIdByName(gradeName)
+                : gradeService.findEnabledIdByName(gradeName, campusId);
+        Long clazzId = campusId == null ? clazzService.findIdByName(clazzName)
+                : clazzService.findIdByName(clazzName, campusId, gradeId);
+        if (campusId != null && gradeName != null && gradeId == null) {
+            throw new IllegalArgumentException("该校区没有此启用年级");
+        }
+        if (campusId != null && clazzName != null && (gradeId == null || clazzId == null)) {
+            throw new IllegalArgumentException("班级必须属于所填校区及年级");
+        }
+        return new Placement(campusId, gradeId, clazzId);
     }
 
     /** 返回不通过原因；null 表示通过格式校验。 */
@@ -282,12 +326,11 @@ public class UserImportImporter {
             // 年级 / 班级名 → id（匹配不上 → null，视为空；不整行失败）
             String gradeText = nz(v.getGrade());
             String clazzText = nz(v.getClazz());
-            Long gradeId = gradeService.findEnabledIdByName(gradeText);
-            Long clazzId = clazzService.findIdByName(clazzText);
-            // 校区（多校区改造 R6）：按名称匹配；匹配不上 → 不指定（留 null，视为待分配）
-            Long campusId = campusService.findEnabledIdByName(nz(v.getCampus()));
-
             try {
+                Placement placement = resolvePlacement(v);
+                Long campusId = placement.campusId();
+                Long gradeId = placement.gradeId();
+                Long clazzId = placement.clazzId();
                 int n = userMapper.insertIgnore(
                         username,
                         passwordEncoder.encode(plain),

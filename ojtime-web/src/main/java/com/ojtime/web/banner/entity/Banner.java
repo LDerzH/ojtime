@@ -36,6 +36,7 @@ public class Banner {
     private Boolean enabled;
 
     /** 校区 id（多校区改造 P3b）：NULL = 全校可见 */
+    @com.baomidou.mybatisplus.annotation.TableField(updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.ALWAYS)
     private Long campusId;
 
     /** 上线时间（可空；为空表示不限开始，公开接口立即可见） */

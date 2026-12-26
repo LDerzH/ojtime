@@ -14,6 +14,7 @@ import java.time.OffsetDateTime;
 public class AnnouncementVO {
 
     private Long id;
+    private Long campusId;
 
     private String title;
 

@@ -242,14 +242,11 @@ public class AdminUserService {
     @Audit(action = "user.update", targetType = "user", idArg = 0)
     @Transactional
     public AdminUserVO update(Long id, AdminUserUpdateRequest req) {
-        PermissionService.require(PermKeys.USER_MANAGE, "无权限管理用户");
+        CurrentUser actor = PermissionService.require(PermKeys.USER_MANAGE, "无权限管理用户");
         if (req == null) {
             throw new IllegalArgumentException("请求体不能为空");
         }
-        User user = userMapper.selectById(id);
-        if (user == null) {
-            throw new ResourceNotFoundException("用户不存在: id=" + id);
-        }
+        User user = requireScopedUser(id, actor, PermKeys.USER_MANAGE_SCHOOL);
         AuditContext.before(user);
 
         LambdaUpdateWrapper<User> uw = new LambdaUpdateWrapper<>();
@@ -275,6 +272,9 @@ public class AdminUserService {
                 uw.set(User::getGrade, null);
             } else {
                 Long gid = gradeService.requireEnabledId(req.getGradeId());
+                if (!java.util.Objects.equals(user.getCampusId(), gradeService.campusIdOf(gid))) {
+                    throw new IllegalArgumentException("所选年级与用户校区不一致");
+                }
                 newGradeId = gid;
                 uw.set(User::getGradeId, gid);
                 uw.set(User::getGrade, gradeService.nameOf(gid));
@@ -283,7 +283,7 @@ public class AdminUserService {
             any = true;
         } else if (req.getGrade() != null) {
             String gradeName = normalize(req.getGrade(), MAX_GRADE_LEN, "年级");
-            Long gid = gradeService.findEnabledIdByName(gradeName);
+            Long gid = gradeService.findEnabledIdByName(gradeName, user.getCampusId());
             uw.set(User::getGrade, gradeName);
             uw.set(User::getGradeId, gid);
             gradeChanged = !java.util.Objects.equals(oldGradeId, gid);
@@ -356,15 +356,12 @@ public class AdminUserService {
     @Audit(action = "user.password.reset", targetType = "user", idArg = 0)
     @Transactional
     public void resetPassword(Long id, ResetPasswordRequest req) {
-        PermissionService.require(PermKeys.USER_MANAGE, "无权限管理用户");
+        CurrentUser actor = PermissionService.require(PermKeys.USER_MANAGE, "无权限管理用户");
         if (req == null) {
             throw new IllegalArgumentException("请求体不能为空");
         }
         String newPassword = PasswordPolicy.validate(req.getNewPassword());
-        User user = userMapper.selectById(id);
-        if (user == null) {
-            throw new ResourceNotFoundException("用户不存在: id=" + id);
-        }
+        User user = requireScopedUser(id, actor, PermKeys.USER_MANAGE_SCHOOL);
         AuditContext.targetId(user.getUsername());
         AuditContext.targetName(user.getUsername());
         AuditContext.put("password", "[已修改]");
@@ -395,7 +392,7 @@ public class AdminUserService {
     @Audit(action = "admin.username.change", targetType = "user", idArg = 0)
     @Transactional
     public AdminUserVO rename(Long id, RenameUsernameRequest req) {
-        PermissionService.require(PermKeys.USER_MANAGE, "无权限管理用户");
+        CurrentUser actor = PermissionService.require(PermKeys.USER_MANAGE, "无权限管理用户");
         if (req == null) {
             throw new IllegalArgumentException("请求体不能为空");
         }
@@ -403,10 +400,7 @@ public class AdminUserService {
         if (AccountValidator.isReservedUsername(newUsername)) {
             throw new IllegalArgumentException("该用户名为系统保留名，不可使用");
         }
-        User user = userMapper.selectById(id);
-        if (user == null) {
-            throw new ResourceNotFoundException("用户不存在: id=" + id);
-        }
+        User user = requireScopedUser(id, actor, PermKeys.USER_MANAGE_SCHOOL);
         // 受保护账号保护（145/194，保守策略）：所有者/系统账号身份按用户名（OwnerRegistry）登记，
         // 改名会导致数据重导时丢失身份标记，故禁止改名。
         if (roleService.isProtectedUser(user)) {
@@ -444,7 +438,7 @@ public class AdminUserService {
     @Audit(action = "user.grade.batch", targetType = "user")
     @Transactional
     public BatchGradeResultVO batchGrade(List<String> usernames, String grade) {
-        PermissionService.require(PermKeys.USER_MANAGE, "无权限管理用户");
+        CurrentUser actor = PermissionService.require(PermKeys.USER_MANAGE, "无权限管理用户");
         if (usernames == null || usernames.isEmpty()) {
             throw new IllegalArgumentException("usernames 不能为空");
         }
@@ -470,13 +464,13 @@ public class AdminUserService {
 
             List<User> found = userMapper.selectList(
                     new LambdaQueryWrapper<User>().eq(User::getUsername, username).last("LIMIT 1"));
-            if (found.isEmpty()) {
+            if (found.isEmpty() || !campusScope.withinCampus(actor, found.getFirst().getCampusId(), PermKeys.USER_MANAGE_SCHOOL)) {
                 item.setOk(false);
                 item.setMessage("用户不存在");
                 vo.setNotFound(vo.getNotFound() + 1);
             } else {
                 // 阶段97：按名称匹配启用年级字典取 id，同步回写 grade_id（否则改了年级却筛不出来）
-                Long gid = gradeService.findEnabledIdByName(g);
+                Long gid = gradeService.findEnabledIdByName(g, found.getFirst().getCampusId());
                 userMapper.update(null, new LambdaUpdateWrapper<User>()
                         .eq(User::getId, found.get(0).getId())
                         .set(User::getGrade, g)
@@ -510,7 +504,7 @@ public class AdminUserService {
     @Audit(action = "user.create", targetType = "user")
     @Transactional
     public AdminUserVO create(AdminUserCreateRequest req) {
-        PermissionService.require(PermKeys.USER_MANAGE, "无权限添加用户");
+        CurrentUser actor = PermissionService.require(PermKeys.USER_MANAGE, "无权限添加用户");
         if (req == null) {
             throw new IllegalArgumentException("请求体不能为空");
         }
@@ -539,8 +533,16 @@ public class AdminUserService {
         user.setEmail(email);
         user.setRealname(normalize(req.getRealname(), MAX_REALNAME_LEN, "实名"));
         // 年级 / 班级：需匹配年级字典 / 教学班；匹配不上则忽略该字段（当空）
-        Long gradeId = gradeService.findEnabledIdByName(req.getGrade());
-        Long clazzId = clazzService.findIdByName(req.getClazz());
+        Long campusId = campusScope.resolve(actor, req.getCampusId(), PermKeys.USER_MANAGE_SCHOOL);
+        if (campusId == null) {
+            campusId = campusScope.campusIdOf(actor);
+        }
+        if (campusId == null && (req.getGrade() != null || req.getClazz() != null)) {
+            throw new IllegalArgumentException("填写年级或班级时请选择校区");
+        }
+        Long gradeId = gradeService.findEnabledIdByName(req.getGrade(), campusId);
+        Long clazzId = gradeId == null ? null : clazzService.findIdByName(req.getClazz(), campusId, gradeId);
+        user.setCampusId(campusId);
         user.setGrade(gradeId != null ? normalize(req.getGrade(), MAX_GRADE_LEN, "年级") : null);
         user.setPermission(0);
         user.setStatus(0);
@@ -691,12 +693,17 @@ public class AdminUserService {
     /**
      * 用户完整详情（管理端点击用户名弹窗只读展示）。
      */
-    public AdminUserDetailVO detail(Long id) {
-        PermissionService.require(PermKeys.USER_VIEW, "无权限查看用户详情");
-        User u = userMapper.selectById(id);
-        if (u == null) {
+    private User requireScopedUser(Long id, CurrentUser actor, String schoolPermission) {
+        User user = userMapper.selectById(id);
+        if (user == null || !campusScope.withinCampus(actor, user.getCampusId(), schoolPermission)) {
             throw new ResourceNotFoundException("用户不存在: id=" + id);
         }
+        return user;
+    }
+
+    public AdminUserDetailVO detail(Long id) {
+        CurrentUser actor = PermissionService.require(PermKeys.USER_VIEW, "无权限查看用户详情");
+        User u = requireScopedUser(id, actor, PermKeys.USER_VIEW_SCHOOL);
         AdminUserDetailVO vo = new AdminUserDetailVO();
         // 账号
         vo.setId(u.getId());

@@ -45,12 +45,14 @@ public class AdminUserImportController {
     /** multipart 上传预览（支持 CSV 与 xlsx，按内容嗅探）。 */
     @PostMapping(value = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResult<UserImportPreviewVO> previewMultipart(@RequestParam("file") MultipartFile file) {
+        com.ojtime.web.auth.perm.PermissionService.require(com.ojtime.web.auth.perm.PermKeys.USER_MANAGE);
         return ApiResult.ok(userImportService.previewBytes(readFile(file)));
     }
 
     /** JSON 文本预览：{@code {"csv": "..."}}。 */
     @PostMapping(value = "/preview", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ApiResult<UserImportPreviewVO> previewJson(@RequestBody UserImportConfirmRequest req) {
+        com.ojtime.web.auth.perm.PermissionService.require(com.ojtime.web.auth.perm.PermKeys.USER_MANAGE);
         return ApiResult.ok(userImportService.preview(req == null ? null : req.getCsv()));
     }
 
@@ -59,6 +61,7 @@ public class AdminUserImportController {
     /** 重新上传文件确认导入（支持 CSV 与 xlsx，按内容嗅探）。 */
     @PostMapping(value = "", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResult<UserImportResultVO> importMultipart(@RequestParam("file") MultipartFile file) {
+        com.ojtime.web.auth.perm.PermissionService.require(com.ojtime.web.auth.perm.PermKeys.USER_MANAGE);
         return ApiResult.ok(userImportService.importBytes(readFile(file)));
     }
 
@@ -67,6 +70,7 @@ public class AdminUserImportController {
      */
     @PostMapping(value = "", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ApiResult<UserImportResultVO> importJson(@RequestBody UserImportConfirmRequest req) {
+        com.ojtime.web.auth.perm.PermissionService.require(com.ojtime.web.auth.perm.PermKeys.USER_MANAGE);
         if (req == null) {
             throw new IllegalArgumentException("请求体不能为空");
         }

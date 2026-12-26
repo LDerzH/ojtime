@@ -180,8 +180,9 @@ public class ForceNoticeService {
             content = content.substring(0, MAX_CONTENT);
         }
         String targetType = req.getTargetType() == null ? T_ALL : req.getTargetType().trim();
-        if (!T_ALL.equals(targetType) && !T_CLAZZ.equals(targetType) && !T_USER.equals(targetType)) {
-            targetType = T_ALL;
+        if (!T_ALL.equals(targetType) && !T_CLAZZ.equals(targetType) && !T_USER.equals(targetType)
+                && !T_CAMPUS.equals(targetType)) {
+            throw new IllegalArgumentException("定向类型非法");
         }
         List<Long> targetIds = req.getTargetIds() == null
                 ? Collections.emptyList()

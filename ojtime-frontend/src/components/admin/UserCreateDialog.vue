@@ -3,8 +3,10 @@ import { reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { createUser } from '@/api/adminUser'
+import { listEnabledCampuses } from '@/api/campus'
+import { useUserStore } from '@/stores/user'
 import { listEnabledGrades } from '@/api/grade'
-import type { AdminUserCreateRequest, GradeVO } from '@/types/api'
+import type { AdminUserCreateRequest, CampusVO, GradeVO } from '@/types/api'
 
 const emit = defineEmits<{ (e: 'success'): void }>()
 
@@ -12,6 +14,9 @@ const visible = ref(false)
 const saving = ref(false)
 const formRef = ref<FormInstance>()
 const gradeOptions = ref<GradeVO[]>([])
+const campusOptions = ref<CampusVO[]>([])
+const campusId = ref<number>()
+const canSelectCampus = () => useUserStore().can('user.manage.school')
 const form = reactive<
   Required<Pick<AdminUserCreateRequest, 'username' | 'email' | 'password' | 'realname' | 'grade' | 'clazz'>>
 >({
@@ -46,14 +51,17 @@ const rules: FormRules = {
 /** 拉取启用中的年级字典（失败静默，拦截器已提示）。 */
 async function loadGrades() {
   try {
-    gradeOptions.value = await listEnabledGrades()
+    gradeOptions.value = await listEnabledGrades(campusId.value)
   } catch {
     /* 拦截器统一提示 */
   }
 }
 
 /** 由父组件调用：重置表单并打开弹窗。 */
-function open() {
+async function open() {
+  campusId.value = undefined
+  campusOptions.value = []
+  gradeOptions.value = []
   form.username = ''
   form.email = ''
   form.password = ''
@@ -62,6 +70,10 @@ function open() {
   form.clazz = ''
   formRef.value?.clearValidate()
   visible.value = true
+  if (canSelectCampus()) {
+    campusOptions.value = await listEnabledCampuses().catch(() => [])
+    campusId.value = campusOptions.value.length === 1 ? campusOptions.value[0]?.id : undefined
+  }
   void loadGrades()
 }
 
@@ -76,6 +88,7 @@ async function submitCreate() {
   saving.value = true
   try {
     await createUser({
+      campusId: campusId.value,
       username: form.username.trim(),
       email: form.email.trim(),
       password: form.password || undefined,
@@ -118,9 +131,16 @@ defineExpose({ open })
       <el-form-item label="姓名">
         <el-input v-model="form.realname" placeholder="选填" />
       </el-form-item>
+      <el-form-item v-if="canSelectCampus()" label="校区">
+        <el-select v-model="campusId" placeholder="选择校区" style="width: 100%"
+                   @change="form.grade = ''; form.clazz = ''; loadGrades()">
+          <el-option v-for="campus in campusOptions" :key="campus.id" :label="campus.name" :value="campus.id" />
+        </el-select>
+      </el-form-item>
       <el-form-item label="年级">
         <el-select
           v-model="form.grade"
+          :disabled="canSelectCampus() && campusId == null"
           clearable
           filterable
           placeholder="选填，选择年级"

@@ -44,7 +44,11 @@ public class AuditService {
     /** 目标引用批量解析（阶段91：用户名 / 实名 / 题目 pid，供显示名与跳转路由）。 */
     private final AuditRefResolver refResolver;
 
-    public AuditService(AuditLogMapper auditLogMapper, AuditRefResolver refResolver) {
+    private final com.ojtime.web.clazz.CampusScope campusScope;
+
+    public AuditService(AuditLogMapper auditLogMapper, AuditRefResolver refResolver,
+                        com.ojtime.web.clazz.CampusScope campusScope) {
+        this.campusScope = campusScope;
         this.auditLogMapper = auditLogMapper;
         this.refResolver = refResolver;
     }
@@ -77,6 +81,9 @@ public class AuditService {
         entry.setTargetId(cap(entry.getTargetId(), 64));
         entry.setTargetName(cap(entry.getTargetName(), 160));
         entry.setIp(cap(entry.getIp(), 64));
+        if (entry.getActorId() != null && entry.getCampusId() == null) {
+            entry.setCampusId(campusScope.campusIdOf(entry.getActorId()));
+        }
         auditLogMapper.insert(entry);
     }
 

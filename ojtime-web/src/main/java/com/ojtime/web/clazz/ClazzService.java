@@ -364,6 +364,9 @@ public class ClazzService {
             if (target == null) {
                 throw new IllegalArgumentException("用户不存在: id=" + uid);
             }
+            if (!clazz.getCampusId().equals(target.getCampusId())) {
+                throw new IllegalArgumentException("用户与教学班必须属于同一校区");
+            }
             if (isMember(clazz.getId(), uid)) {
                 throw new IllegalArgumentException("用户「" + target.getUsername() + "」已在本班");
             }
@@ -401,6 +404,9 @@ public class ClazzService {
             if (!staffIds.contains(uid)) {
                 throw new IllegalArgumentException(
                         "用户「" + target.getUsername() + "」不是教师/管理员（未持教师身份），不能设为任课教师");
+            }
+            if (!clazz.getCampusId().equals(target.getCampusId())) {
+                throw new IllegalArgumentException("用户与教学班必须属于同一校区");
             }
             if (isMember(clazz.getId(), uid)) {
                 throw new IllegalArgumentException("用户「" + target.getUsername() + "」已在本班");
@@ -460,7 +466,11 @@ public class ClazzService {
                     .eq(ClazzMember::getUserId, userId));
             return List.of();
         }
-        requireClazz(clazzId); // 存在且未删除，否则 404
+        Clazz target = requireClazz(clazzId);
+        User user = userMapper.selectById(userId);
+        if (user == null || !target.getCampusId().equals(user.getCampusId())) {
+            throw new IllegalArgumentException("用户与教学班必须属于同一校区");
+        }
         if (!isMember(clazzId, userId)) {
             // 学生唯一班：先移出其它所有班，再加入目标班
             clazzMemberMapper.delete(new LambdaQueryWrapper<ClazzMember>()
@@ -541,6 +551,10 @@ public class ClazzService {
      * 匹配不上返回 null（调用方按「忽略该字段」处理，不整行失败）。同名多班时取 id 最小者。</p>
      */
     public Long findIdByName(String name) {
+        return findIdByName(name, null, null);
+    }
+
+    public Long findIdByName(String name, Long campusId, Long gradeId) {
         if (name == null) {
             return null;
         }
@@ -550,6 +564,8 @@ public class ClazzService {
         }
         Clazz c = clazzMapper.selectOne(new LambdaQueryWrapper<Clazz>()
                 .eq(Clazz::getName, v)
+                .eq(campusId != null, Clazz::getCampusId, campusId)
+                .eq(gradeId != null, Clazz::getGradeId, gradeId)
                 .eq(Clazz::getDeleted, false)
                 .orderByAsc(Clazz::getId)
                 .last("LIMIT 1"));

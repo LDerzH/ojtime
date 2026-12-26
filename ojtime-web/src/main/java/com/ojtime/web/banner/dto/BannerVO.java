@@ -11,6 +11,7 @@ import java.time.OffsetDateTime;
 public class BannerVO {
 
     private Long id;
+    private Long campusId;
 
     private String title;
 

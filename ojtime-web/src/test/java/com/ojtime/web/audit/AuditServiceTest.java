@@ -35,7 +35,7 @@ class AuditServiceTest {
     void setUp() {
         mapper = mock(AuditLogMapper.class);
         refResolver = mock(AuditRefResolver.class);
-        service = new AuditService(mapper, refResolver);
+        service = new AuditService(mapper, refResolver, org.mockito.Mockito.mock(com.ojtime.web.clazz.CampusScope.class));
     }
 
     @Test

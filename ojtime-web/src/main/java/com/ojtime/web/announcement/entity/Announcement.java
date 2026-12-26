@@ -36,6 +36,7 @@ public class Announcement {
     private Boolean published;
 
     /** 校区 id（多校区改造 P3b）：NULL = 全校公告 */
+    @com.baomidou.mybatisplus.annotation.TableField(updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.ALWAYS)
     private Long campusId;
 
     /** 浏览量 */

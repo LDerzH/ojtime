@@ -176,12 +176,14 @@ public class RealnameService {
             }
         }
         Long gradeCampusId = gradeService.campusIdOf(gradeId);
-        Long effectiveCampus = reqCampusId != null ? reqCampusId : clazzCampusId;
+        Long effectiveCampus = reqCampusId != null ? reqCampusId
+                : u.getCampusId() != null ? u.getCampusId()
+                : clazzCampusId != null ? clazzCampusId : gradeCampusId;
         if (effectiveCampus != null && gradeCampusId != null && !gradeCampusId.equals(effectiveCampus)) {
             throw new IllegalArgumentException("所选年级不属于该校区");
         }
-        Long userCampusId = u.getCampusId() != null ? u.getCampusId()
-                : (clazzCampusId != null ? clazzCampusId : reqCampusId);
+        validatePlacement(effectiveCampus, gradeId, clazzId);
+        Long userCampusId = effectiveCampus;
 
         OffsetDateTime now = OffsetDateTime.now();
         LambdaUpdateWrapper<User> submitUw = new LambdaUpdateWrapper<User>()
@@ -287,12 +289,18 @@ public class RealnameService {
         if (req != null && req.getRealname() != null) {
             uw.set(User::getRealname, normalizeRealname(req.getRealname(), true));
         }
+        Long gradeId = u.getGradeId();
         if (req != null && req.getGradeId() != null) {
-            Long gid = gradeService.requireEnabledId(req.getGradeId());
-            if (gid == null) {
+            gradeId = gradeService.requireEnabledId(req.getGradeId());
+            if (gradeId == null) {
                 throw new IllegalArgumentException("年级无效");
             }
-            uw.set(User::getGradeId, gid);
+            uw.set(User::getGradeId, gradeId);
+        }
+        Long clazzId = reviewClass(cu, req == null ? null : req.getClazzId());
+        Long campusId = validatePlacement(u.getCampusId(), gradeId, clazzId);
+        if (u.getCampusId() == null && campusId != null) {
+            uw.set(User::getCampusId, campusId);
         }
         uw.set(User::getRealnameStatus, RealnameStatus.APPROVED)
                 .set(User::getRealnameReviewBy, cu.id())
@@ -300,11 +308,8 @@ public class RealnameService {
                 .set(User::getRealnameRejectReason, null);
         userMapper.update(null, uw);
 
-        if (req != null && req.getClazzId() != null) {
-            Long clazzId = validateClazz(req.getClazzId());
-            if (clazzId != null) {
-                addMembershipQuietly(clazzId, userId);
-            }
+        if (clazzId != null) {
+            addMembershipQuietly(clazzId, userId);
         }
         applyStatusRole(userId, RealnameStatus.APPROVED);
         reviewHistory.record(userId, "realname", "approve", null, reviewedAt);
@@ -487,6 +492,7 @@ public class RealnameService {
     public RealnameMeVO fill(Long userId, RealnameReviewRequest req) {
         CurrentUser cu = requireReview();
         User u = requireUserForReview(userId);
+        assertReviewScope(cu, u);
         AuditContext.before(u);
         AuditContext.targetName(u.getUsername());
         if (req == null) {
@@ -504,12 +510,14 @@ public class RealnameService {
             if (gradeId == null) {
                 throw new IllegalArgumentException("请选择年级");
             }
-            clazzId = validateClazz(req.getClazzId());
+            clazzId = reviewClass(cu, req.getClazzId());
         }
 
+        Long campusId = validatePlacement(u.getCampusId(), gradeId, clazzId);
         OffsetDateTime reviewedAt = OffsetDateTime.now();
         userMapper.update(null, new LambdaUpdateWrapper<User>()
                 .eq(User::getId, userId)
+                .set(u.getCampusId() == null && campusId != null, User::getCampusId, campusId)
                 .set(User::getRealname, realname)
                 .set(User::getGradeId, gradeId)
                 .set(User::getRealnameStatus, RealnameStatus.APPROVED)
@@ -528,7 +536,7 @@ public class RealnameService {
 
     /**
      * 审核范围（多校区改造 P2）：校级（realname.review.school）= 全部校区；
-     * 校区级 = 本校区。任一方未设置校区时暂不拦（存量兼容）。
+     * 校区级 = 本校区。未设置校区的申请由校级审核。
      */
     private void assertReviewScope(CurrentUser cu, User target) {
         if (campusScope.canCross(cu, PermKeys.REALNAME_REVIEW_SCHOOL)) {
@@ -536,7 +544,7 @@ public class RealnameService {
         }
         Long own = campusScope.campusIdOf(cu);
         Long tgt = target.getCampusId();
-        if (own != null && tgt != null && !own.equals(tgt)) {
+        if (own == null || !own.equals(tgt)) {
             throw new AccessDeniedException("无权审核其他校区的实名申请");
         }
         if (classScopedOnly(cu) && !teachingScope.managesStudent(cu, target.getId())) {
@@ -551,6 +559,31 @@ public class RealnameService {
         }
         return !PermissionService.has(cu, PermKeys.CLAZZ_EDIT_ANY)
                 && !PermissionService.has(cu, PermKeys.CLAZZ_EDIT_SCHOOL);
+    }
+
+    private Long reviewClass(CurrentUser reviewer, Long clazzId) {
+        Long validatedId = validateClazz(clazzId);
+        if (validatedId != null && classScopedOnly(reviewer)
+                && !teachingScope.classes(reviewer).contains(validatedId)) {
+            throw new AccessDeniedException("只能改派到本人所带班级");
+        }
+        return validatedId;
+    }
+
+    private Long validatePlacement(Long userCampus, Long gradeId, Long clazzId) {
+        Long gradeCampus = gradeId == null ? null : gradeService.campusIdOf(gradeId);
+        Long campus = userCampus == null ? gradeCampus : userCampus;
+        if (gradeCampus != null && !gradeCampus.equals(campus)) {
+            throw new IllegalArgumentException("所选年级不属于用户校区");
+        }
+        if (clazzId != null) {
+            Clazz clazz = clazzMapper.selectById(clazzId);
+            if (clazz == null || !java.util.Objects.equals(gradeId, clazz.getGradeId())
+                    || !java.util.Objects.equals(campus, clazz.getCampusId())) {
+                throw new IllegalArgumentException("所选班级与校区或年级不一致");
+            }
+        }
+        return campus;
     }
 
     /** 校验实名审核权限点（未实名者不具备 → 403）。返回当前审核人。 */

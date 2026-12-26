@@ -131,6 +131,8 @@ class RolePermissionsTest {
         assertFalse(RolePermissions.isAdmin(RolePermissions.of(0)));
         assertFalse(RolePermissions.isAdmin(null));
         assertTrue(RolePermissions.isAdmin(Set.of(PermKeys.ROLE_MANAGE)));
+        assertFalse(RolePermissions.isAdmin(Set.of(PermKeys.USER_MANAGE,
+                PermKeys.CONTEST_EDIT_ANY, PermKeys.REALNAME_REVIEW, PermKeys.PROBLEM_EDIT_CAMPUS)));
     }
 
     @Test

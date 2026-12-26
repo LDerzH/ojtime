@@ -368,9 +368,9 @@ public class RecordService {
     private boolean canManageScore(CurrentUser user, Record record) {
         if (!PermissionService.has(user, PermKeys.RECORD_SCORE_MANAGE)
                 || !PermissionService.has(user, PermKeys.RECORD_VIEW_STAFF)) return false;
-        if (user.hasPermission(PermKeys.IDENTITY_ADMIN)) return true;
-        // 校级（record.view.school）可跨校区改分（多校区改造 P3b）
         if (campusScope.canCross(user, PermKeys.RECORD_VIEW_SCHOOL)) return true;
+        if (!staffCanView(user, record)) return false;
+        if (user.hasPermission(PermKeys.IDENTITY_ADMIN)) return true;
         if (record.getContestId() == null) return false;
         Contest contest = contestService.findByIdOrNull(record.getContestId());
         if (contest == null || Boolean.TRUE.equals(contest.getDeleted())) return false;
@@ -603,6 +603,8 @@ public class RecordService {
             Long own = campusScope.campusIdOf(cu);
             if (own != null) {
                 qw.apply("user_id IN (SELECT id FROM users WHERE campus_id = {0})", own);
+            } else {
+                qw.eq(Record::getUserId, cu.id());
             }
         }
         if (clazzId != null) {

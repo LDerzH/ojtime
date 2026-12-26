@@ -181,20 +181,27 @@ async function handleDelete(row: GradeVO) {
 // ---------------------------------------------------------------------------
 // 「新的学年」升年级（阶段99；仅管理员）
 // ---------------------------------------------------------------------------
+const promoCampusId = ref<number>()
 const promoVisible = ref(false)
 const promoLoading = ref(false)
 const promoApplying = ref(false)
 const promoPlan = ref<PromotionPlanVO | null>(null)
 
 async function openPromo() {
+  promoPlan.value = null
+  promoCampusId.value = campuses.value.length === 1 ? campuses.value[0]?.id : undefined
   promoVisible.value = true
   await loadPromo()
 }
 
 async function loadPromo() {
+  promoPlan.value = null
+  const campusId = promoCampusId.value
+  if (campusId == null) return
   promoLoading.value = true
   try {
-    promoPlan.value = await getGradePromotionPreview()
+    const plan = await getGradePromotionPreview(campusId)
+    if (campusId === promoCampusId.value) promoPlan.value = plan
   } catch {
     promoPlan.value = null
   } finally {
@@ -210,7 +217,8 @@ function stepText(step: PromotionPlanVO['gradeSteps'][number]) {
 }
 
 async function confirmPromo() {
-  if (!promoPlan.value?.executable) return
+  const campusId = promoCampusId.value
+  if (!promoPlan.value?.executable || campusId == null) return
   try {
     await ElMessageBox.confirm(
       '确定执行「新的学年」升年级吗？该操作会立即：凡持启用年级的用户（含教师/管理员）升一档，最高档毕业（清年级、账号保留；仅学生清班，教师/管理员班级保留）；教学班升档改名，最高档班级软删。操作不可撤销，请先确认预览。',
@@ -220,9 +228,10 @@ async function confirmPromo() {
   } catch {
     return
   }
+  if (campusId !== promoCampusId.value) return
   promoApplying.value = true
   try {
-    const res = await applyGradePromotion()
+    const res = await applyGradePromotion(campusId)
     ElMessage.success(
       `升年级完成：升级 ${res.promotedStudents} 人（毕业 ${res.graduatedStudents} 人），改班名 ${res.renamedClazzes} 个，软删班 ${res.softDeletedClazzes} 个`,
     )
@@ -348,6 +357,10 @@ onMounted(() => {
       width="760px"
       destroy-on-close
     >
+      <el-select v-model="promoCampusId" placeholder="选择要升年级的校区"
+                 :disabled="promoLoading || promoApplying" @change="loadPromo">
+        <el-option v-for="campus in campuses" :key="campus.id" :label="campus.name" :value="campus.id" />
+      </el-select>
       <div v-loading="promoLoading" class="promo-body">
         <template v-if="promoPlan">
           <el-alert
@@ -442,11 +455,11 @@ onMounted(() => {
             </el-collapse>
           </template>
         </template>
-        <el-empty v-else-if="!promoLoading" description="预览加载失败" />
+        <el-empty v-else-if="!promoLoading" :description="promoCampusId == null ? '请选择校区' : '预览加载失败'" />
       </div>
       <template #footer>
         <el-button @click="promoVisible = false">取消</el-button>
-        <el-button :loading="promoLoading" @click="loadPromo">重新预览</el-button>
+        <el-button :loading="promoLoading" :disabled="promoCampusId == null || promoApplying" @click="loadPromo">重新预览</el-button>
         <el-button
           type="danger"
           :loading="promoApplying"

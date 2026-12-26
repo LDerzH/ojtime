@@ -59,6 +59,7 @@ class RealnameServiceTest {
     private RoleService roleService;
     private RealnameSettings realnameSettings;
     private GradeService gradeService;
+    private com.ojtime.web.clazz.CampusScope campusScope;
     private RealnameService service;
 
     @BeforeEach
@@ -74,10 +75,12 @@ class RealnameServiceTest {
         roleService = mock(RoleService.class);
         realnameSettings = mock(RealnameSettings.class);
         gradeService = mock(GradeService.class);
+        campusScope = mock(com.ojtime.web.clazz.CampusScope.class);
+        lenient().when(campusScope.campusIdOf(any(CurrentUser.class))).thenReturn(1L);
         service = new RealnameService(userMapper, clazzMapper, clazzMemberMapper,
                 userRoleMapper, userRoleService, roleService, realnameSettings, gradeService,
                 mock(com.ojtime.web.moderation.AccountReviewHistory.class),
-                mock(com.ojtime.web.clazz.CampusScope.class),
+                campusScope,
                 mock(com.ojtime.web.clazz.TeachingScope.class),
                 mock(com.ojtime.web.forcenotice.ForceNoticeService.class));
 
@@ -104,6 +107,7 @@ class RealnameServiceTest {
 
     private static User user(int realnameStatus) {
         User u = new User();
+        u.setCampusId(1L);
         u.setId(USER_ID);
         u.setUsername("stu");
         u.setRealnameStatus(realnameStatus);
@@ -117,6 +121,7 @@ class RealnameServiceTest {
         login(new CurrentUser(USER_ID, "stu", 0, 0, Set.of()));
         when(userMapper.selectById(USER_ID)).thenReturn(user(RealnameStatus.UNSUBMITTED), user(RealnameStatus.PENDING));
         when(gradeService.requireEnabledId(5L)).thenReturn(5L);
+        lenient().when(gradeService.campusIdOf(5L)).thenReturn(1L);
 
         RealnameSubmitRequest req = new RealnameSubmitRequest();
         req.setRealname("张三");
@@ -154,6 +159,18 @@ class RealnameServiceTest {
         req.setGradeId(5L);
 
         assertThrows(IllegalArgumentException.class, () -> service.submit(req));
+    }
+
+    @Test
+    void 代实名_跨校区_拒绝写入() {
+        login(new CurrentUser(99L, "teacher", 0, 0, Set.of(PermKeys.REALNAME_REVIEW)));
+        User target = user(RealnameStatus.UNSUBMITTED);
+        target.setCampusId(2L);
+        when(userMapper.selectOne(any())).thenReturn(target);
+
+        assertThrows(AccessDeniedException.class,
+                () -> service.fill(USER_ID, new RealnameReviewRequest()));
+        verify(userMapper, never()).update(any(), any());
     }
 
     @Test

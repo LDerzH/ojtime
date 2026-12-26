@@ -198,6 +198,7 @@ async function handleSave() {
     }
     const payload = {
       campusId: form.campusId === '' ? null : form.campusId,
+      schoolWide: form.campusId === '' && canManageSchool(),
       title: form.title,
       imageUrl: form.imageUrl,
       linkUrl: form.linkUrl.trim() ? form.linkUrl.trim() : null,
@@ -256,6 +257,9 @@ onMounted(() => {
   load()
   loadCampuses()
 })
+function canManageSchool() {
+  return useUserStore().can('announcement.manage.school')
+}
 </script>
 
 <template>
@@ -371,7 +375,7 @@ onMounted(() => {
         <el-form-item label="校区">
           <el-select
             v-model="form.campusId"
-            placeholder="全校可见"
+            :placeholder="canManageSchool() ? '全校可见' : '本校区'"
             clearable
             :value-on-clear="''"
             style="width: 260px"

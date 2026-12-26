@@ -10,6 +10,7 @@ public class AnnouncementUpdateRequest {
 
     /** 校区 id（可选；NULL = 全校公告，需校级权限） */
     private Long campusId;
+    private Boolean schoolWide;
 
     private String title;
 

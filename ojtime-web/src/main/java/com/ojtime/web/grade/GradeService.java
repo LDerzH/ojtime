@@ -234,6 +234,10 @@ public class GradeService {
      * 匹配不上返回 null（调用方按「忽略该字段」处理，不整行失败）。</p>
      */
     public Long findEnabledIdByName(String name) {
+        return findEnabledIdByName(name, null);
+    }
+
+    public Long findEnabledIdByName(String name, Long campusId) {
         if (name == null) {
             return null;
         }
@@ -243,6 +247,7 @@ public class GradeService {
         }
         Grade g = gradeMapper.selectOne(new LambdaQueryWrapper<Grade>()
                 .eq(Grade::getName, v)
+                .eq(campusId != null, Grade::getCampusId, campusId)
                 .eq(Grade::getEnabled, true)
                 .orderByAsc(Grade::getId)
                 .last("LIMIT 1"));

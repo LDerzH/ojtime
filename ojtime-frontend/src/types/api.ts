@@ -656,6 +656,7 @@ export interface ContestProblemVO {
 
 /** 比赛详情（ContestDetailVO） */
 export interface ContestDetailVO {
+  audience?: string
   bannerUrl?: string | null
   /** 首页轮播专用横幅（可空） */
   homeBannerUrl?: string | null
@@ -1299,6 +1300,7 @@ export interface AnnouncementCreateRequest {
 
 /** 更新公告请求体（AnnouncementUpdateRequest，字段全可选） */
 export interface AnnouncementUpdateRequest {
+  schoolWide?: boolean
   title?: string
   content?: string
   highlight?: boolean
@@ -2519,6 +2521,7 @@ export interface AdminUserUpdateRequest {
 
 /** 管理员单个添加用户请求体（阶段38）：字段规则与注册一致 */
 export interface AdminUserCreateRequest {
+  campusId?: number
   /** 用户名（必填，3-32 位字母/数字/下划线，不能为纯数字） */
   username: string
   /** 邮箱（必填，全站唯一，大小写不敏感） */
@@ -2704,6 +2707,7 @@ export interface BannerVO {
 
 /** 新建 / 更新横幅请求体（更新时字段全可选） */
 export interface BannerUpsertRequest {
+  schoolWide?: boolean
   title?: string
   imageUrl?: string
   linkUrl?: string | null

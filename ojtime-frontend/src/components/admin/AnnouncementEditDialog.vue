@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { createAnnouncement, updateAnnouncement } from '@/api/announcement'
+import { useUserStore } from '@/stores/user'
 import { listEnabledCampuses } from '@/api/campus'
 import type { AnnouncementVO, CampusVO } from '@/types/api'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
@@ -123,6 +124,7 @@ async function handleSave() {
   try {
     const payload = {
       campusId: form.campusId === '' ? null : form.campusId,
+      schoolWide: form.campusId === '' && canManageSchool(),
       title: form.title,
       content: form.content,
       highlight: form.highlight,
@@ -149,6 +151,9 @@ async function handleSave() {
 }
 
 defineExpose({ openCreate, openEdit })
+function canManageSchool() {
+  return useUserStore().can('announcement.manage.school')
+}
 </script>
 
 <template>
@@ -166,7 +171,7 @@ defineExpose({ openCreate, openEdit })
       <el-form-item label="校区">
         <el-select
           v-model="form.campusId"
-          placeholder="全校公告"
+          :placeholder="canManageSchool() ? '全校公告' : '本校区公告'"
           clearable
           :value-on-clear="''"
           style="width: 260px"

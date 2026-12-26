@@ -55,7 +55,7 @@ public class BannerService {
                 continue;
             }
             // 校区（P3b）：全校横幅（campus_id IS NULL）+ 本人校区横幅
-            if (myCampus != null && b.getCampusId() != null && !myCampus.equals(b.getCampusId())) {
+            if (b.getCampusId() != null && !myCampus.equals(b.getCampusId())) {
                 continue;
             }
             visible.add(b);
@@ -69,8 +69,11 @@ public class BannerService {
 
     /** 后台列表：全部（含未启用），sort asc、id asc。 */
     public List<BannerVO> adminList() {
-        requireManage();
+        var actor = requireManage();
         LambdaQueryWrapper<Banner> qw = new LambdaQueryWrapper<>();
+        if (!campusScope.canCross(actor, PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL)) {
+            qw.eq(Banner::getCampusId, campusScope.requireOwnCampusId(actor));
+        }
         qw.orderByAsc(Banner::getSort).orderByAsc(Banner::getId);
         return toVOList(bannerMapper.selectList(qw));
     }
@@ -79,7 +82,7 @@ public class BannerService {
     @Audit(action = "banner.create", targetType = "banner")
     @Transactional
     public BannerVO create(BannerUpsertRequest req) {
-        requireManage();
+        var actor = requireManage();
 
         String title = requireTitle(req == null ? null : req.getTitle());
         String imageUrl = requireImageUrl(req == null ? null : req.getImageUrl());
@@ -93,7 +96,7 @@ public class BannerService {
         b.setEnabled(req.getEnabled() == null || req.getEnabled());
         b.setStartAt(req.getStartAt());
         b.setEndAt(req.getEndAt());
-        b.setCampusId(req.getCampusId());
+        b.setCampusId(campusScope.resolve(actor, req.getCampusId(), PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL));
         requireValidWindow(b.getStartAt(), b.getEndAt());
         bannerMapper.insert(b);
         return toVO(bannerMapper.selectById(b.getId()));
@@ -103,10 +106,13 @@ public class BannerService {
     @Audit(action = "banner.update", targetType = "banner", idArg = 0)
     @Transactional
     public BannerVO update(Long id, BannerUpsertRequest req) {
-        requireManage();
+        var actor = requireManage();
         Banner b = bannerMapper.selectById(id);
         if (b == null) {
             throw new ResourceNotFoundException("横幅不存在: id=" + id);
+        }
+        if (!campusScope.withinCampus(actor, b.getCampusId(), PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL)) {
+            throw new org.springframework.security.access.AccessDeniedException("无权管理该横幅");
         }
         AuditContext.before(b);
         if (req.getTitle() != null) {
@@ -128,8 +134,13 @@ public class BannerService {
         // 后台编辑弹窗始终提交完整字段，因此不会误清其它字段的时间窗。
         b.setStartAt(req.getStartAt());
         b.setEndAt(req.getEndAt());
-        if (req.getCampusId() != null) {
-            b.setCampusId(req.getCampusId());
+        if (req.getCampusId() != null || Boolean.TRUE.equals(req.getSchoolWide())) {
+            if (Boolean.TRUE.equals(req.getSchoolWide())
+                    && !campusScope.canCross(actor, PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL)) {
+                throw new org.springframework.security.access.AccessDeniedException("无权发布全校横幅");
+            }
+            Long campusId = Boolean.TRUE.equals(req.getSchoolWide()) ? null : req.getCampusId();
+            b.setCampusId(campusScope.resolve(actor, campusId, PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL));
         }
         requireValidWindow(b.getStartAt(), b.getEndAt());
         bannerMapper.updateById(b);
@@ -140,10 +151,13 @@ public class BannerService {
     @Audit(action = "banner.delete", targetType = "banner", idArg = 0)
     @Transactional
     public void delete(Long id) {
-        requireManage();
+        var actor = requireManage();
         Banner b = bannerMapper.selectById(id);
         if (b == null) {
             throw new ResourceNotFoundException("横幅不存在: id=" + id);
+        }
+        if (!campusScope.withinCampus(actor, b.getCampusId(), PermKeys.ANNOUNCEMENT_MANAGE_SCHOOL)) {
+            throw new org.springframework.security.access.AccessDeniedException("无权管理该横幅");
         }
         AuditContext.before(b);
         bannerMapper.deleteById(id);
@@ -153,8 +167,8 @@ public class BannerService {
     // 内部
     // ------------------------------------------------------------------
 
-    private void requireManage() {
-        PermissionService.require(PermKeys.BANNER_MANAGE, "仅教师或管理员可管理横幅");
+    private com.ojtime.web.auth.CurrentUser requireManage() {
+        return PermissionService.require(PermKeys.BANNER_MANAGE, "仅教师或管理员可管理横幅");
     }
 
     private static String requireTitle(String raw) {
@@ -224,6 +238,7 @@ public class BannerService {
     private static BannerVO toVO(Banner b) {
         BannerVO vo = new BannerVO();
         vo.setId(b.getId());
+        vo.setCampusId(b.getCampusId());
         vo.setTitle(b.getTitle());
         vo.setImageUrl(b.getImageUrl());
         vo.setLinkUrl(b.getLinkUrl());

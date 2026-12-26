@@ -5,6 +5,7 @@ import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
+import com.ojtime.web.clazz.CampusScope;
 import com.ojtime.web.clazz.entity.ClazzMember;
 import com.ojtime.web.clazz.mapper.ClazzMemberMapper;
 import com.ojtime.web.common.ResourceNotFoundException;
@@ -30,6 +31,7 @@ import java.util.List;
 @Component
 class ContestValidator {
 
+    private final CampusScope campusScope;
     private final ContestMapper contestMapper;
     private final ContestParticipantMapper participantMapper;
     private final ClazzMemberMapper clazzMemberMapper;
@@ -42,7 +44,8 @@ class ContestValidator {
                      ClazzMemberMapper clazzMemberMapper,
                      ContestProblemMapper contestProblemMapper,
                      ContestClazzMapper contestClazzMapper,
-                     com.ojtime.web.role.RoleService roleService) {
+                     com.ojtime.web.role.RoleService roleService, CampusScope campusScope) {
+        this.campusScope = campusScope;
         this.contestClazzMapper = contestClazzMapper;
         this.roleService = roleService;
         this.contestMapper = contestMapper;
@@ -88,16 +91,25 @@ class ContestValidator {
             return false;
         }
         if (PermissionService.viewStaff(cu, PermKeys.CONTEST_VIEW_STAFF)) {
+            return java.util.Objects.equals(contest.getOwnerId(), cu.id())
+                    || campusScope.withinCampus(cu, contest.getCampusId(), PermKeys.CONTEST_VIEW_SCHOOL);
+        }
+        if (Boolean.TRUE.equals(contest.getIsPublic()) && "public".equals(contest.getAudience())) {
             return true;
         }
-        if (Boolean.TRUE.equals(contest.getIsPublic())) {
-            return true;
-        }
-        return cu != null && isEligible(contest, cu.id());
+        if (cu == null) return false;
+        return switch (contest.getAudience()) {
+            case "school" -> true;
+            case "campus" -> contest.getCampusId() != null
+                    && contest.getCampusId().equals(campusScope.campusIdOf(cu));
+            case "clazz" -> isEligible(contest, cu.id());
+            default -> false;
+        };
     }
 
     void assertCanWrite(Contest contest, CurrentUser cu) {
-        if (PermissionService.has(cu, PermKeys.CONTEST_EDIT_ANY)) {
+        if (PermissionService.has(cu, PermKeys.CONTEST_EDIT_ANY)
+                && campusScope.withinCampus(cu, contest.getCampusId(), PermKeys.CONTEST_EDIT_SCHOOL)) {
             return;
         }
         if (contest.getOwnerId() != null && contest.getOwnerId().equals(cu.id())
@@ -193,6 +205,9 @@ class ContestValidator {
         CurrentUser cu = AuthUtils.requireUser();
         Contest contest = requireContest(contestId);
 
+        if (!isVisibleTo(contest, cu)) {
+            throw new ResourceNotFoundException("比赛不存在: id=" + contestId);
+        }
         if (!problemInContest(contestId, problemId)) {
             throw new IllegalArgumentException("该题目不属于此比赛: contest=" + contestId + " problem=" + problemId);
         }

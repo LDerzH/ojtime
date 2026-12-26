@@ -34,6 +34,7 @@ public class ContestDetailVO {
     private OffsetDateTime lockAt;
 
     private Boolean isPublic;
+    private String audience;
 
     private Boolean allowRegister;
 

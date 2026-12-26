@@ -8,11 +8,11 @@ import type { PromotionPlanVO } from '@/types/api'
  */
 
 /** 预览升年级计划（只读；仅管理员） */
-export function getGradePromotionPreview() {
-  return request.get<unknown, PromotionPlanVO>('/admin/grade-promotion/preview')
+export function getGradePromotionPreview(campusId: number) {
+  return request.get<unknown, PromotionPlanVO>('/admin/grade-promotion/preview', { params: { campusId } })
 }
 
 /** 执行升年级（单事务；仅管理员；存在阻断项时后端 400） */
-export function applyGradePromotion() {
-  return request.post<unknown, PromotionPlanVO>('/admin/grade-promotion/apply')
+export function applyGradePromotion(campusId: number) {
+  return request.post<unknown, PromotionPlanVO>('/admin/grade-promotion/apply', undefined, { params: { campusId } })
 }

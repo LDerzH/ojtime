@@ -357,20 +357,14 @@ public final class RolePermissions {
     }
 
     /**
-     * 权限点集合是否具备「管理员专属」能力 = 与 {@link #ADMIN_ONLY} 有交集。
+     * 站点管理员判定，用于需要站点级管理身份的旧入口。
      *
      * @param permissions 有效权限点集合（可为 null）
      */
     public static boolean isAdmin(Set<String> permissions) {
-        if (permissions == null || permissions.isEmpty()) {
-            return false;
-        }
-        for (String p : permissions) {
-            if (ADMIN_ONLY.contains(p)) {
-                return true;
-            }
-        }
-        return false;
+        return permissions != null && (permissions.contains(PermKeys.IDENTITY_ADMIN)
+                || permissions.contains(PermKeys.ROLE_MANAGE)
+                || permissions.contains(PermKeys.SYSTEM_SETTING));
     }
 
     /**

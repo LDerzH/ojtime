@@ -29,6 +29,9 @@ public class AuditLog {
     /** 操作人 user id；null = 系统 / 匿名。 */
     private Long actorId;
 
+    /** 记录时操作人所属校区。 */
+    private Long campusId;
+
     /** 操作人用户名（冗余，便于展示）。 */
     private String actorName;
 

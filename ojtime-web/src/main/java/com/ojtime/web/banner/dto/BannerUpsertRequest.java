@@ -15,6 +15,7 @@ public class BannerUpsertRequest {
     /** 标题（≤128 字符） */
     /** 校区 id（可选；NULL = 全校可见） */
     private Long campusId;
+    private Boolean schoolWide;
 
     private String title;
 

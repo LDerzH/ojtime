@@ -3,7 +3,6 @@ package com.ojtime.web.contest;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
-import com.ojtime.web.auth.perm.RolePermissions;
 import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.config.StorageProperties;
 import com.ojtime.web.contest.dto.ContestAnnouncementVO;
@@ -16,7 +15,6 @@ import com.ojtime.web.contest.mapper.ContestFileMapper;
 import com.ojtime.web.contest.mapper.ContestMapper;
 import com.ojtime.web.forcenotice.ForceNoticeService;
 import com.ojtime.web.forcenotice.dto.ForceNoticeCreateRequest;
-import com.ojtime.web.role.RolePermissionResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -55,7 +53,6 @@ public class ContestAnnouncementService {
     private final ForceNoticeService forceNoticeService;
     private final StorageProperties storage;
     private final JdbcTemplate jdbcTemplate;
-    private final RolePermissionResolver roleService;
     /** 比赛可见性/参赛资格判定（公告与文件权限复用） */
     private final ContestValidator contestValidator;
 
@@ -65,7 +62,6 @@ public class ContestAnnouncementService {
                                       ForceNoticeService forceNoticeService,
                                       StorageProperties storage,
                                       JdbcTemplate jdbcTemplate,
-                                      RolePermissionResolver roleService,
                                       ContestValidator contestValidator) {
         this.annMapper = annMapper;
         this.fileMapper = fileMapper;
@@ -73,7 +69,6 @@ public class ContestAnnouncementService {
         this.forceNoticeService = forceNoticeService;
         this.storage = storage;
         this.jdbcTemplate = jdbcTemplate;
-        this.roleService = roleService;
         this.contestValidator = contestValidator;
     }
 
@@ -293,12 +288,12 @@ public class ContestAnnouncementService {
         boolean eligible = contestValidator.isEligible(c, cu == null ? null : cu.id());
         boolean running = c.getEndAt() == null
                 || java.time.OffsetDateTime.now().isBefore(c.getEndAt());
-        if (staff) {
+        if (staff && contestValidator.isVisibleTo(c, cu)) {
             return c;
         }
         if (running) {
             // 比赛未结束：仅参赛者
-            if (eligible) {
+            if (eligible && contestValidator.isVisibleTo(c, cu)) {
                 return c;
             }
             throw new ResourceNotFoundException("比赛不存在");
@@ -313,11 +308,7 @@ public class ContestAnnouncementService {
     /** 管理权限：站点管理员，或该比赛的负责人。 */
     private void requireManager(Contest c) {
         CurrentUser me = AuthUtils.requireUser();
-        boolean admin = roleService.isOwner(me.id()) || RolePermissions.isAdmin(me.permissions());
-        boolean isOwner = c.getOwnerId() != null && Objects.equals(c.getOwnerId(), me.id());
-        if (!admin && !isOwner) {
-            throw new AccessDeniedException("只有管理员或该比赛负责人可以操作");
-        }
+        contestValidator.assertCanWrite(c, me);
     }
 
     private Map<Long, String> userNames(List<Long> ids) {

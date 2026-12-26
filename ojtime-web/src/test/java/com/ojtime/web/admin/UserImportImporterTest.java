@@ -50,7 +50,7 @@ class UserImportImporterTest {
         gradeService = mock(GradeService.class);
         clazzService = mock(ClazzService.class);
         realnameService = mock(RealnameService.class);
-        importer = new UserImportImporter(userMapper, passwordEncoder, gradeService, clazzService, realnameService, mock(com.ojtime.web.campus.CampusService.class));
+        importer = new UserImportImporter(userMapper, passwordEncoder, gradeService, clazzService, realnameService, mock(com.ojtime.web.campus.CampusService.class), mock(com.ojtime.web.clazz.CampusScope.class));
 
         when(passwordEncoder.encode(anyString())).thenReturn("H");
         when(userMapper.insertIgnore(anyString(), anyString(), any(), any(), any(), anyInt(), anyBoolean(), anyBoolean()))
