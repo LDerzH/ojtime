@@ -58,6 +58,7 @@ public class RealnameGateFilter extends OncePerRequestFilter {
     /** 待审核追加白名单（题目浏览 / 标签 / 提交与记录 / 公告）。 */
     private static final String[] PENDING_PREFIXES = {
             "/api/records",        // 提交代码 + 看自己的记录（任意方法）
+            "/api/studio",         // 与题目自测同门槛的练习调试
             "/api/announcements",  // 站长明确：待审能看公告
     };
 
