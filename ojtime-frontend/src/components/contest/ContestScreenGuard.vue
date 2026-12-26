@@ -26,6 +26,8 @@ let channel: BroadcastChannel | null = null
 let hideTimer: ReturnType<typeof setTimeout> | null = null
 let pendingLogId: number | null = null
 let leftAt = 0
+let pendingExitFsLogId: number | null = null
+let exitFsAt = 0
 let lastOtherTabVisibleAt = 0
 let lastExitReportAt = 0
 
@@ -71,10 +73,25 @@ async function fetchInitialCount() {
 
 async function reportLeave(eventType: 'hidden' | 'blur' | 'exit_fullscreen') {
   if (!active.value) return
-  if (pendingLogId != null) return
   const now = Date.now()
-  if (eventType === 'exit_fullscreen' && now - lastExitReportAt < 2000) return
-  if (eventType === 'exit_fullscreen') lastExitReportAt = now
+  if (eventType === 'exit_fullscreen') {
+    if (pendingExitFsLogId != null || now - lastExitReportAt < 2000) return
+    lastExitReportAt = now
+    exitFsAt = now
+    try {
+      const res = await reportContestScreenSwitch(props.contestId, {
+        eventType,
+        problemPid: props.problemPid,
+      })
+      count.value = res.totalCount
+      pendingExitFsLogId = res.logId
+      ElMessage.warning(`检测到退出全屏，已记录切屏（累计 ${count.value} 次）`)
+    } catch {
+      // ignore
+    }
+    return
+  }
+  if (pendingLogId != null || pendingExitFsLogId != null) return
   leftAt = now
   try {
     const res = await reportContestScreenSwitch(props.contestId, {
@@ -83,10 +100,19 @@ async function reportLeave(eventType: 'hidden' | 'blur' | 'exit_fullscreen') {
     })
     count.value = res.totalCount
     pendingLogId = res.logId
-    if (eventType === 'exit_fullscreen') {
-      ElMessage.warning(`检测到退出全屏，已记录切屏（累计 ${count.value} 次）`)
-      pendingLogId = null
-    }
+  } catch {
+    // ignore
+  }
+}
+
+async function reportFullscreenReturn() {
+  if (pendingExitFsLogId == null || !active.value) return
+  const logId = pendingExitFsLogId
+  const durationMs = Math.max(0, Date.now() - exitFsAt)
+  pendingExitFsLogId = null
+  try {
+    const res = await reportContestScreenSwitch(props.contestId, { logId, durationMs })
+    count.value = res.totalCount
   } catch {
     // ignore
   }
@@ -109,7 +135,7 @@ async function reportReturn() {
 }
 
 function scheduleLeave(eventType: 'hidden' | 'blur') {
-  if (!active.value || pendingLogId != null || hideTimer != null) return
+  if (!active.value || !isFullscreen.value || pendingLogId != null || pendingExitFsLogId != null || hideTimer != null) return
   const hiddenAt = Date.now()
   hideTimer = setTimeout(() => {
     hideTimer = null
@@ -142,6 +168,7 @@ function onFullscreenChange() {
     hasEnteredFullscreen.value = true
     fullscreenFailed.value = false
     broadcastVisible()
+    void reportFullscreenReturn()
   } else if (prevFs && hasEnteredFullscreen.value && active.value) {
     void reportLeave('exit_fullscreen')
   }
@@ -154,6 +181,7 @@ async function enterFullscreen() {
     isFullscreen.value = true
     hasEnteredFullscreen.value = true
     broadcastVisible()
+    void reportFullscreenReturn()
   } catch {
     fullscreenFailed.value = true
   }
