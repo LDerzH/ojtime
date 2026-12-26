@@ -55,7 +55,7 @@ public class BannerService {
                 continue;
             }
             // 校区（P3b）：全校横幅（campus_id IS NULL）+ 本人校区横幅
-            if (b.getCampusId() != null && !myCampus.equals(b.getCampusId())) {
+            if (b.getCampusId() != null && !b.getCampusId().equals(myCampus)) {
                 continue;
             }
             visible.add(b);

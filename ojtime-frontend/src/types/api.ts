@@ -31,6 +31,7 @@ export interface UserInfo {
   realnameStatus?: number | null
   /** 用户年级 id（阶段49，引用 grade；可空） */
   gradeId?: number | null
+  campusId?: number | null
   school?: string | null
   /** 个性签名（151，≤140 字；可空） */
   signature?: string | null
@@ -2644,6 +2645,7 @@ export interface UserImportRowVO {
   grade: string | null
   /** 班级名（阶段50，可选） */
   clazz?: string | null
+  campus?: string | null
   school: string | null
   /** 明文密码（留空表示将用默认密码） */
   password: string

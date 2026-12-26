@@ -580,6 +580,7 @@ public class AuthService {
         vo.setRealname(user.getRealname());
         vo.setRealnameStatus(user.getRealnameStatus() == null ? 0 : user.getRealnameStatus());
         vo.setGradeId(user.getGradeId());
+        vo.setCampusId(user.getCampusId());
         vo.setSchool(user.getSchool());
         // 151 个性签名
         vo.setSignature(user.getSignature());

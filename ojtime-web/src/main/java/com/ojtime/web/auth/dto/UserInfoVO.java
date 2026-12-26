@@ -40,6 +40,8 @@ public class UserInfoVO {
     /** 用户年级 id（阶段49，引用 grade；可空） */
     private Long gradeId;
 
+    private Long campusId;
+
     private String school;
 
     /** 个性签名（151，≤140 字；可空） */

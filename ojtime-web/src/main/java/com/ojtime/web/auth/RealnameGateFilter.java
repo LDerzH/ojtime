@@ -151,7 +151,7 @@ public class RealnameGateFilter extends OncePerRequestFilter {
         if (status == RealnameStatus.APPROVED) {
             return true;
         }
-        if (underAny(path, BASE_PREFIXES)) {
+        if (underAny(path, BASE_PREFIXES) || (isGet(method) && "/api/campuses".equals(path))) {
             return true;
         }
         // 157 云剪贴板：公开条目匿名即可读，已登录未实名者打开发来的公开剪贴板链接也不应被拦。

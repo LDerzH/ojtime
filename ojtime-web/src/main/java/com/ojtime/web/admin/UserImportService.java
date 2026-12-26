@@ -23,7 +23,7 @@ import java.util.List;
  *   <li>{@link #importCsv(String)} / {@link #importRows(List)} 只导入校验通过的行。</li>
  * </ol>
  *
- * <p><b>CSV 列</b>（阶段50 起）：{@code username,email,password,realname,grade,clazz}。</p>
+ * <p><b>CSV 列</b>（阶段50 起）：{@code username,email,password,realname,grade,clazz,campus}。</p>
  * <ul>
  *   <li>{@code username} —— <b>必填</b>（规则同注册：3~32 位字母 / 数字 / 下划线）；</li>
  *   <li>{@code email} —— <b>必填</b>（与注册完全一致：格式校验 + 唯一，<b>大小写不敏感</b>；落库 trim + 小写）；</li>
@@ -131,6 +131,7 @@ public class UserImportService {
                 rr.password = r.getPassword();
                 rr.grade = r.getGrade();
                 rr.clazz = r.getClazz();
+                rr.campus = r.getCampus();
                 rr.school = r.getSchool();
                 // 已废弃列 permission / roles：即使请求体里带了也忽略（不再参与导入）
                 raw.add(rr);
@@ -155,10 +156,10 @@ public class UserImportService {
         String content = "\uFEFF"
                 + "username,email,password,realname,grade,clazz,campus\n"
                 + "# 说明：密码留空则使用默认密码 " + DEFAULT_PASSWORD + "（建议首次登录后修改）\n"
-                + "# campus 填校区名（如 河间校区），留空则不指定校区；grade/clazz 需属于该校区\n"
+                + "# campus 填校区名（如 河间校区）；校级账号指定年级或班级时，多校区下必须填写校区\n"
                 + "# 用户名规则：3~32 位字母 / 数字 / 下划线\n"
                 + "# 邮箱必填、全站唯一（大小写不敏感）；realname / grade / clazz 可选\n"
-                + "# realname 非空且 grade 能匹配到年级字典 → 视为已实名；grade / clazz 匹配不上会被忽略\n"
+                + "# realname 非空且 grade 能匹配到年级字典 → 视为已实名；grade / clazz 需与校区一致\n"
                 + "# 表头顺序随意、大小写不敏感；旧列 school 已弃用（出现会被忽略）\n"
                 + "# 以下 # 开头的示例行导入时会被自动忽略，可直接删掉后填写真实数据\n"
                 + "# zhangsan,zhangsan@example.com,,张三,高一,高一A班,河间校区\n"

@@ -33,30 +33,30 @@ import java.util.List;
  *
  * <p><b>模板结构</b>：</p>
  * <ul>
- *   <li>Sheet1「用户导入」：第 1 行为表头 {@code username,email,password,realname,grade,clazz}（英文列名，
+ *   <li>Sheet1「用户导入」：第 1 行为表头 {@code username,email,password,realname,grade,clazz,campus}（英文列名，
  *       与解析口径一致）；第 2~3 行为 2 行示例数据；数据区全部细边框；密码列表头带批注；冻结首行。</li>
  *   <li>Sheet2「填写说明」：逐条说明填写规则（替代原 CSV 的 {@code #} 注释）。</li>
  * </ul>
  *
  * <p><b>上传解析</b>：{@link #readRecords(byte[])} 把 xlsx 第一个工作表读成与
  * {@link CsvSupport} 相同的 {@code Record} 列表（表头 + 数据行），从而复用同一套列名匹配 /
- * 校验 / 导入逻辑（6 列口径、邮箱必填唯一、默认密码 123456 完全一致）。</p>
+ * 校验 / 导入逻辑（校区、邮箱及默认密码规则完全一致）。</p>
  *
  * <p>无状态、纯工具类；不写库、不做权限校验（由调用方 service 负责）。</p>
  */
 public final class XlsxSupport {
 
     /** 模板表头（英文列名，与解析口径一致；解析时大小写不敏感、顺序随意）。 */
-    public static final String[] HEADER = {"username", "email", "password", "realname", "grade", "clazz"};
+    public static final String[] HEADER = {"username", "email", "password", "realname", "grade", "clazz", "campus"};
 
     /** 示例数据：2 行（明确提示需删除后再填真实数据）。 */
     private static final String[][] DEMO_ROWS = {
-            {"zhangsan", "zhangsan@example.com", "", "张三", "高一", "高一A班"},
-            {"lisi", "lisi@example.com", "", "李四", "高一", "高一A班"},
+            {"zhangsan", "zhangsan@example.com", "", "张三", "高一", "高一A班", "河间校区"},
+            {"lisi", "lisi@example.com", "", "李四", "高一", "高一A班", "河间校区"},
     };
 
-    /** 列宽（字符数）：用户名 18 / 邮箱 28 / 密码 16 / 姓名 12 / 年级 10 / 班级 14。 */
-    private static final int[] COL_WIDTHS = {18, 28, 16, 12, 10, 14};
+    /** 列宽（字符数）：用户名 18 / 邮箱 28 / 密码 16 / 姓名 12 / 年级 10 / 班级 14 / 校区 18。 */
+    private static final int[] COL_WIDTHS = {18, 28, 16, 12, 10, 14, 18};
 
     private XlsxSupport() {
     }
@@ -119,9 +119,9 @@ public final class XlsxSupport {
                     "5. 密码 password：可留空；留空则使用默认密码 123456（建议学生首次登录后修改）。",
                     "6. 真实姓名 realname：可选。",
                     "7. 年级 grade：可选，需与站点「年级字典」中的年级名一致。",
-                    "8. 班级 clazz：可选，需与已有教学班名称一致。",
+                    "8. 班级 clazz：可选，需与所填校区及年级的教学班名称一致。",
                     "9. 实名认定：realname 非空且 grade 能匹配到年级字典 → 视为已实名；clazz 能匹配则一并加入该班。",
-                    "10. 年级 / 班级匹配不上时会被忽略（当空），不影响该行导入，结果会给出提示。",
+                    "10. 校区 campus：填写校区名称。校级账号在多校区站点填写年级或班级时，需指定校区。",
                     "11. 请勿修改第 1 行表头的列名，否则无法识别（列顺序随意、大小写不敏感）。",
                     "12. 填写完成后保存为 .xlsx 直接上传即可；若另存为 CSV 也支持上传。",
             };

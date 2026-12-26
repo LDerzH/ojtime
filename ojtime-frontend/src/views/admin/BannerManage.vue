@@ -257,6 +257,11 @@ onMounted(() => {
   load()
   loadCampuses()
 })
+function allowedCampuses() {
+  const ownCampus = useUserStore().userInfo?.campusId
+  return canManageSchool() ? campuses.value : campuses.value.filter(campus => campus.id === ownCampus)
+}
+
 function canManageSchool() {
   return useUserStore().can('announcement.manage.school')
 }
@@ -380,8 +385,8 @@ function canManageSchool() {
             :value-on-clear="''"
             style="width: 260px"
           >
-            <el-option label="全校（所有校区）" value="" />
-            <el-option v-for="c in campuses" :key="c.id" :label="c.name" :value="c.id" />
+            <el-option v-if="canManageSchool()" label="全校（所有校区）" value="" />
+            <el-option v-for="c in allowedCampuses()" :key="c.id" :label="c.name" :value="c.id" />
           </el-select>
           <span class="hint-inline" style="margin-left: 8px">
             留空 = 全校可见；选具体校区 = 只在该校区展示

@@ -402,8 +402,8 @@ public class ContestService {
         String kind = ContestSupport.normalizeKind(req.getKind());
         String rule = ContestSupport.normalizeRule(req.getRule());
         boolean homework = "homework".equals(kind);
-        List<Long> classIds = resolveClazzIds(req.getClazzId(), req.getClazzIds());
-        List<Long> students = validateNewHomeworkAudience(homework, req.getHomeworkAudience(), classIds, req.getParticipantIds());
+        List<Long> classIds = resolveClazzIds(cu, req.getClazzId(), req.getClazzIds());
+        List<Long> students = validateNewHomeworkAudience(cu, homework, req.getHomeworkAudience(), classIds, req.getParticipantIds());
 
         Contest contest = new Contest();
         contest.setTitle(title);
@@ -470,7 +470,7 @@ public class ContestService {
         }
         contest.setKind(kind);
         boolean classChange = req.getClazzIds() != null || req.getClazzId() != null;
-        List<Long> classIds = classChange ? resolveClazzIds(req.getClazzId(), req.getClazzIds())
+        List<Long> classIds = classChange ? resolveClazzIds(cu, req.getClazzId(), req.getClazzIds())
                 : clazzIdsOf(id, contest.getClazzId());
         if (converting) {
             if (!Contest.HOMEWORK_BY_CLASS.equals(homeworkAudience(req.getHomeworkAudience()))) {
@@ -520,7 +520,7 @@ public class ContestService {
             contest.setAllowLateSubmit(req.getAllowLateSubmit());
         }
         if (req.getClazzId() != null) {
-            contest.setClazzId(resolveClazzId(req.getClazzId()));
+            contest.setClazzId(resolveClazzId(cu, req.getClazzId()));
         }
         boolean clearLegacyClass = contest.getClazzId() != null
                 && (contest.getHomeworkAudience() != null || (req.getClazzIds() != null && req.getClazzId() == null));
@@ -620,9 +620,11 @@ public class ContestService {
 
         List<Long> ids = userIds == null ? List.of() : userIds.stream().distinct().toList();
         for (Long uid : ids) {
-            if (uid == null || userMapper.selectById(uid) == null) {
+            User target = uid == null ? null : userMapper.selectById(uid);
+            if (target == null) {
                 throw new IllegalArgumentException("用户不存在: id=" + uid);
             }
+            requireParticipantCampus(cu, target);
             addParticipantQuietly(id, uid);
         }
         return listParticipants(id);
@@ -955,7 +957,7 @@ public class ContestService {
     }
 
     /** 校验班级存在并返回 id（为 null 时返回 null）。 */
-    private Long resolveClazzId(Long clazzId) {
+    private Long resolveClazzId(CurrentUser actor, Long clazzId) {
         if (clazzId == null) {
             return null;
         }
@@ -963,19 +965,22 @@ public class ContestService {
         if (c == null || Boolean.TRUE.equals(c.getDeleted())) {
             throw new ResourceNotFoundException("班级不存在: id=" + clazzId);
         }
+        if (!campusScope.withinCampus(actor, c.getCampusId(), PermKeys.CONTEST_EDIT_SCHOOL)) {
+            throw new AccessDeniedException("无权指定其他校区的教学班");
+        }
         return clazzId;
     }
 
     /** 合并 clazzId（单值、兼容）与 clazzIds（多值）→ 去重后的班级 id 列表（逐个校验存在）。 */
-    private List<Long> resolveClazzIds(Long clazzId, List<Long> clazzIds) {
+    private List<Long> resolveClazzIds(CurrentUser actor, Long clazzId, List<Long> clazzIds) {
         java.util.LinkedHashSet<Long> set = new java.util.LinkedHashSet<>();
         if (clazzId != null) {
-            set.add(resolveClazzId(clazzId));
+            set.add(resolveClazzId(actor, clazzId));
         }
         if (clazzIds != null) {
             for (Long cid : clazzIds) {
                 if (cid != null) {
-                    set.add(resolveClazzId(cid));
+                    set.add(resolveClazzId(actor, cid));
                 }
             }
         }
@@ -995,7 +1000,8 @@ public class ContestService {
         throw new IllegalArgumentException("无效的作业布置方式");
     }
 
-    private List<Long> validateNewHomeworkAudience(boolean homework, String audience, List<Long> classes, List<Long> participantIds) {
+    private List<Long> validateNewHomeworkAudience(CurrentUser actor, boolean homework, String audience,
+                                                   List<Long> classes, List<Long> participantIds) {
         List<Long> students = participantIds == null ? List.of() : participantIds.stream().distinct().toList();
         if (!homework) {
             if (audience != null || !students.isEmpty()) throw new IllegalArgumentException("比赛无需设置作业布置方式");
@@ -1010,11 +1016,21 @@ public class ContestService {
         if (!classes.isEmpty() || students.isEmpty()) {
             throw new IllegalArgumentException("按学生布置时请至少选择一位学生");
         }
-        if (students.stream().anyMatch(id -> id == null || id <= 0)
-                || userMapper.selectBatchIds(students).size() != students.size()) {
+        if (students.stream().anyMatch(id -> id == null || id <= 0)) {
             throw new IllegalArgumentException("指定学生名单中有不存在的用户");
         }
+        List<User> targets = userMapper.selectBatchIds(students);
+        if (targets.size() != students.size()) {
+            throw new IllegalArgumentException("指定学生名单中有不存在的用户");
+        }
+        targets.forEach(target -> requireParticipantCampus(actor, target));
         return students;
+    }
+
+    private void requireParticipantCampus(CurrentUser actor, User target) {
+        if (!campusScope.withinCampus(actor, target.getCampusId(), PermKeys.CONTEST_EDIT_SCHOOL)) {
+            throw new AccessDeniedException("无权指定其他校区的用户");
+        }
     }
 
     /** 全量覆盖某比赛的关联班级。 */

@@ -156,7 +156,7 @@ defineExpose({ open })
     <!-- 步骤 1：下载模板 + 选择文件/粘贴 -->
     <div class="import-steps">
       <el-button :icon="Upload" @click="downloadTemplate">下载 Excel 模板</el-button>
-      <span class="muted">模板表头：username,email,password,realname,grade,clazz</span>
+      <span class="muted">模板表头：username,email,password,realname,grade,clazz,campus</span>
     </div>
 
     <el-radio-group v-model="mode" class="import-mode" @change="preview = null; result = null">
@@ -183,7 +183,7 @@ defineExpose({ open })
       v-model="text"
       type="textarea"
       :rows="8"
-      placeholder="username,email,password,realname,grade,clazz&#10;zhangsan,zhangsan@example.com,,张三,高一,高一A班"
+      placeholder="username,email,password,realname,grade,clazz,campus&#10;zhangsan,zhangsan@example.com,,张三,高一,高一A班,河间校区"
       class="import-textarea"
     />
 
@@ -218,9 +218,9 @@ defineExpose({ open })
           <span v-else class="muted">—</span>
         </template>
       </el-table-column>
-      <el-table-column label="年级/班级" min-width="120">
+      <el-table-column label="校区 / 年级 / 班级" min-width="160">
         <template #default="{ row }">
-          <span v-if="row.grade || row.clazz">{{ [row.grade, row.clazz].filter(Boolean).join(' / ') }}</span>
+          <span v-if="row.campus || row.grade || row.clazz">{{ [row.campus, row.grade, row.clazz].filter(Boolean).join(' / ') }}</span>
           <span v-else class="muted">—</span>
         </template>
       </el-table-column>

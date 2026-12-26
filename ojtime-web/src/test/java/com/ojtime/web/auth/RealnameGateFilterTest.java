@@ -55,6 +55,15 @@ class RealnameGateFilterTest {
     }
 
     @Test
+    void 实名申请可以读取校区选项() {
+        assertTrue(get(UNSUBMITTED, "/api/campuses"));
+        assertTrue(get(REJECTED, "/api/campuses"));
+        assertTrue(get(PENDING, "/api/campuses"));
+        assertFalse(post(UNSUBMITTED, "/api/campuses"));
+        assertFalse(get(UNSUBMITTED, "/api/admin/campuses"));
+    }
+
+    @Test
     void 未提交_拦截其他() {
         assertFalse(get(UNSUBMITTED, "/api/problems"));
         assertFalse(get(UNSUBMITTED, "/api/records"));

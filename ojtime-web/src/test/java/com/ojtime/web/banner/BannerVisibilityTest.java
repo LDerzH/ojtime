@@ -1,13 +1,20 @@
 package com.ojtime.web.banner;
 
 import com.ojtime.web.banner.entity.Banner;
+import com.ojtime.web.banner.mapper.BannerMapper;
+import com.ojtime.web.clazz.CampusScope;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * 横幅时间窗可见性测试（阶段63）。
@@ -27,6 +34,22 @@ class BannerVisibilityTest {
         b.setStartAt(startAt);
         b.setEndAt(endAt);
         return b;
+    }
+
+    @Test
+    void viewerWithoutCampusOnlySeesSchoolWideBanners() {
+        BannerMapper mapper = mock(BannerMapper.class);
+        Banner global = banner(true, null, null);
+        global.setId(1L);
+        Banner campus = banner(true, null, null);
+        campus.setId(2L);
+        campus.setCampusId(10L);
+        when(mapper.selectList(any())).thenReturn(List.of(global, campus));
+
+        var visible = new BannerService(mapper, mock(CampusScope.class)).listEnabled();
+
+        assertEquals(1, visible.size());
+        assertEquals(1L, visible.getFirst().getId());
     }
 
     /** 边界1：enabled=false → 永不显示，与时间窗无关。 */

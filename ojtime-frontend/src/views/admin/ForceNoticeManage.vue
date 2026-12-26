@@ -51,13 +51,16 @@ async function loadClazzes() {
 }
 
 // ---------------- 校区选项（多校区改造 R6） ----------------
-const campusOptions = ref<{ id: number; name: string }[]>([])
+const campuses = ref<{ id: number; name: string }[]>([])
+const campusOptions = computed(() => canSendAll.value
+  ? campuses.value
+  : campuses.value.filter(campus => campus.id === userStore.userInfo?.campusId))
 
 async function loadCampuses() {
   try {
-    campusOptions.value = await listEnabledCampuses()
+    campuses.value = await listEnabledCampuses()
   } catch {
-    campusOptions.value = []
+    campuses.value = []
   }
 }
 
@@ -205,6 +208,7 @@ onMounted(() => {
         <el-form-item v-if="form.targetType === 'campus'" label="选择校区">
           <el-select
             v-model="form.targetIds"
+            multiple
             :loading="false"
             placeholder="选择校区（校区级账号只能选本校区）"
             style="width: 100%"
