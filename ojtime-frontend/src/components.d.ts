@@ -16,7 +16,6 @@ declare module 'vue' {
     AdminNavigation: typeof import('./components/layout/AdminNavigation.vue')['default']
     AdminTextPreview: typeof import('./components/admin/AdminTextPreview.vue')['default']
     AiChatCore: typeof import('./components/AiChatCore.vue')['default']
-    AiMakerCard: typeof import('./components/admin/AiMakerCard.vue')['default']
     AiSettingsSection: typeof import('./components/admin/AiSettingsSection.vue')['default']
     AiWidget: typeof import('./components/AiWidget.vue')['default']
     AlertSettingsCard: typeof import('./components/admin/AlertSettingsCard.vue')['default']

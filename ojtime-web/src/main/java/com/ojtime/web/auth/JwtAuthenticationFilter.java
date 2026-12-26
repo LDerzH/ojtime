@@ -59,9 +59,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             "/api/messages/threads",       // 私信会话列表（顶栏 15s 轮询，全局后台）
             "/api/messages/unread-count",  // 私信未读数
             "/api/admin/monitor",          // 运行监控快照（管理员后台轮询）
-            "/api/ai-task/",               // AI 造题任务状态轮询
-            "/api/admin/teacher-ai/",      // 教师 AI 配置/分析状态轮询
-            "/api/ai-maker/"               // AI 造题对话状态轮询
+            "/api/admin/teacher-ai/"       // 教师 AI 配置/分析状态轮询
     );
 
     private final JwtService jwtService;

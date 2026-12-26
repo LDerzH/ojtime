@@ -606,11 +606,9 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'AI 学情助手', perm: ['identity.teacher', 'identity.admin'] },
       },
       {
-        // AI 造题（172）：独立功能页，教师 / 管理员可见
+        // AI 造题（172）已于 2026-12-26 下线：旧链接重定向到首页（保留书签兼容）
         path: 'admin/ai-maker',
-        name: 'admin-ai-maker',
-        component: () => import('@/views/admin/AiMaker.vue'),
-        meta: { title: 'AI 造题', perm: ['identity.teacher', 'identity.admin'] },
+        redirect: '/dashboard',
       },
       {
         // 审计日志 + 审计告警 合并为「审计」页
@@ -701,7 +699,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'admin/user-360/:id', redirect: '/admin/users' },
       // —— 三大合并入口（Tab 聚合页） ——
       {
-        // AI 管理：AI 造题 / 训练AI授权 / AI 答疑配置
+        // AI 管理：AI 答疑配置（AI 造题已于 2026-12-26 下线）
         path: 'admin/ai-hub',
         name: 'admin-ai-hub',
         component: () => import('@/views/admin/AiHub.vue'),

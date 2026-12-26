@@ -209,16 +209,6 @@ export const featureModules: FeatureModule[] = [
     ],
   },
   {
-    id: 'ai-maker',
-    name: 'AI 造题',
-    features: [
-      { name: 'AI 造题会话', desc: '与 AI 对话生成题目', roles: '教师/管理员', frontend: '/admin/ai-maker', backend: 'POST/GET /api/ai-maker/session', related: 'ai_maker_session, ai_maker_message' },
-      { name: '会话定稿', desc: '将 AI 生成的题目定稿入库', roles: '教师/管理员', frontend: 'AI 造题页', backend: 'POST /api/ai-maker/session/:id/finalize', related: 'problem' },
-      { name: 'AI 造题任务', desc: '创建/查询造题任务', roles: '教师/管理员', backend: 'POST/GET /api/ai-task', related: 'ai_task' },
-      { name: 'AI 造题自动重试（watchdog 兜底）', desc: '造题 agent 漏接消息或忘记回包时，后端定时任务自动重试派发一次；超过 10 分钟仍无回复则标记为 stuck，避免前端一直卡在「AI 处理中」', roles: '系统（后台自动）', backend: 'AiMakerWatchdogJob（每 5 分钟）', related: 'ai_maker_session.retry_count, ai_maker_session.status=stuck' },
-    ],
-  },
-  {
     id: 'coin',
     name: '哇点与商城',
     features: [

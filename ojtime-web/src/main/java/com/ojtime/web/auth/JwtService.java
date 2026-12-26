@@ -57,32 +57,6 @@ public class JwtService {
     }
 
     /**
-     * 签发<b>短期</b> access token（172b：AI 造题「以提出者身份建题」场景）。
-     *
-     * <p>除<b>过期时间</b>外，其余 claims 与 {@link #generate(CurrentUser)} 完全一致
-     * （subject=userId、username、status）。用途：把 token 随 hook 消息传给造题 agent，
-     * 让 agent 以「提出需求的老师」身份调用建题/上传接口，从而题目 owner = 该老师。</p>
-     *
-     * <p>短时效（默认 30 分钟）用于降低泄露风险；该 token <b>不落库、不写日志</b>。</p>
-     *
-     * @param user    提出需求的用户（id/username/status 写入 claims）
-     * @param minutes 有效期（分钟）；小于等于 0 时回退到 30 分钟
-     * @return JWT 字符串
-     */
-    public String generateShortLived(CurrentUser user, long minutes) {
-        long effectiveMinutes = minutes > 0 ? minutes : 30L;
-        Date now = new Date();
-        return Jwts.builder()
-                .subject(String.valueOf(user.id()))
-                .claim("username", user.username())
-                .claim("status", user.status())
-                .issuedAt(now)
-                .expiration(new Date(now.getTime() + effectiveMinutes * 60_000L))
-                .signWith(key)
-                .compact();
-    }
-
-    /**
      * 解析并校验 token。
      *
      * @param token JWT 字符串

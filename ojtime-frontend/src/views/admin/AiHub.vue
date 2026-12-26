@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import AiMaker from '@/views/admin/AiMaker.vue'
 import AiSettingsSection from '@/components/admin/AiSettingsSection.vue'
 import { useUserStore } from '@/stores/user'
 import { adminGetSettings, adminUpdateSettings } from '@/api/setting'
@@ -12,31 +11,23 @@ import RLink from '@/components/RLink.vue'
 /**
  * 「AI 管理」合并页（路由 `/admin/ai-hub`）。
  *
- * Tab 切换：
- * - Tab1「AI 造题」→ AiMaker（权限 identity.teacher / identity.admin）
- * - Tab2「AI 答疑配置」→ AI 设置表单（权限 system.setting）
+ * Tab：「AI 答疑配置」→ AI 设置表单（权限 system.setting）。
  *
+ * 2026-12-26：AI 造题功能下线，原「AI 造题」Tab 已移除。
  * Tab 按权限显隐；无任何权限则 403。
  */
 const userStore = useUserStore()
 const route = useRoute()
 
-const canAiMaker = computed(() => userStore.can(['identity.teacher', 'identity.admin']))
 const canAiSettings = computed(() => userStore.can('system.setting'))
 
-type HubTab = 'maker' | 'settings'
+type HubTab = 'settings'
 
-const availableTabs = computed<HubTab[]>(() => {
-  const arr: HubTab[] = []
-  if (canAiMaker.value) arr.push('maker')
-  if (canAiSettings.value) arr.push('settings')
-  return arr
-})
+const availableTabs = computed<HubTab[]>(() => (canAiSettings.value ? ['settings'] : []))
 
 const allTabs = computed<HubTab[]>(() => availableTabs.value)
 
-const activeTab = ref<HubTab>(route.query.tab === 'settings' && canAiSettings.value
-  ? 'settings' : availableTabs.value[0] ?? 'maker')
+const activeTab = ref<HubTab>('settings')
 
 watch(() => route.query.tab, (tab) => {
   if (tab === 'settings' && canAiSettings.value) activeTab.value = 'settings'
@@ -138,12 +129,9 @@ watch(activeTab, (t) => {
     <div class="page-head">
       <div class="oj-eyebrow">ai.hub</div>
       <h1 class="page-title">AI 管理</h1>
-      <p class="page-sub">AI 造题与答疑配置，一站式管理站点所有 AI 功能。</p>
+      <p class="page-sub">AI 答疑配置，一站式管理站点 AI 功能。</p>
     </div>
     <el-tabs v-if="allTabs.length" v-model="activeTab" class="hub-tabs">
-      <el-tab-pane v-if="canAiMaker" label="AI 造题" name="maker">
-        <AiMaker />
-      </el-tab-pane>
       <el-tab-pane v-if="canAiSettings" label="AI 答疑配置" name="settings" lazy>
         <el-card v-loading="aiLoading" shadow="never" class="settings-card">
           <template #header>

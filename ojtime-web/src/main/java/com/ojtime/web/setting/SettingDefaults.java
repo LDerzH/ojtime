@@ -246,18 +246,7 @@ final class SettingDefaults {
         m.put("pmforward.token", "");
         // 反向回复密钥：站长从 QQ 回复站内信时校验（内部接口 body.secret）。
         m.put("pmforward.replySecret", "");
-        // ---- AI 造题卡片（172）----
-        // 总开关：开 = 老师提交造题需求时，异步触发 OpenClaw 造题 agent。
-        m.put("aitask.enabled", "true");
-        // 造题 agent 的 id（需与 openclaw.json 里定义的 agent 一致）。hook 端点/token 复用 pmforward.url / pmforward.token。
-        m.put("aitask.agentId", "maker");
-        // 频次限制：同一用户每 rateWindowMinutes 分钟内最多 rateMax 次提交。
-        m.put("aitask.rateMax", "5");
-        m.put("aitask.rateWindowMinutes", "10");
-        // ---- AI 造题 · 对话式（173）----
-        // 频次限制：同一用户每 rateWindowMinutes 分钟内最多新建 rateMax 个对话。
-        m.put("aimaker.rateMax", "10");
-        m.put("aimaker.rateWindowMinutes", "10");
+        // ---- AI 造题（172/173）已于 2026-12-26 下线：aitask.* / aimaker.* 配置项连同造题模块一并移除 ----
 
         // ---- 防AI作弊系统（蜜罐变量检测）----
         // 总开关：开 = 提交时扫描蜜罐变量，命中自动处罚
