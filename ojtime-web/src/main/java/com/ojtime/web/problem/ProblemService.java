@@ -268,6 +268,7 @@ public class ProblemService {
                 }
             }
             item.setOwnerId(pr.getOwnerId());
+            item.setCampusId(pr.getCampusId());
             item.setMyStatus(myStatusMap.get(pr.getId()));
             vo.getItems().add(item);
         }
@@ -418,7 +419,8 @@ public class ProblemService {
     @Audit(action = "problem.update", targetType = "problem", idArg = 0)
     @Transactional
     public ProblemVO update(Long id, ProblemUpdateRequest req) {
-        CurrentUser cu = PermissionService.require(PermKeys.PROBLEM_EDIT_OWN, "仅教师或管理员可执行该操作");
+        // 多校区 R7：入口闸门放宽为 own / campus / any 任一（只挂「校区题库维护」的老师没有 edit.own）
+        CurrentUser cu = requireWriteIdentity();
         Problem problem = problemMapper.selectById(id);
         if (problem == null || Boolean.TRUE.equals(problem.getDeleted())) {
             throw new ResourceNotFoundException("题目不存在: id=" + id);
@@ -567,7 +569,11 @@ public class ProblemService {
      *                校验通过后再按 owner 规则判定「仅自己的 / 任意」
      */
     public Problem requireWritable(Long id, String permKey) {
-        CurrentUser cu = PermissionService.require(permKey, "仅教师或管理员可执行该操作");
+        // 多校区 R7：编辑类闸门（problem.edit.own）放宽为 own / campus / any 任一；
+        // 其余（problem.data / problem.checker …）仍按各自权限点严格校验
+        CurrentUser cu = PermKeys.PROBLEM_EDIT_OWN.equals(permKey)
+                ? requireWriteIdentity()
+                : PermissionService.require(permKey, "仅教师或管理员可执行该操作");
         Problem problem = problemMapper.selectById(id);
         if (problem == null || Boolean.TRUE.equals(problem.getDeleted())) {
             throw new ResourceNotFoundException("题目不存在: id=" + id);
@@ -593,6 +599,23 @@ public class ProblemService {
             throw new ResourceNotFoundException("题目不存在: id=" + id);
         }
         return problem;
+    }
+
+    /**
+     * 「可写题目」身份闸门（多校区 R7）：{@code problem.edit.own} / {@code problem.edit.campus}
+     * / {@code problem.edit.any} 任一即可。
+     *
+     * <p>此前写死 {@code problem.edit.own}，导致只挂「校区题库维护」角色（只有
+     * {@code problem.edit.campus}）的老师连入口闸门都过不了；具体能写哪道题仍由
+     * {@link #assertCanWrite} 按校区 / owner 判定。</p>
+     */
+    private CurrentUser requireWriteIdentity() {
+        CurrentUser cu = AuthUtils.requireUser();
+        if (!PermissionService.hasAny(cu, PermKeys.PROBLEM_EDIT_OWN,
+                PermKeys.PROBLEM_EDIT_CAMPUS, PermKeys.PROBLEM_EDIT_ANY)) {
+            throw new AccessDeniedException("仅教师或管理员可执行该操作");
+        }
+        return cu;
     }
 
     private void assertCanWrite(Problem problem, CurrentUser cu) {
@@ -776,6 +799,7 @@ public class ProblemService {
         }
         vo.setIsPublic(p.getIsPublic());
         vo.setOwnerId(p.getOwnerId());
+        vo.setCampusId(p.getCampusId());
         vo.setCreatedAt(p.getCreatedAt());
         vo.setUpdatedAt(p.getUpdatedAt());
         // 当前登录用户在该题的最高分 / AC 状态（未登录为 null）

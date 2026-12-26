@@ -50,6 +50,41 @@ export function ownedAllowed(
   return list.includes(ownKey) && ownerId != null && myId != null && ownerId === myId
 }
 
+/** 校区级写权限判定（多校区 R7）：「持有 campusKey 且目标与本人同校区」。 */
+export function campusAllowed(
+  perms: readonly string[] | undefined | null,
+  myCampusId: number | null | undefined,
+  targetCampusId: number | null | undefined,
+  campusKey: string,
+): boolean {
+  const list = perms ?? []
+  return (
+    list.includes(campusKey) &&
+    myCampusId != null &&
+    targetCampusId != null &&
+    myCampusId === targetCampusId
+  )
+}
+
+/**
+ * 题目可写判定（复刻后端 `ProblemService.assertCanWrite`，三档）：
+ * 1) `problem.edit.any` → 任意题；
+ * 2) `problem.edit.campus` 且题目与本人同校区（多校区 R7）；
+ * 3) `problem.edit.own` 且本人是题目 owner。
+ */
+export function canWriteProblem(
+  perms: readonly string[] | undefined | null,
+  ownerId: number | null | undefined,
+  myId: number | undefined,
+  myCampusId: number | null | undefined,
+  problemCampusId: number | null | undefined,
+): boolean {
+  const list = perms ?? []
+  if (list.includes('problem.edit.any')) return true
+  if (campusAllowed(list, myCampusId, problemCampusId, 'problem.edit.campus')) return true
+  return ownedAllowed(list, ownerId, myId, 'problem.edit.own', 'problem.edit.any')
+}
+
 /**
  * 删除题目判定（复刻 `ProblemService.delete`）：
  * - 持有 `problem.delete` → 再按 owner 判定（有 `problem.edit.any` 可删任意，否则仅自己的）；

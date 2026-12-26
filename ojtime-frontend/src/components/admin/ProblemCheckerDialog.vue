@@ -7,6 +7,7 @@ import { getProblemChecker, getProblemGrader, getProblemInteractor, getProblemSc
 import type { ProblemCheckerVO, ProblemListItemVO } from '@/types/api'
 import { useUserStore } from '@/stores/user'
 import { formatDateTime } from '@/utils/format'
+import { canWriteProblem } from '@/utils/perm'
 
 const props = defineProps<{
   /** checker（SPJ）/ interactor（进程交互题）/ grader（函数式交互题）/ scorer（外部评分器） */
@@ -18,16 +19,23 @@ const userStore = useUserStore()
 const dialogVisible = ref(false)
 const problemId = ref<number | null>(null)
 const ownerId = ref<number | null>(null)
+const campusId = ref<number | null>(null)
 const info = ref<ProblemCheckerVO | null>(null)
 const file = ref<File | null>(null)
 const uploading = ref(false)
 const progress = ref(0)
 
-/** 是否可编辑该题的 checker/交互器：需 problem.checker 且（任意 / 本人）. */
+/** 是否可编辑该题的 checker/交互器：需 problem.checker 且可写本题（任意 / 本校区 / 本人）. */
 const canEdit = computed(
   () =>
     userStore.can('problem.checker') &&
-    (userStore.can('problem.edit.any') || ownerId.value === userStore.userInfo?.id),
+    canWriteProblem(
+      userStore.permissions,
+      ownerId.value,
+      userStore.userInfo?.id,
+      userStore.userInfo?.campusId,
+      campusId.value,
+    ),
 )
 
 const title = computed(() =>
@@ -42,6 +50,7 @@ const acceptExt = computed(() => (props.kind === 'grader' ? '.zip' : '.cpp,.cc,.
 function open(row: ProblemListItemVO) {
   problemId.value = row.id
   ownerId.value = row.ownerId ?? null
+  campusId.value = row.campusId ?? null
   info.value = null
   file.value = null
   uploading.value = false

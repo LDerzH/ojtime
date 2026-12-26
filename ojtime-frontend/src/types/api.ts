@@ -251,6 +251,8 @@ export interface ProblemListItemVO {
   ownerRealname?: string | null
   /** 题目 owner 用户 id（用于跳个人页） */
   ownerId?: number | null
+  /** 所属校区 id（多校区 R7：前端判定 problem.edit.campus 能否写本题） */
+  campusId?: number | null
 }
 
 /** 题面详情（ProblemVO） */
@@ -273,6 +275,8 @@ export interface ProblemVO {
   objectiveAnswers?: string | null
   isPublic: boolean
   ownerId: number
+  /** 所属校区 id（多校区 R7：前端判定 problem.edit.campus 能否写本题） */
+  campusId?: number | null
   tags: string[]
   createdAt: string
   updatedAt: string

@@ -16,12 +16,14 @@ import {
 import type { ProblemDataVO, SubtaskVO } from '@/types/api'
 import { useUserStore } from '@/stores/user'
 import { formatDateTime } from '@/utils/format'
+import { canWriteProblem } from '@/utils/perm'
 import ProblemDataFileDialog from '@/components/admin/ProblemDataFileDialog.vue'
 
 /** open() 的入参：题目 id + 判定「是否可编辑数据」所需信息 + 总分 */
 export interface ProblemDataTarget {
   id: number
   ownerId?: number | null
+  campusId?: number | null
   totalScore?: number | null
 }
 
@@ -32,8 +34,9 @@ const emit = defineEmits<{
 const userStore = useUserStore()
 
 const dataProblemId = ref<number | null>(null)
-/** 被编辑题目的 owner id（用于判定「是否可编辑该题数据」） */
+/** 被编辑题目的 owner id / 校区 id（用于判定「是否可编辑该题数据」） */
 const dataOwnerId = ref<number | null>(null)
+const dataCampusId = ref<number | null>(null)
 /** 题目总分（按测试点给分时默认分配依据） */
 const dataTotalScore = ref(100)
 const dataInfo = ref<ProblemDataVO | null>(null)
@@ -173,6 +176,7 @@ async function clearSubtasks() {
 async function open(target: ProblemDataTarget) {
   dataProblemId.value = target.id
   dataOwnerId.value = target.ownerId ?? null
+  dataCampusId.value = target.campusId ?? null
   dataTotalScore.value = target.totalScore && target.totalScore > 0 ? target.totalScore : 100
   dataInfo.value = null
   dataFile.value = null
@@ -220,11 +224,17 @@ async function doUploadData() {
   }
 }
 
-/** 是否可编辑测试数据：需 problem.data 且（管理员或题目 owner） */
+/** 是否可编辑测试数据：需 problem.data 且可写本题（任意 / 本校区 / 自己的） */
 const canEditData = computed(
   () =>
     userStore.can('problem.data') &&
-    (userStore.can('problem.edit.any') || dataOwnerId.value === userStore.userInfo?.id),
+    canWriteProblem(
+      userStore.permissions,
+      dataOwnerId.value,
+      userStore.userInfo?.id,
+      userStore.userInfo?.campusId,
+      dataCampusId.value,
+    ),
 )
 
 /** 当前是否交互题数据（交互题只有 .in，无 .out） */

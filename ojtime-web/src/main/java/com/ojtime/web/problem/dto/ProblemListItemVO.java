@@ -53,6 +53,9 @@ public class ProblemListItemVO {
     /** 题目 owner 用户 id（用于前端跳个人页）。 */
     private Long ownerId;
 
+    /** 所属校区 id（多校区 R7：前端据此判定 problem.edit.campus 是否可写本题） */
+    private Long campusId;
+
     /** 当前用户在该题的提交状态：AC / 最高分数字 / null（未登录或未提交） */
     private String myStatus;
 }

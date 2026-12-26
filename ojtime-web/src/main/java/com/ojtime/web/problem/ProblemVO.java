@@ -48,6 +48,9 @@ public class ProblemVO {
     /** 创建者用户 id */
     private Long ownerId;
 
+    /** 所属校区 id（多校区 R7：前端据此判定 problem.edit.campus 是否可写本题） */
+    private Long campusId;
+
     /** 标签名列表 */
     private List<String> tags = new ArrayList<>();
 

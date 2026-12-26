@@ -18,6 +18,7 @@ import { useUserStore } from '@/stores/user'
 import { limitOf } from '@/composables/useContentLimits'
 import { answerYamlToJson, answersJsonToYaml } from '@/utils/objective'
 import { DIFFICULTY_LEVELS } from '@/utils/format'
+import { canWriteProblem } from '@/utils/perm'
 
 const userStore = useUserStore()
 
@@ -40,27 +41,33 @@ const formRef = ref<FormInstance>()
 
 /** 当前激活的页签：basic=基本信息，data=测试数据 */
 const activeTab = ref('basic')
-/** 被编辑题目的 owner id 与总分（供「测试数据」tab 判定权限/默认分配） */
+/** 被编辑题目的 owner id、校区 id 与总分（供「测试数据」tab 判定权限/默认分配） */
 const editingOwnerId = ref<number | null>(null)
+const editingCampusId = ref<number | null>(null)
 const editingTotalScore = ref<number | null>(null)
 
 /** 测试数据内嵌面板 */
 const dataPanelRef = ref<InstanceType<typeof ProblemDataPanel> | null>(null)
 
-/** 「测试数据」tab 是否可用：仅编辑已有题目，且需 problem.data 且（管理员或题目 owner） */
-const canEnterDataTab = computed(
-  () =>
-    editingId.value != null &&
-    userStore.can('problem.data') &&
-    (userStore.can('problem.edit.any') || editingOwnerId.value === userStore.userInfo?.id),
+/** 本题是否可写（复刻后端 assertCanWrite：任意 / 本校区 / 自己的） */
+const canWriteProblemRow = computed(() =>
+  canWriteProblem(
+    userStore.permissions,
+    editingOwnerId.value,
+    userStore.userInfo?.id,
+    userStore.userInfo?.campusId,
+    editingCampusId.value,
+  ),
 )
 
-/** 「附件」tab 是否可用：仅编辑已有题目，且需 problem.edit 且（管理员或题目 owner） */
+/** 「测试数据」tab 是否可用：仅编辑已有题目，且需 problem.data 且可写本题 */
+const canEnterDataTab = computed(
+  () => editingId.value != null && userStore.can('problem.data') && canWriteProblemRow.value,
+)
+
+/** 「附件」tab 是否可用：仅编辑已有题目，且可写本题 */
 const canEditAttachments = computed(
-  () =>
-    editingId.value != null &&
-    (userStore.can('problem.edit.any') ||
-      (userStore.can('problem.edit.own') && editingOwnerId.value === userStore.userInfo?.id)),
+  () => editingId.value != null && canWriteProblemRow.value,
 )
 
 /** 切到「测试数据」tab 时懒加载数据；切走不影响基本信息表单 */
@@ -70,6 +77,7 @@ async function onTabChange(name: string | number) {
   dataPanelRef.value?.open({
     id: editingId.value,
     ownerId: editingOwnerId.value,
+    campusId: editingCampusId.value,
     totalScore: editingTotalScore.value,
   })
 }
@@ -163,6 +171,7 @@ function openCreate() {
   dialogMode.value = 'create'
   editingId.value = null
   editingOwnerId.value = null
+  editingCampusId.value = null
   editingTotalScore.value = null
   activeTab.value = 'basic'
   resetForm()
@@ -173,6 +182,7 @@ function openEdit(row: ProblemListItemVO) {
   dialogMode.value = 'edit'
   editingId.value = row.id
   editingOwnerId.value = row.ownerId ?? null
+  editingCampusId.value = row.campusId ?? null
   editingTotalScore.value = row.totalScore && row.totalScore > 0 ? row.totalScore : null
   activeTab.value = 'basic'
   resetForm()

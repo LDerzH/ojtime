@@ -9,7 +9,7 @@ import ProblemRejudgeDialog from '@/components/admin/ProblemRejudgeDialog.vue'
 import type { BatchResultVO, ProblemListItemVO, ProblemTag } from '@/types/api'
 import { useUserStore } from '@/stores/user'
 import { formatDateTime, formatMemoryKb, formatTimeMs } from '@/utils/format'
-import { canDeleteProblem, ownedAllowed } from '@/utils/perm'
+import { canDeleteProblem, canWriteProblem } from '@/utils/perm'
 import BatchResultPanel from '@/components/admin/BatchResultPanel.vue'
 import ProblemEditDialog from '@/components/admin/ProblemEditDialog.vue'
 import ProblemDataDialog from '@/components/admin/ProblemDataDialog.vue'
@@ -31,14 +31,14 @@ const canBatchDelete = computed(() => userStore.can(['problem.delete', 'problem.
 // 行操作按钮显隐（与后端权限点一致，避免「看得见、点了 403」）
 // ---------------------------------------------------------------------------
 
-/** 是否可写该题（复刻后端 assertCanWrite：任意 / 自己的）。 */
+/** 是否可写该题（复刻后端 assertCanWrite：任意 / 本校区 / 自己的）。 */
 function canWriteRow(row: ProblemListItemVO): boolean {
-  return ownedAllowed(
+  return canWriteProblem(
     userStore.permissions,
     row.ownerId,
     userStore.userInfo?.id,
-    'problem.edit.own',
-    'problem.edit.any',
+    userStore.userInfo?.campusId,
+    row.campusId,
   )
 }
 

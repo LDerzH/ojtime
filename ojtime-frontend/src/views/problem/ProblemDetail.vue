@@ -19,6 +19,7 @@ import DiscussionEditDialog from '@/components/discussion/DiscussionEditDialog.v
 import { useObjectiveAnswer } from '@/composables/useObjectiveAnswer'
 import { getRecord } from '@/api/record'
 import { useUserStore } from '@/stores/user'
+import { canWriteProblem } from '@/utils/perm'
 import { useAiWidgetStore } from '@/stores/aiWidget'
 import { useIdePrefStore } from '@/stores/idePref'
 import { isPendingStatus } from '@/utils/judge'
@@ -31,11 +32,16 @@ const idePref = useIdePrefStore()
 
 const canPost = computed(() => userStore.can('discuss.post'))
 const canPostSolution = computed(() => userStore.can('solution.post'))
-/** 是否有权编辑本题（管理员任意；教师仅自己出的题） */
+/** 是否有权编辑本题（复刻后端 assertCanWrite：任意 / 本校区 / 自己出的题） */
 const canEditProblem = computed(() => {
   if (!userStore.isLoggedIn) return false
-  if (userStore.can('problem.edit.any')) return true
-  return userStore.can('problem.edit.own') && problem.value?.ownerId === userStore.userInfo?.id
+  return canWriteProblem(
+    userStore.permissions,
+    problem.value?.ownerId,
+    userStore.userInfo?.id,
+    userStore.userInfo?.campusId,
+    problem.value?.campusId,
+  )
 })
 
 const loading = ref(false)
