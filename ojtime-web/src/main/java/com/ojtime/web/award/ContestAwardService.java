@@ -6,6 +6,8 @@ import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
+import com.ojtime.web.campus.CampusOierSchoolsChangedEvent;
+import com.ojtime.web.campus.CampusService;
 import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.clazz.CampusScope;
 import com.ojtime.web.realname.RealnameStatus;
@@ -303,5 +305,62 @@ public class ContestAwardService {
                               BigDecimal score, String certificateNumber, String prize, String proofUrl, String proofKind, String status,
                               boolean displayed, boolean scoreDisplayed, String reviewReason) {}
     public record Page(List<Application> items, boolean hasMore, OierAwardLookup.SyncStatus syncStatus) {}
+    public List<CampusSchoolsItem> listEditableCampusSchools() {
+        CurrentUser actor = requireReviewer();
+        Long scopeCampusId = campusScope.resolve(actor, null, PermKeys.AWARD_REVIEW_SCHOOL);
+        if (scopeCampusId == null) {
+            return jdbc.query("""
+                    SELECT id, name, COALESCE(oier_schools, '') AS oier_schools
+                    FROM campus WHERE enabled = true ORDER BY sort, id
+                    """, (rs, row) -> new CampusSchoolsItem(
+                    rs.getLong("id"), rs.getString("name"), rs.getString("oier_schools")));
+        }
+        return jdbc.query("""
+                SELECT id, name, COALESCE(oier_schools, '') AS oier_schools
+                FROM campus WHERE id = ? AND enabled = true
+                """, (rs, row) -> new CampusSchoolsItem(
+                rs.getLong("id"), rs.getString("name"), rs.getString("oier_schools")), scopeCampusId);
+    }
+
+    @Audit(action = "award.oier-schools.update", targetType = "campus")
+    @Transactional
+    public CampusSchoolsItem updateCampusSchools(UpdateCampusSchoolsRequest req) {
+        CurrentUser actor = requireReviewer();
+        if (req == null) {
+            throw new IllegalArgumentException("请求体不能为空");
+        }
+        long targetCampusId;
+        if (campusScope.canCross(actor, PermKeys.AWARD_REVIEW_SCHOOL)) {
+            if (req.campusId() == null) {
+                throw new IllegalArgumentException("请选择校区");
+            }
+            targetCampusId = req.campusId();
+        } else {
+            long ownCampusId = campusScope.requireOwnCampusId(actor);
+            if (req.campusId() != null && !req.campusId().equals(ownCampusId)) {
+                throw new AccessDeniedException("仅可配置本校区的 OIerDb 匹配校名");
+            }
+            targetCampusId = ownCampusId;
+        }
+        String normalized = String.join("\n", CampusService.parseOierSchools(req.oierSchools()));
+        if (normalized.length() > 2000) {
+            throw new IllegalArgumentException("OIerDb 匹配校名总长度不能超过 2000 个字符");
+        }
+        List<String> names = jdbc.queryForList(
+                "SELECT name FROM campus WHERE id = ? AND enabled = true FOR UPDATE",
+                String.class, targetCampusId);
+        if (names.isEmpty()) {
+            throw new ResourceNotFoundException("校区不存在或已停用");
+        }
+        jdbc.update("UPDATE campus SET oier_schools = ?, updated_at = now() WHERE id = ?",
+                normalized, targetCampusId);
+        AuditContext.targetId(targetCampusId);
+        AuditContext.targetName(names.getFirst());
+        events.publishEvent(new CampusOierSchoolsChangedEvent(targetCampusId));
+        return new CampusSchoolsItem(targetCampusId, names.getFirst(), normalized);
+    }
+
     public record Proof(String kind, byte[] bytes) {}
+    public record CampusSchoolsItem(long campusId, String campusName, String oierSchools) {}
+    public record UpdateCampusSchoolsRequest(Long campusId, String oierSchools) {}
 }

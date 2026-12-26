@@ -8,7 +8,8 @@ import {
   awardStatuses, competitions, correctAward, downloadAwardProof, getAwardQueue, getMyAwards,
   reviewAward, setAwardDisplayed, setAwardScoreDisplayed,
   getOierAwardRecords, submitOierAwards,
-  type OierAwardRecord, type OierSyncStatus,
+  getEditableCampusOierSchools, updateCampusOierSchools,
+  type CampusOierSchoolsItem, type OierAwardRecord, type OierSyncStatus,
   type AwardApplication, type AwardStatus,
 } from '@/api/contestAwards'
 import { useUserStore } from '@/stores/user'
@@ -27,6 +28,53 @@ const correctionOpen = ref(false)
 const correction = ref<AwardApplication>()
 const failed = ref(false)
 const syncStatus = ref<OierSyncStatus>()
+const campusSchoolsList = ref<CampusOierSchoolsItem[]>([])
+const schoolsDialogOpen = ref(false)
+const schoolsSaving = ref(false)
+const selectedCampusId = ref<number>()
+const schoolsDraft = ref('')
+
+async function loadCampusSchools() {
+  if (!props.reviewing) return
+  try {
+    campusSchoolsList.value = await getEditableCampusOierSchools()
+  } catch {
+    campusSchoolsList.value = []
+  }
+}
+
+function openSchoolsDialog() {
+  const list = campusSchoolsList.value
+  if (!list.length) return
+  const current = list.find(item => item.campusId === selectedCampusId.value) ?? list[0]
+  selectedCampusId.value = current.campusId
+  schoolsDraft.value = current.oierSchools
+  schoolsDialogOpen.value = true
+}
+
+function onSelectSchoolsCampus(id: number) {
+  selectedCampusId.value = id
+  const found = campusSchoolsList.value.find(item => item.campusId === id)
+  schoolsDraft.value = found?.oierSchools ?? ''
+}
+
+async function saveCampusSchools() {
+  if (selectedCampusId.value == null || schoolsSaving.value) return
+  schoolsSaving.value = true
+  try {
+    const updated = await updateCampusOierSchools(selectedCampusId.value, schoolsDraft.value)
+    const idx = campusSchoolsList.value.findIndex(item => item.campusId === updated.campusId)
+    if (idx >= 0) campusSchoolsList.value[idx] = updated
+    else campusSchoolsList.value.push(updated)
+    schoolsDraft.value = updated.oierSchools
+    schoolsDialogOpen.value = false
+    ElMessage.success('已保存匹配校名，正在后台刷新 OIerDb 获奖数据')
+  } catch {
+    // 请求拦截器负责显示错误。
+  } finally {
+    schoolsSaving.value = false
+  }
+}
 const syncLabel = computed(() => {
   const value = syncStatus.value
   if (!value) return ''
@@ -205,9 +253,11 @@ function download(award: AwardApplication) {
   void downloadAwardProof(award, !!props.reviewing).catch(() => ElMessage.error('证书下载失败'))
 }
 
-watch(() => props.reviewing, () => {
+watch(() => props.reviewing, (isReviewing) => {
   rows.value = []
   void load()
+  if (isReviewing) void loadCampusSchools()
+  else campusSchoolsList.value = []
 }, { immediate: true })
 </script>
 
@@ -215,6 +265,7 @@ watch(() => props.reviewing, () => {
   <div class="award-page">
     <header class="award-row award-page-heading">
       <h1>{{ reviewing ? '竞赛奖项审核' : '竞赛奖项认证' }}</h1>
+      <el-button v-if="reviewing && campusSchoolsList.length" plain @click="openSchoolsDialog">配置匹配校名</el-button>
     </header>
     <el-alert v-if="reviewing && syncLabel" :title="syncLabel"
       :type="syncStatus?.failureSince ? 'warning' : 'info'" :closable="false" show-icon />
@@ -293,6 +344,36 @@ watch(() => props.reviewing, () => {
         <div class="award-actions dialog-actions">
           <el-button :disabled="saving" @click="correctionOpen = false">取消</el-button>
           <el-button type="primary" native-type="submit" :loading="saving">保存更正</el-button>
+        </div>
+      </el-form>
+    </el-dialog>
+
+    <el-dialog
+      v-if="reviewing"
+      v-model="schoolsDialogOpen"
+      title="配置 OIerDb 匹配校名"
+      width="min(520px, calc(100vw - 24px))"
+      :close-on-click-modal="false"
+      :close-on-press-escape="!schoolsSaving"
+      :show-close="!schoolsSaving"
+    >
+      <el-form label-position="top" @submit.prevent="saveCampusSchools">
+        <el-form-item label="所属校区">
+          <el-select v-if="campusSchoolsList.length > 1" :model-value="selectedCampusId"
+            style="width: 100%" :disabled="schoolsSaving" @change="onSelectSchoolsCampus">
+            <el-option v-for="item in campusSchoolsList" :key="item.campusId"
+              :label="item.campusName" :value="item.campusId" />
+          </el-select>
+          <span v-else>{{ campusSchoolsList[0]?.campusName }}</span>
+        </el-form-item>
+        <el-form-item label="匹配校名">
+          <el-input v-model="schoolsDraft" type="textarea" :rows="5" maxlength="2000"
+            placeholder="每行填写一个 OIerDb 中的学校全称（也支持逗号或分号分隔）" />
+        </el-form-item>
+        <p class="award-hint">保存后自动触发 OIerDb 获奖数据刷新。</p>
+        <div class="award-actions dialog-actions">
+          <el-button :disabled="schoolsSaving" @click="schoolsDialogOpen = false">取消</el-button>
+          <el-button type="primary" native-type="submit" :loading="schoolsSaving">保存</el-button>
         </div>
       </el-form>
     </el-dialog>

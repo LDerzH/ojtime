@@ -98,3 +98,17 @@ export function getOierAwardRecords() {
 export function submitOierAwards(recordIds: number[]) {
   return request.post<unknown, number>('/contest-awards/lookup', recordIds)
 }
+
+export interface CampusOierSchoolsItem {
+  campusId: number
+  campusName: string
+  oierSchools: string
+}
+
+export function getEditableCampusOierSchools() {
+  return request.get<unknown, CampusOierSchoolsItem[]>('/contest-awards/schools')
+}
+
+export function updateCampusOierSchools(campusId: number, oierSchools: string) {
+  return request.put<unknown, CampusOierSchoolsItem>('/contest-awards/schools', { campusId, oierSchools })
+}

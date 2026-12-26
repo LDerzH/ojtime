@@ -80,4 +80,15 @@ public class ContestAwardController {
                 .header("X-Content-Type-Options", "nosniff")
                 .body(proof.bytes());
     }
+
+    @GetMapping("/schools")
+    public ApiResult<List<ContestAwardService.CampusSchoolsItem>> campusSchools() {
+        return ApiResult.ok(awards.listEditableCampusSchools());
+    }
+
+    @PutMapping("/schools")
+    public ApiResult<ContestAwardService.CampusSchoolsItem> updateCampusSchools(
+            @RequestBody ContestAwardService.UpdateCampusSchoolsRequest req) {
+        return ApiResult.ok(awards.updateCampusSchools(req));
+    }
 }
