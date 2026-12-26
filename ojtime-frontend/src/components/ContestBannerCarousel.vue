@@ -21,7 +21,7 @@ const props = withDefaults(
     banners: ContestBannerVO[]
     height?: string
   }>(),
-  { height: '200px' },
+  { height: '300px' },
 )
 
 const router = useRouter()
@@ -52,7 +52,6 @@ function go(b: ContestBannerVO) {
           :style="b.bannerUrl ? undefined : { background: bannerBackgroundLayered(b.id) }"
           @click="go(b)"
         >
-          <img v-if="b.bannerUrl" :src="b.bannerUrl" alt="" class="cb-blur" aria-hidden="true" />
           <img v-if="b.bannerUrl" :src="b.bannerUrl" :alt="b.title" class="cb-image" />
           <div class="cb-overlay">
             <div class="cb-top">
@@ -110,25 +109,21 @@ function go(b: ContestBannerVO) {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
 }
 
-/* 与首页同一张横幅保持同样的呈现：整图不裁切，空出来的区域用同图模糊铺底 */
-.cb-blur {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transform: scale(1.1);
-  filter: blur(20px) saturate(1.12) brightness(0.92);
-  pointer-events: none;
-}
-
+/* 与首页统一比例，居中铺满，避免模糊留边 */
 .cb-image {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
+  object-position: center;
   display: block;
+}
+
+@media (max-width: 640px) {
+  .contest-banner-carousel :deep(.el-carousel__container) {
+    height: 180px !important;
+  }
 }
 
 .cb-overlay {

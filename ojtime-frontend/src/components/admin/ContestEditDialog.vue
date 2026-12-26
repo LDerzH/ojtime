@@ -687,7 +687,7 @@ defineExpose({ openCreate, openEdit })
           </div>
         </div>
         <div class="hint-inline" style="display:block;margin-top:4px;">
-          不填则使用默认样式横幅（深色渐变 + 大标题）。这张图会用于比赛页轮播和首页轮播（首页区更矮更宽，会完整显示不裁切）。建议宽幅（如 2400 × 400）。
+          不填则使用默认样式横幅（深色渐变 + 大标题）。首页与比赛页已统一比例并居中铺满显示，建议 1500 × 450 或 1200 × 400（约 3:1 ~ 3.5:1）。
         </div>
       </el-form-item>
 

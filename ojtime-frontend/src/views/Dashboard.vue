@@ -392,7 +392,6 @@ onMounted(() => {
             :style="heroBannerUrl(cb) ? undefined : { background: bannerBackgroundLayered(cb.id) }"
             @click="go(`/contests/${cb.id}`)"
           >
-            <img v-if="heroBannerUrl(cb)" :src="heroBannerUrl(cb)" alt="" class="ch-blur" aria-hidden="true" />
             <img v-if="heroBannerUrl(cb)" :src="heroBannerUrl(cb)" :alt="cb.title" class="banner-image" />
             <div class="ch-overlay">
               <div class="ch-top">
@@ -660,26 +659,14 @@ onMounted(() => {
   cursor: pointer;
 }
 
-/* 首页 Hero 区比比赛横幅矮得多（约 3:1 vs 6:1），用 cover 会把图片两侧裁掉，
-   与比赛页看到的同一张图不一致。这里改为整图 contain，空出来的区域用同一张
-   图片模糊铺底，保证两处看到的是完整同一幅画面。 */
+/* 与比赛页统一为 3:1 ~ 3.5:1 比例，居中铺满，无模糊留边 */
 .contest-hero-slide .banner-image {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-}
-
-.ch-blur {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
   object-fit: cover;
-  transform: scale(1.1);
-  filter: blur(20px) saturate(1.12) brightness(0.92);
-  pointer-events: none;
+  object-position: center;
 }
 
 .ch-overlay {
