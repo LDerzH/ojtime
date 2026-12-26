@@ -29,7 +29,7 @@ import java.util.List;
  * <p>从 {@link ContestService} 抽出，逻辑与异常口径保持完全一致（同包调用）。</p>
  */
 @Component
-class ContestValidator {
+public class ContestValidator {
 
     private final CampusScope campusScope;
     private final ContestMapper contestMapper;
@@ -55,7 +55,7 @@ class ContestValidator {
     }
 
     /** 取未删除的比赛，否则 404。 */
-    Contest requireContest(Long id) {
+    public Contest requireContest(Long id) {
         Contest contest = contestMapper.selectById(id);
         if (contest == null || Boolean.TRUE.equals(contest.getDeleted())) {
             throw new ResourceNotFoundException("比赛不存在: id=" + id);
@@ -86,7 +86,7 @@ class ContestValidator {
      *
      * <p>供公告、文件等附属资源复用，与 {@link #requireVisible(Long)} 口径一致。</p>
      */
-    boolean isVisibleTo(Contest contest, CurrentUser cu) {
+    public boolean isVisibleTo(Contest contest, CurrentUser cu) {
         if (contest == null || Boolean.TRUE.equals(contest.getDeleted())) {
             return false;
         }

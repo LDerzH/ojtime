@@ -6,6 +6,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.common.ApiResult;
+import com.ojtime.web.common.ResourceNotFoundException;
+import com.ojtime.web.contest.ContestValidator;
+import com.ojtime.web.contest.entity.Contest;
 import com.ojtime.web.setting.SystemSettingService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -51,6 +54,7 @@ public class StudioPracticeController {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final SystemSettingService settingService;
+    private final ContestValidator contestValidator;
     private final boolean enabled;
     private final URI workerOriginUri;
     private final URI worker;
@@ -64,6 +68,7 @@ public class StudioPracticeController {
 
     public StudioPracticeController(JdbcTemplate jdbc, ObjectMapper json,
             SystemSettingService settingService,
+            ContestValidator contestValidator,
             @Value("${ojtime.studio.practice-enabled:false}") boolean enabled,
             @Value("${ojtime.studio.worker-origin:}") String workerOrigin,
             @Value("${ojtime.studio.worker-token:}") String workerToken,
@@ -71,6 +76,7 @@ public class StudioPracticeController {
         this.jdbc = jdbc;
         this.json = json;
         this.settingService = settingService;
+        this.contestValidator = contestValidator;
         this.enabled = enabled;
         this.workerToken = workerToken;
         this.workerNamespace = workerNamespace;
@@ -169,6 +175,13 @@ public class StudioPracticeController {
         if (!enabled || user == null || pid.length() > 16) return false;
         if (contestId != null) {
             if (contestId <= 0 || !settingService.isStudioContestEnabled()) return false;
+            Contest contest;
+            try {
+                contest = contestValidator.requireContest(contestId);
+            } catch (ResourceNotFoundException ex) {
+                return false;
+            }
+            if (!contestValidator.isVisibleTo(contest, user)) return false;
             boolean allowContestMode = settingService.isStudioAllowContestMode();
             return Boolean.TRUE.equals(jdbc.queryForObject("""
                     SELECT EXISTS (
