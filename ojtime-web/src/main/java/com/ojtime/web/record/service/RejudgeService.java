@@ -161,15 +161,10 @@ public class RejudgeService {
     /**
      * 整场重测（阶段179）：把某场比赛/作业的有效终态提交重置为 WAITING，重新判题。
      *
-     * <p>权限：<b>比赛创建者（owner）或管理员（{@link PermKeys#JUDGE_REJUDGE}）</b>。</p>
+     * <p>校区专项权限仅允许重测本人校区的比赛和作业。</p>
      *
      * @return 重测结果（affected/skipped）
      */
-    /** 校区范围（多校区改造 R6c）：校级（contest.edit.school）或同校区。 */
-    private boolean sameCampus(CurrentUser cu, Long targetCampusId) {
-        return campusScope != null && campusScope.withinCampus(cu, targetCampusId, PermKeys.CONTEST_EDIT_SCHOOL);
-    }
-
     @Audit(action = "judge.rejudge.contest", targetType = "contest", idArg = 0)
     @Transactional
     public RejudgeResultVO rejudgeContest(Long contestId) {
@@ -179,13 +174,16 @@ public class RejudgeService {
         }
         Contest contest = contestService.requireVisible(contestId);
         boolean owner = contest.getOwnerId() != null && contest.getOwnerId().equals(cu.id());
-        // 多校区改造 R6c：校区级「管理员」只能重测本校区的比赛/作业
-        boolean admin = PermissionService.has(cu, PermKeys.JUDGE_REJUDGE);
-        if (admin && !sameCampus(cu, contest.getCampusId())) {
-            admin = false;
-        }
-        if (!owner && !admin) {
-            throw new AccessDeniedException("仅比赛创建者或管理员可整场重测");
+        boolean generalRejudge = PermissionService.has(cu, PermKeys.JUDGE_REJUDGE);
+        boolean campusRejudge = PermissionService.has(cu, PermKeys.CONTEST_REJUDGE_CAMPUS);
+        if (campusRejudge && !generalRejudge) {
+            Long ownCampus = campusScope.campusIdOf(cu);
+            if (ownCampus == null || !ownCampus.equals(contest.getCampusId())) {
+                throw new AccessDeniedException("只能整场重测本校区的比赛或作业");
+            }
+        } else if (!owner && !(generalRejudge
+                && campusScope.withinCampus(cu, contest.getCampusId(), PermKeys.CONTEST_EDIT_SCHOOL))) {
+            throw new AccessDeniedException("无权整场重测该比赛或作业");
         }
 
         List<Record> rows = recordMapper.selectList(new LambdaQueryWrapper<Record>()

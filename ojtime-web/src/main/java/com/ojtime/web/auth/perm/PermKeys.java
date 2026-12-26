@@ -267,6 +267,7 @@ public final class PermKeys {
     public static final String SYSTEM_CHANGELOG = "system.changelog";
     /** 重判（管理员专属）。 */
     public static final String JUDGE_REJUDGE = "judge.rejudge";
+    public static final String CONTEST_REJUDGE_CAMPUS = "contest.rejudge.campus";
 
     // ---------------- 角色 / 权限管理（阶段31） ----------------
     /** 角色管理：新建/编辑/删除角色、给用户分配角色（管理员专属）。 */

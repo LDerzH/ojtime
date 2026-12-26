@@ -200,6 +200,7 @@ public final class PermCatalog {
                 new PermItem(PermKeys.SYSTEM_MONITOR, "运行监控面板"),
                 new PermItem(PermKeys.SENSITIVE_MANAGE, "敏感词管理"),
                 new PermItem(PermKeys.JUDGE_REJUDGE, "重判"),
+                new PermItem(PermKeys.CONTEST_REJUDGE_CAMPUS, "本校区比赛 / 作业整场重测"),
                 new PermItem(PermKeys.ROLE_MANAGE, "角色管理")
         )));
 

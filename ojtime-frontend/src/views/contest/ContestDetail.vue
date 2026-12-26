@@ -28,7 +28,7 @@ import type { ClazzListItemVO, ContestDetailVO, ContestMySubmissionVO, Discussio
 import type { TagType } from '@/utils/judge'
 import { formatDateTime, contestRuleLabel } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
-import { campusAllowed, canWriteScoped } from '@/utils/perm'
+import { canWriteScoped } from '@/utils/perm'
 import { useGoBack } from '@/composables/useGoBack'
 
 const route = useRoute()
@@ -190,23 +190,14 @@ function openSubmissions() {
   subDialogRef.value?.open(contest.value.id, contest.value.title)
 }
 
-/**
- * 整场重测权限（复刻后端 RejudgeService.rejudgeContest）：
- * 比赛创建者，或（judge.rejudge 且本校区；校级 contest.edit.school 可跨校区）。
- */
 const canRejudgeContest = computed(() => {
   if (!userStore.isLoggedIn || !contest.value) return false
+  const campusId = userStore.userInfo?.campusId
+  const sameCampus = campusId != null && campusId === contest.value.campusId
+  const generalRejudge = userStore.can('judge.rejudge')
+  if (userStore.can('contest.rejudge.campus') && !generalRejudge) return sameCampus
   if (contest.value.ownerId === userStore.userInfo?.id) return true
-  if (!userStore.can('judge.rejudge')) return false
-  return (
-    userStore.can('contest.edit.school') ||
-    campusAllowed(
-      userStore.permissions,
-      userStore.userInfo?.campusId,
-      contest.value.campusId,
-      'contest.edit.school',
-    )
-  )
+  return generalRejudge && (sameCampus || userStore.can('contest.edit.school'))
 })
 
 // ---- 我的提交状态（阶段180） ----
