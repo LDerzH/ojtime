@@ -25,10 +25,13 @@
  */
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import type { CSSProperties } from 'vue'
-import { Compartment, EditorState } from '@codemirror/state'
+import { Compartment, EditorState, RangeSet, StateEffect, StateField } from '@codemirror/state'
 import type { Extension } from '@codemirror/state'
 import {
   EditorView,
+  Decoration,
+  GutterMarker,
+  gutter,
   dropCursor,
   highlightActiveLine,
   highlightActiveLineGutter,
@@ -78,6 +81,8 @@ const props = withDefaults(
     fontFamily?: string
     /** 编辑器主题（184）：site=跟随站点明暗 / light=强制亮 / dark=强制暗 */
     themeOverride?: 'site' | 'light' | 'dark'
+    debugGutter?: boolean
+    debugLine?: number | null
   }>(),
   {
     language: '',
@@ -94,6 +99,7 @@ const props = withDefaults(
 )
 
 const host = shallowRef<HTMLDivElement | null>(null)
+const emit = defineEmits<{ breakpoints: [lines: number[]] }>()
 const view = shallowRef<EditorView | null>(null)
 const themeStore = useThemeStore()
 
@@ -102,6 +108,67 @@ const languageSlot = new Compartment()
 const themeSlot = new Compartment()
 const readonlySlot = new Compartment()
 const placeholderSlot = new Compartment()
+const breakpointSlot = new Compartment()
+const debugLineSlot = new Compartment()
+
+const toggleBreakpoint = StateEffect.define<number>()
+const breakpointMarker = new class extends GutterMarker {
+  override toDOM() {
+    const marker = document.createElement('span')
+    marker.textContent = '●'
+    marker.className = 'oj-breakpoint-marker'
+    return marker
+  }
+}()
+const breakpointState = StateField.define<RangeSet<GutterMarker>>({
+  create: () => RangeSet.empty,
+  update(markers, transaction) {
+    if (transaction.docChanged) {
+      const lines = new Set<number>()
+      const mapped = markers.map(transaction.changes)
+      mapped.between(0, transaction.newDoc.length, (position) => {
+        lines.add(transaction.newDoc.lineAt(position).from)
+      })
+      markers = RangeSet.of([...lines].map((position) => breakpointMarker.range(position)))
+    }
+    for (const effect of transaction.effects) {
+      if (!effect.is(toggleBreakpoint)) continue
+      const position = effect.value
+      let exists = false
+      markers.between(position, position, () => { exists = true })
+      markers = markers.update({
+        filter: (from) => from !== position,
+        add: exists ? [] : [breakpointMarker.range(position)],
+      })
+    }
+    return markers
+  },
+})
+const breakpointGutter = [
+  breakpointState,
+  gutter({
+    class: 'oj-debug-gutter',
+    renderEmptyElements: true,
+    initialSpacer: () => breakpointMarker,
+    markers: (editor) => editor.state.field(breakpointState),
+    domEventHandlers: {
+      mousedown(editor, line, event) {
+        if (!(event instanceof MouseEvent) || event.button !== 0) return false
+        editor.dispatch({ effects: toggleBreakpoint.of(line.from) })
+        return true
+      },
+    },
+  }),
+]
+
+function debugLineExtension(line: number | null | undefined): Extension {
+  if (!line) return []
+  return EditorView.decorations.compute(['doc'], (state) =>
+    line <= state.doc.lines
+      ? Decoration.set([Decoration.line({ class: 'oj-debug-current-line' }).range(state.doc.line(line).from)])
+      : Decoration.none,
+  )
+}
 
 /** 缩进：4 空格（Tab 键也插入 4 空格） */
 const INDENT_UNIT = '    '
@@ -281,6 +348,8 @@ function contentAttributeExtension(): Extension {
 /** 组装全部扩展 */
 function buildExtensions(): Extension[] {
   return [
+    breakpointSlot.of(props.debugGutter ? breakpointGutter : []),
+    debugLineSlot.of(debugLineExtension(props.debugLine)),
     lineNumbers(),
     highlightSpecialChars(),
     history(),
@@ -300,6 +369,14 @@ function buildExtensions(): Extension[] {
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {
         model.value = update.state.doc.toString()
+      }
+      const markers = update.state.field(breakpointState, false)
+      if (markers !== update.startState.field(breakpointState, false) || (markers && update.docChanged)) {
+        const lines: number[] = []
+        markers?.between(0, update.state.doc.length, (position) => {
+          lines.push(update.state.doc.lineAt(position).number)
+        })
+        emit('breakpoints', lines)
       }
     }),
   ]
@@ -325,6 +402,20 @@ watch(model, (val) => {
   if (next !== v.state.doc.toString()) {
     v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: next } })
   }
+})
+
+watch(() => props.debugGutter, (enabled) => {
+  view.value?.dispatch({ effects: breakpointSlot.reconfigure(enabled ? breakpointGutter : []) })
+})
+
+watch(() => props.debugLine, (line) => {
+  const editor = view.value
+  if (!editor) return
+  editor.dispatch({ effects: [
+    debugLineSlot.reconfigure(debugLineExtension(line)),
+    ...(line && line <= editor.state.doc.lines
+      ? [EditorView.scrollIntoView(editor.state.doc.line(line).from, { y: 'nearest' })] : []),
+  ] })
 })
 
 /** 语言热切换 */
@@ -383,6 +474,18 @@ defineExpose({
 </template>
 
 <style scoped>
+.oj-code-editor :deep(.oj-debug-gutter) {
+  min-width: 16px;
+  text-align: center;
+  cursor: pointer;
+}
+.oj-code-editor :deep(.oj-breakpoint-marker) {
+  color: var(--el-color-danger);
+}
+.oj-code-editor :deep(.oj-debug-current-line) {
+  background-color: var(--el-color-warning-light-8);
+  box-shadow: inset 3px 0 var(--el-color-warning);
+}
 .oj-code-editor {
   display: flex;
   flex-direction: column;

@@ -34,8 +34,10 @@ import type { IdeLayout, IdeTheme } from '@/api/uiPref'
 import type { ProblemVO, RecordDetailVO, RunCodeResult } from '@/types/api'
 import { isPendingStatus } from '@/utils/judge'
 import { formatMemoryKb, formatTimeMs } from '@/utils/format'
+import type { Standard } from './studio/debug-panel.mjs'
 
 const CodeEditor = defineAsyncComponent(() => import('@/components/CodeEditor.vue'))
+const StudioDebugPanel = defineAsyncComponent(() => import('./StudioDebugPanel.vue'))
 
 const props = defineProps<{
   problem: ProblemVO
@@ -252,6 +254,44 @@ watch(language, () => {
 
 const isCpp = computed(() => language.value === 'cpp')
 const cppStdOptions = computed(() => settingsStore.cppAllowedStds)
+const studioStandard = computed<Standard | null>(() => {
+  const standard = cppStd.value
+  return standard === 'c++14' || standard === 'c++17' || standard === 'c++20' ? standard : null
+})
+const canCheckStudio = computed(() => userStore.isLoggedIn && !isContestMode.value && !userStore.isImpersonating
+  && isProgrammingProblem.value && !props.contestId && !props.problem.blind)
+const studioAvailable = ref(false)
+const studioOpen = ref(false)
+const studioBreakpoints = ref<number[]>([])
+const studioLine = ref<number | null>(null)
+
+watch([canCheckStudio, () => props.problem.pid, () => userStore.token], async ([allowed, pid, token], _, cleanup) => {
+  studioAvailable.value = false
+  studioOpen.value = false
+  if (!allowed || !pid) return
+  const controller = new AbortController()
+  cleanup(() => controller.abort())
+  try {
+    const response = await fetch('/api/studio/' + encodeURIComponent(pid) + '/availability', {
+      headers: { Authorization: 'Bearer ' + token }, signal: controller.signal, cache: 'no-store',
+    })
+    if (!response.ok) return
+    const result = await response.json()
+    if (!controller.signal.aborted) studioAvailable.value = result.enabled === true
+  } catch {
+    // The IDE remains available while Studio is offline.
+  }
+}, { immediate: true })
+
+watch([isCpp, studioStandard], ([isCppNow, standard]) => {
+  if (!isCppNow || !standard) studioOpen.value = false
+})
+watch(studioOpen, (open) => {
+  if (!open) {
+    studioBreakpoints.value = []
+    studioLine.value = null
+  }
+})
 
 const languageOptions = [
   { value: 'cpp', label: 'C++ (cpp)' },
@@ -543,6 +583,14 @@ defineExpose({ runSample })
       </template>
       <span class="ide-spacer" />
       <el-button
+        v-if="studioAvailable && isCpp && studioStandard"
+        size="small"
+        :aria-expanded="studioOpen"
+        @click="studioOpen = !studioOpen"
+      >
+        {{ studioOpen ? '收起 Studio' : 'Studio 调试' }}
+      </el-button>
+      <el-button
         size="small"
         :icon="VideoPlay"
         :loading="running"
@@ -659,6 +707,9 @@ defineExpose({ runSample })
         :font-size="idePref.fontSize"
         :font-family="idePref.fontFamilyCss"
         :theme-override="idePref.theme"
+        :debug-gutter="studioOpen"
+        :debug-line="studioLine"
+        @breakpoints="studioBreakpoints = $event"
       />
     </div>
 
@@ -685,6 +736,18 @@ defineExpose({ runSample })
         class="ide-run-input"
       />
     </div>
+
+    <StudioDebugPanel
+      v-if="studioOpen && studioStandard"
+      :key="problem.pid + ':' + userStore.userInfo?.id"
+      :pid="problem.pid"
+      :login-token="userStore.token"
+      :source="code"
+      :standard="studioStandard"
+      :stdin="runInput"
+      :breakpoints="studioBreakpoints"
+      @highlight="studioLine = $event"
+    />
 
     <!-- ===== 结果区（自测 / 提交 共用） ===== -->
     <div v-if="lastAction" class="ide-result">
