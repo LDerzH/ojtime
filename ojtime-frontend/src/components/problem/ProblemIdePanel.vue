@@ -258,7 +258,7 @@ const studioStandard = computed<Standard | null>(() => {
   const standard = cppStd.value
   return standard === 'c++14' || standard === 'c++17' || standard === 'c++20' ? standard : null
 })
-const canCheckStudio = computed(() => userStore.isLoggedIn && !userStore.isImpersonating
+const canCheckStudio = computed(() => userStore.isLoggedIn
   && isProgrammingProblem.value && !props.problem.blind)
 const studioAvailable = ref(false)
 const studioOpen = ref(false)
