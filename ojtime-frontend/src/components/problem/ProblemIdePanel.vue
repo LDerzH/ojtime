@@ -258,21 +258,22 @@ const studioStandard = computed<Standard | null>(() => {
   const standard = cppStd.value
   return standard === 'c++14' || standard === 'c++17' || standard === 'c++20' ? standard : null
 })
-const canCheckStudio = computed(() => userStore.isLoggedIn && !isContestMode.value && !userStore.isImpersonating
-  && isProgrammingProblem.value && !props.contestId && !props.problem.blind)
+const canCheckStudio = computed(() => userStore.isLoggedIn && !userStore.isImpersonating
+  && isProgrammingProblem.value && !props.problem.blind)
 const studioAvailable = ref(false)
 const studioOpen = ref(false)
 const studioBreakpoints = ref<number[]>([])
 const studioLine = ref<number | null>(null)
 
-watch([canCheckStudio, () => props.problem.pid, () => userStore.token], async ([allowed, pid, token], _, cleanup) => {
+watch([canCheckStudio, () => props.problem.pid, () => props.contestId, () => userStore.token], async ([allowed, pid, contestId, token], _, cleanup) => {
   studioAvailable.value = false
   studioOpen.value = false
   if (!allowed || !pid) return
   const controller = new AbortController()
   cleanup(() => controller.abort())
+  const qs = contestId != null ? '?contestId=' + encodeURIComponent(String(contestId)) : ''
   try {
-    const response = await fetch('/api/studio/' + encodeURIComponent(pid) + '/availability', {
+    const response = await fetch('/api/studio/' + encodeURIComponent(pid) + '/availability' + qs, {
       headers: { Authorization: 'Bearer ' + token }, signal: controller.signal, cache: 'no-store',
     })
     if (!response.ok) return
@@ -739,8 +740,9 @@ defineExpose({ runSample })
 
     <StudioDebugPanel
       v-if="studioOpen && studioStandard"
-      :key="problem.pid + ':' + userStore.userInfo?.id"
+      :key="problem.pid + ':' + (contestId ?? '') + ':' + userStore.userInfo?.id"
       :pid="problem.pid"
+      :contest-id="contestId"
       :login-token="userStore.token"
       :source="code"
       :standard="studioStandard"

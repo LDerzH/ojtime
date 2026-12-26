@@ -71,6 +71,9 @@ public class ContestCreateRequest {
     /** 比赛结束后允许补交（阶段191）：默认 true；补交成绩不计入比赛成绩。 */
     private Boolean allowLateSubmit = true;
 
+    /** 比赛/作业内是否允许在线 Studio C++ 断点调试（默认 false）。 */
+    private Boolean studioEnabled = false;
+
     /** 横幅图片 URL（可空，空则前端自动生成默认样式横幅） */
     private String bannerUrl;
 

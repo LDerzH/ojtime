@@ -3,8 +3,11 @@ package com.ojtime.web.setting;
 import com.ojtime.web.ai.dto.AiProvider;
 import com.ojtime.web.audit.Audit;
 import com.ojtime.web.audit.AuditContext;
+import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
+import org.springframework.security.access.AccessDeniedException;
+import com.ojtime.web.role.RolePermissionResolver;
 import com.ojtime.web.setting.mapper.SystemSettingMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -107,6 +110,9 @@ public class SystemSettingService {
             "judge.interactive.memMarginKb", "judge.interactive.processesExtra",
             "judge.scheduler.pollIntervalMs", "judge.scheduler.concurrency", "judge.scheduler.parallelCaseProblems",
             "judge.time.toleranceFactor", "judge.time.gracePercent", "judge.time.retryCount",
+            // Studio 在线调试配置（仅站点所有者可改，不对外公开）
+            "studio.practiceEnabled", "studio.contestEnabled", "studio.allowContestMode",
+            "studio.rateLimitPerMin", "studio.maxRelayConcurrent",
             "system.restartCommand",
             "backup.dir",
             // 防AI作弊配置（仅管理端可见，不对外公开）
@@ -152,7 +158,10 @@ public class SystemSettingService {
             Map.entry("judge.scheduler.concurrency", new long[]{1L, 16L}),
             // 抗抖动：TLE/MLE 智能重试次数（0 = 不重试）
             Map.entry("judge.time.gracePercent", new long[]{0L, 10L}),
-            Map.entry("judge.time.retryCount", new long[]{0L, 10L}));
+            Map.entry("judge.time.retryCount", new long[]{0L, 10L}),
+            // Studio 在线调试：每用户每分钟请求上限、全局最大中继并发
+            Map.entry("studio.rateLimitPerMin", new long[]{30L, 600L}),
+            Map.entry("studio.maxRelayConcurrent", new long[]{1L, 32L}));
 
     /** 时限宽容系数的可接受范围（double，支持小数）。 */
     private static final double[] TOLERANCE_FACTOR_RANGE = {1.0, 10.0};
@@ -162,16 +171,19 @@ public class SystemSettingService {
     private final MailSettings mailSettings;
     private final AlertSettings alertSettings;
     private final JdbcTemplate jdbc;
+    private final RolePermissionResolver rolePermissionResolver;
 
     public SystemSettingService(SystemSettingMapper settingMapper,
                                 AiProviderSettings aiProviderSettings,
                                 MailSettings mailSettings,
-                                AlertSettings alertSettings, JdbcTemplate jdbc) {
+                                AlertSettings alertSettings, JdbcTemplate jdbc,
+                                RolePermissionResolver rolePermissionResolver) {
         this.settingMapper = settingMapper;
         this.aiProviderSettings = aiProviderSettings;
         this.mailSettings = mailSettings;
         this.alertSettings = alertSettings;
         this.jdbc = jdbc;
+        this.rolePermissionResolver = rolePermissionResolver;
     }
 
     /** 返回所有公开设置项（含默认值兜底；不含私有项）。 */
@@ -239,6 +251,19 @@ public class SystemSettingService {
                 && !"true".equals(updates.get(CONTEST_AWARD_ENABLED))
                 && !"false".equals(updates.get(CONTEST_AWARD_ENABLED))) {
             throw new IllegalArgumentException("无效的竞赛奖项认证开关值");
+        }
+        for (String key : updates.keySet()) {
+            if (key != null && key.startsWith("studio.")) {
+                requireOwner("仅站点所有者可修改 Studio 在线调试配置");
+                break;
+            }
+        }
+        for (String boolKey : List.of("studio.practiceEnabled", "studio.contestEnabled", "studio.allowContestMode")) {
+            if (updates.containsKey(boolKey)
+                    && !"true".equals(updates.get(boolKey))
+                    && !"false".equals(updates.get(boolKey))) {
+                throw new IllegalArgumentException("无效的 Studio 开关值: " + boolKey);
+            }
         }
         if (updates.containsKey(SPECIALTY_TRAINING_ENABLED)
                 && !"true".equals(updates.get(SPECIALTY_TRAINING_ENABLED))
@@ -756,7 +781,33 @@ public class SystemSettingService {
         return SettingDefaults.resolve(settingMapper, key);
     }
 
+    public boolean isStudioPracticeEnabled() {
+        return SettingDefaults.parseBool(resolve("studio.practiceEnabled"), true);
+    }
+
+    public boolean isStudioContestEnabled() {
+        return SettingDefaults.parseBool(resolve("studio.contestEnabled"), true);
+    }
+
+    public boolean isStudioAllowContestMode() {
+        return SettingDefaults.parseBool(resolve("studio.allowContestMode"), true);
+    }
+
+    public int getStudioRateLimitPerMin() {
+        return (int) resolveJudgeLong("studio.rateLimitPerMin", 150);
+    }
+
+    public int getStudioMaxRelayConcurrent() {
+        return (int) resolveJudgeLong("studio.maxRelayConcurrent", 8);
+    }
+
     private void requireAdmin() {
         PermissionService.require(PermKeys.SYSTEM_SETTING, "仅管理员可管理系统设置");
+    }
+
+    private void requireOwner(String message) {
+        if (!rolePermissionResolver.isOwner(AuthUtils.requireUser().id())) {
+            throw new AccessDeniedException(message);
+        }
     }
 }

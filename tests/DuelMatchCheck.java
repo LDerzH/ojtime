@@ -6,6 +6,7 @@ import com.ojtime.web.setting.AiProviderSettings;
 import com.ojtime.web.setting.AlertSettings;
 import com.ojtime.web.setting.MailSettings;
 import com.ojtime.web.setting.SystemSetting;
+import com.ojtime.web.role.RolePermissionResolver;
 import com.ojtime.web.setting.SystemSettingService;
 import com.ojtime.web.setting.mapper.SystemSettingMapper;
 import com.ojtime.web.duel.DuelMatchService;
@@ -88,7 +89,7 @@ class DuelMatchCheck {
             return db.update("UPDATE system_setting SET value = ? WHERE key = ?", setting.getValue(), setting.getKey());
         });
         var settings = new SystemSettingService(settingMapper, mock(AiProviderSettings.class),
-                mock(MailSettings.class), mock(AlertSettings.class), db);
+                mock(MailSettings.class), mock(AlertSettings.class), db, mock(RolePermissionResolver.class));
         var duel = new DuelMatchService(db, records, new ObjectMapper(), settings);
         var source = new DuelMatchService.Code("cpp", "example");
         var first = java.util.UUID.randomUUID();

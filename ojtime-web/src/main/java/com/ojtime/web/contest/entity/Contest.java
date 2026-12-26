@@ -81,6 +81,10 @@ public class Contest {
      */
     private Boolean allowLateSubmit;
 
+    /** 比赛/作业内是否允许在线 Studio C++ 断点调试（默认 false，防切屏场景按场开启）。 */
+    @TableField("studio_enabled")
+    private Boolean studioEnabled;
+
     private Long ownerId;
 
     /** 校区 id（多校区改造 P3）：创建人所属校区 */

@@ -65,6 +65,7 @@ const form = reactive({
   problemPublic: false,
   hideProblems: true,
   allowLateSubmit: true,
+  studioEnabled: false,
   clazzIds: [] as number[],
   problems: [] as ContestProblemDraft[],
   /** 横幅图片 URL（可空 → 默认样式横幅） */
@@ -280,6 +281,7 @@ function resetForm() {
   form.problemPublic = false
   form.hideProblems = true
   form.allowLateSubmit = true
+  form.studioEnabled = false
   form.clazzIds = []
   form.problems = []
   formRef.value?.clearValidate()
@@ -322,6 +324,7 @@ async function openEdit(id: number) {
     form.problemPublic = d.problemPublic
     form.hideProblems = d.hideProblems !== false
     form.allowLateSubmit = d.allowLateSubmit !== false
+    form.studioEnabled = d.studioEnabled === true
     form.clazzIds = (d.clazzIds && d.clazzIds.length ? [...d.clazzIds] : (d.clazzId != null ? [d.clazzId] : []))
     originalEndAt.value = d.endAt ? new Date(d.endAt) : null
     originalLadderEnabled.value = d.ladderEnabled !== false
@@ -417,6 +420,7 @@ async function handleSave() {
       problemPublic: form.problemPublic,
       hideProblems: form.hideProblems,
       allowLateSubmit: form.allowLateSubmit,
+      studioEnabled: form.studioEnabled,
       ...(scopedHomework.value
         ? {
             homeworkAudience: form.homeworkAudience,
@@ -582,6 +586,14 @@ defineExpose({ openCreate, openEdit })
           <el-form-item label="结束后允许补交">
             <el-switch v-model="form.allowLateSubmit" active-text="允许" inactive-text="禁止" />
             <span class="hint-inline">开启后比赛结束后学生仍可提交（已报名 / 参赛班成员），但补交成绩<b>不计入比赛成绩</b>，仅在排名里显示为「赛内分/赛后分」；关闭则结束后直接拒绝提交</span>
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-row :gutter="12">
+        <el-col :span="16">
+          <el-form-item label="Studio 调试">
+            <el-switch v-model="form.studioEnabled" active-text="开启" inactive-text="关闭" />
+            <span class="hint-inline">开启后，学生可在比赛/作业页面内使用在线 C++ 断点调试，减少切屏</span>
           </el-form-item>
         </el-col>
       </el-row>

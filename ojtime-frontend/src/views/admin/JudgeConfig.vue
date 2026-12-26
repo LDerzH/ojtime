@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { adminGetSettings, adminUpdateSettings } from '@/api/setting'
+import { adminGetSettings, adminGetStudioStatus, adminUpdateSettings, type StudioWorkerStatus } from '@/api/setting'
 
 /**
  * 测评配置管理页（仅站点所有者）：安全保护 / 默认限制 / checker / 交互题 / 调度。
@@ -59,6 +59,14 @@ const toleranceFactor = ref(1.0)
 const gracePercent = ref(0)
 const retryCount = ref(2)
 
+// ---- Studio 在线调试（studio.*，仅站长可改）----
+const studioPracticeEnabled = ref(true)
+const studioContestEnabled = ref(true)
+const studioAllowContestMode = ref(true)
+const studioRateLimitPerMin = ref(150)
+const studioMaxRelayConcurrent = ref(8)
+const studioStatus = ref<StudioWorkerStatus | null>(null)
+
 // ---- C++ 评测参数（judge.cpp.*）----
 const CPP_STD_OPTIONS = ['c++11', 'c++14', 'c++17', 'c++20', 'c++23']
 const cppAllowedStds = ref<string[]>(['c++11', 'c++14', 'c++17', 'c++20', 'c++23'])
@@ -107,6 +115,13 @@ async function load() {
     cppDefaultStd.value = data['judge.cpp.defaultStd'] ?? 'c++17'
     ensureDefaultStdInList()
     cppDefaultOptimize.value = (data['judge.cpp.defaultOptimize'] ?? 'true') !== 'false'
+    // Studio 在线调试参数
+    studioPracticeEnabled.value = (data['studio.practiceEnabled'] ?? 'true') !== 'false'
+    studioContestEnabled.value = (data['studio.contestEnabled'] ?? 'true') !== 'false'
+    studioAllowContestMode.value = (data['studio.allowContestMode'] ?? 'true') !== 'false'
+    studioRateLimitPerMin.value = clamp(num(data['studio.rateLimitPerMin'], 150), 30, 600)
+    studioMaxRelayConcurrent.value = clamp(num(data['studio.maxRelayConcurrent'], 8), 1, 32)
+    adminGetStudioStatus().then((s) => { studioStatus.value = s }).catch(() => { studioStatus.value = null })
   } finally {
     loading.value = false
   }
@@ -146,6 +161,11 @@ async function save() {
       'judge.cpp.allowedStds': cppAllowedStds.value.join(','),
       'judge.cpp.defaultStd': cppDefaultStd.value,
       'judge.cpp.defaultOptimize': cppDefaultOptimize.value ? 'true' : 'false',
+      'studio.practiceEnabled': studioPracticeEnabled.value ? 'true' : 'false',
+      'studio.contestEnabled': studioContestEnabled.value ? 'true' : 'false',
+      'studio.allowContestMode': studioAllowContestMode.value ? 'true' : 'false',
+      'studio.rateLimitPerMin': String(clamp(Math.round(studioRateLimitPerMin.value), 30, 600)),
+      'studio.maxRelayConcurrent': String(clamp(Math.round(studioMaxRelayConcurrent.value), 1, 32)),
     })
     ElMessage.success('测评配置已保存，下次判题即生效（无需重启）')
   } finally {
@@ -491,6 +511,44 @@ onMounted(() => load())
             CPU 时间达到上限的测试点直接采用超时结果。CPU 时间低于上限的墙钟超时最多重试一次。
             内存超限按此上限重试。默认 2，范围 0 ~ 10，设为 0 即关闭重试。
           </div>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <el-card class="config-card" shadow="never">
+      <template #header>
+        <div class="card-head">
+          <span class="card-title">Studio 在线调试配置</span>
+          <span class="card-desc">全站热生效，仅站长可修改；单场比赛/作业需在编辑弹窗内单独开启</span>
+        </div>
+      </template>
+      <el-form label-width="180px" class="config-form">
+        <el-form-item label="基础设施状态">
+          <el-tag v-if="!studioStatus" type="info" effect="plain">未获取</el-tag>
+          <el-tag v-else-if="!studioStatus.infraEnabled" type="info" effect="plain">环境变量未开启</el-tag>
+          <el-tag v-else-if="studioStatus.workerReachable" type="success" effect="plain">Worker 正常</el-tag>
+          <el-tag v-else type="danger" effect="plain">Worker 不可达</el-tag>
+          <span v-if="studioStatus" class="unit-hint">当前活跃中继：{{ studioStatus.activeRelays }}</span>
+        </el-form-item>
+        <el-form-item label="全站练习调试总开关">
+          <el-switch v-model="studioPracticeEnabled" active-text="开启" inactive-text="关闭" />
+          <div class="form-hint">关闭后，普通题库练习页不再显示 Studio 调试入口。</div>
+        </el-form-item>
+        <el-form-item label="比赛/作业调试总开关">
+          <el-switch v-model="studioContestEnabled" active-text="开启" inactive-text="关闭" />
+          <div class="form-hint">总开关关闭后，即使单场比赛/作业勾选开启也统一拦截。</div>
+        </el-form-item>
+        <el-form-item label="允许备赛账号使用">
+          <el-switch v-model="studioAllowContestMode" active-text="允许" inactive-text="禁止" />
+          <div class="form-hint">仅在「已开启 Studio 调试的比赛/作业」页面内对备赛账号生效。</div>
+        </el-form-item>
+        <el-form-item label="每用户每分钟请求上限">
+          <el-input-number v-model="studioRateLimitPerMin" :min="30" :max="600" :step="10" />
+          <span class="unit-hint">次/分钟（默认 150，范围 30 ~ 600）</span>
+        </el-form-item>
+        <el-form-item label="全局最大中继并发">
+          <el-input-number v-model="studioMaxRelayConcurrent" :min="1" :max="32" :step="1" />
+          <span class="unit-hint">个并发（默认 8，范围 1 ~ 32）</span>
         </el-form-item>
       </el-form>
     </el-card>

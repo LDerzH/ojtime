@@ -337,6 +337,13 @@ final class SettingDefaults {
         // 难度批量转换阈值：difficulty ≤ 该值为基础题；NULL 难度题批量转换时跳过。
         m.put("plan.convert.adv-min-difficulty", "3");
 
+        // ---- Studio 在线调试（仅站长可写；热生效）----
+        m.put("studio.practiceEnabled", "true");
+        m.put("studio.contestEnabled", "true");
+        m.put("studio.allowContestMode", "true");
+        m.put("studio.rateLimitPerMin", "150");
+        m.put("studio.maxRelayConcurrent", "8");
+
         return m;
     }
 }

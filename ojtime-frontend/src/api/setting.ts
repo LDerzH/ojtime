@@ -50,3 +50,14 @@ export function restartJudgeService() {
     '/admin/system/restart',
   )
 }
+
+/** 站长 GET /api/admin/studio/status：读取 Studio 基础设施运行状态 */
+export interface StudioWorkerStatus {
+  infraEnabled: boolean
+  workerReachable: boolean
+  activeRelays: number
+}
+
+export function adminGetStudioStatus() {
+  return request.get<unknown, StudioWorkerStatus>('/admin/studio/status')
+}

@@ -5,6 +5,7 @@ import type { EventBatch, Project, Session, Standard, Transport } from './studio
 
 const props = defineProps<{
   pid: string
+  contestId?: number | null
   loginToken: string
   source: string
   standard: Standard
@@ -30,7 +31,10 @@ async function request<T>(path: string, body?: unknown, credential?: string, sig
   const headers = new Headers({ Authorization: authorization })
   if (credential) headers.set('X-Studio-Ticket', credential)
   if (body !== undefined) headers.set('Content-Type', 'application/json')
-  const response = await fetch(base + path, {
+  const suffix = props.contestId != null
+    ? (path.includes('?') ? '&' : '?') + 'contestId=' + encodeURIComponent(String(props.contestId))
+    : ''
+  const response = await fetch(base + path + suffix, {
     headers, method: body === undefined ? 'GET' : 'POST',
     body: body === undefined ? undefined : JSON.stringify(body),
     signal, cache: 'no-store',

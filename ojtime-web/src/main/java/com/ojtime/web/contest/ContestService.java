@@ -345,6 +345,7 @@ public class ContestService {
         vo.setHideProblems(contest.getHideProblems());
         // 阶段191：缺省视为允许（与列默认 true 一致）
         vo.setAllowLateSubmit(contest.getAllowLateSubmit() == null || contest.getAllowLateSubmit());
+        vo.setStudioEnabled(Boolean.TRUE.equals(contest.getStudioEnabled()));
         vo.setClazzId(contest.getClazzId());
         vo.setClazzName(clazzNameOf(contest.getClazzId()));
         List<Clazz> detailClasses = clazzMapper.selectInDisplayOrder(clazzIdsOf(contest.getId(), contest.getClazzId()));
@@ -423,6 +424,7 @@ public class ContestService {
         contest.setProblemPublic(Boolean.TRUE.equals(req.getProblemPublic()));
         contest.setHideProblems(req.getHideProblems() == null || req.getHideProblems());
         contest.setAllowLateSubmit(req.getAllowLateSubmit() == null || req.getAllowLateSubmit());
+        contest.setStudioEnabled(Boolean.TRUE.equals(req.getStudioEnabled()));
         contest.setClazzId(homework ? null : req.getClazzId());
         // 天梯：缺省计入；显式 false 才排除；作业（homework）恒不计入天梯
         contest.setLadderEnabled(!!"contest".equals(kind) && !Boolean.FALSE.equals(req.getLadderEnabled()));
@@ -532,6 +534,9 @@ public class ContestService {
             contest.setAudience("clazz");
             contest.setIsPublic(false);
             contest.setAllowRegister(false);
+        }
+        if (req.getStudioEnabled() != null) {
+            contest.setStudioEnabled(req.getStudioEnabled());
         }
         if (req.getLadderEnabled() != null) {
             contest.setLadderEnabled(req.getLadderEnabled());

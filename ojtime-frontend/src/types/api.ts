@@ -686,6 +686,8 @@ export interface ContestDetailVO {
   hideProblems?: boolean
   /** 比赛结束后允许补交（阶段191，默认 true；补交不计入比赛成绩） */
   allowLateSubmit?: boolean
+  /** 比赛/作业内是否允许在线 Studio C++ 断点调试（默认 false） */
+  studioEnabled?: boolean
   ownerId: number
   ownerUsername: string
   clazzId: number | null
@@ -1108,6 +1110,8 @@ export interface ContestCreateRequest {
   hideProblems?: boolean
   /** 比赛结束后允许补交（阶段191）；默认 true */
   allowLateSubmit?: boolean
+  /** 比赛/作业内是否允许在线 Studio C++ 断点调试（默认 false） */
+  studioEnabled?: boolean
   clazzId?: number | null
   /** 多班：关联班级 id 列表（与 clazzId 合并去重） */
   clazzIds?: number[]
@@ -1142,6 +1146,8 @@ export interface ContestUpdateRequest {
   hideProblems?: boolean
   /** 比赛结束后允许补交（阶段191）；不传则不修改 */
   allowLateSubmit?: boolean
+  /** 比赛/作业内是否允许在线 Studio C++ 断点调试；不传则不修改 */
+  studioEnabled?: boolean
   clazzId?: number | null
   /** 横幅图片 URL（传空串清除，回到默认样式） */
   bannerUrl?: string | null

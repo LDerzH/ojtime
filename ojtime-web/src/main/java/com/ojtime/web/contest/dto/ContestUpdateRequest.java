@@ -47,6 +47,9 @@ public class ContestUpdateRequest {
     /** 比赛结束后允许补交（阶段191）；传入则更新，null 不改。 */
     private Boolean allowLateSubmit;
 
+    /** 比赛/作业内是否允许在线 Studio C++ 断点调试；null 不改。 */
+    private Boolean studioEnabled;
+
     /** 班级范围参与：指定班级 id（兼容单值） */
     private Long clazzId;
 

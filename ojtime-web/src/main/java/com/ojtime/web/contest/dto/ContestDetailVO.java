@@ -46,6 +46,9 @@ public class ContestDetailVO {
     /** 比赛结束后是否允许补交（阶段191，默认 true；补交不计入比赛成绩） */
     private Boolean allowLateSubmit;
 
+    /** 比赛/作业内是否允许在线 Studio C++ 断点调试。 */
+    private Boolean studioEnabled;
+
     private Long ownerId;
 
     private String ownerUsername;
