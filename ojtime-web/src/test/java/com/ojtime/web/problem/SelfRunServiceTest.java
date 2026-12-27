@@ -62,7 +62,7 @@ class SelfRunServiceTest {
         when(settingService.isCppDefaultOptimize()).thenReturn(true);
         // 171：自测并发限额由系统设置动态读取，测试默认为 1 槽
         when(settingService.getSelfrunMaxConcurrent(anyInt())).thenReturn(1);
-        service = new SelfRunService(judgeService, problemMapper, settingService, 2);
+        service = new SelfRunService(judgeService, problemMapper, settingService, null, 2);
         setUser(7L);
     }
 
@@ -221,7 +221,7 @@ class SelfRunServiceTest {
 
     @Test
     void box槽位耗尽应429() {
-        SelfRunService single = new SelfRunService(judgeService, problemMapper, settingService, 1);
+        SelfRunService single = new SelfRunService(judgeService, problemMapper, settingService, null, 1);
         when(judgeService.run(any(), anyInt())).thenAnswer(inv -> {
             // 用户A 占住唯一槽位；切到用户B 请求 -> 无槽位可用 -> 429
             setUser(99L);
@@ -238,7 +238,7 @@ class SelfRunServiceTest {
     @Test
     void 槽位应在运行结束后归还() {
         // 单槽位：若能连续两次成功用到同一个槽位，说明第一次运行后槽位已归还
-        SelfRunService single = new SelfRunService(judgeService, problemMapper, settingService, 1);
+        SelfRunService single = new SelfRunService(judgeService, problemMapper, settingService, null, 1);
         when(judgeService.run(any(), anyInt()))
                 .thenReturn(new RunResult(RunStatus.OK, "", "", 0, 0, null, false));
         single.run("1000", cppReq("code"));
