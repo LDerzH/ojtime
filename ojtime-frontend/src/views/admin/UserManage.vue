@@ -540,7 +540,7 @@ watch(() => route.query, load, { deep: true })
       >
         <el-table-column type="selection" width="46" />
         <!-- @vue-generic {AdminUserVO} -->
-        <el-table-column label="用户名" min-width="120" show-overflow-tooltip>
+        <el-table-column label="用户名" min-width="110" show-overflow-tooltip>
           <template #default="{ row }">
             <UserName :user-id="row.id" :name="row.username" class="oj-num username-cell" plain />
             <el-tag v-if="row.isOwner" size="small" type="danger" effect="plain" class="owner-tag">
@@ -551,7 +551,7 @@ watch(() => route.query, load, { deep: true })
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="实名" min-width="96" show-overflow-tooltip>
+        <el-table-column label="实名" min-width="88" show-overflow-tooltip>
           <template #default="{ row }">
             <el-input v-if="editingId === row.id" v-model="editForm.realname" size="small" placeholder="实名" />
             <template v-else>
@@ -560,7 +560,7 @@ watch(() => route.query, load, { deep: true })
             </template>
           </template>
         </el-table-column>
-        <el-table-column label="校区" min-width="150">
+        <el-table-column v-if="multiCampus" label="校区" min-width="130">
           <template #default="{ row }">
             <template v-if="editingId === row.id && multiCampus">
               <el-select
@@ -580,7 +580,7 @@ watch(() => route.query, load, { deep: true })
             <span v-else class="muted">-</span>
           </template>
         </el-table-column>
-        <el-table-column label="年级" width="100">
+        <el-table-column label="年级" width="86">
           <template #default="{ row }">
             <el-select
               v-if="editingId === row.id" v-model="editForm.gradeId" size="small" placeholder="年级"
@@ -592,7 +592,7 @@ watch(() => route.query, load, { deep: true })
             <span v-else>{{ row.grade || gradeNameOf(row.gradeId) || '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="教学班" min-width="100">
+        <el-table-column label="教学班" min-width="96">
           <template #default="{ row }">
             <template v-if="editingId === row.id">
               <el-select
@@ -612,7 +612,7 @@ watch(() => route.query, load, { deep: true })
             </template>
           </template>
         </el-table-column>
-        <el-table-column label="文化课班级" min-width="110" show-overflow-tooltip>
+        <el-table-column label="文化课班级" min-width="104" show-overflow-tooltip>
           <template #default="{ row }">
             <template v-if="editingId === row.id">
               <el-input v-if="!row.isStaff" v-model="editForm.cultureClass" size="small" maxlength="32" placeholder="如 高一3班" />
@@ -624,7 +624,7 @@ watch(() => route.query, load, { deep: true })
             </template>
           </template>
         </el-table-column>
-        <el-table-column label="角色" min-width="120" show-overflow-tooltip>
+        <el-table-column label="角色" min-width="110" show-overflow-tooltip>
           <template #default="{ row }">
             <span v-if="row.isOwner" class="owner-role-note">
               <el-tooltip content="站点所有者权限恒为全量，不受角色影响、不可修改" placement="top">
@@ -658,11 +658,11 @@ watch(() => route.query, load, { deep: true })
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="创建" width="104">
+        <el-table-column label="创建" width="96">
           <template #default="{ row }">{{ (row.createdAt || '').slice(0, 10) }}</template>
         </el-table-column>
         <!-- @vue-generic {AdminUserVO} -->
-        <el-table-column label="操作" width="210" fixed="right" class-name="row-op-cell">
+        <el-table-column label="操作" width="195" fixed="right" class-name="row-op-cell">
           <template #default="{ row }">
             <template v-if="editingId === row.id">
               <el-button size="small" type="primary" :loading="savingId === row.id" @click="saveEdit(row)">

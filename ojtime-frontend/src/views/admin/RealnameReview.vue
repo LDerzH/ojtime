@@ -280,27 +280,27 @@ onMounted(() => {
           </div>
 
           <el-table v-loading="loading" :data="items" stripe>
-            <el-table-column prop="userId" label="ID" width="80" />
-            <el-table-column prop="username" label="用户名" min-width="130">
+            <el-table-column prop="userId" label="ID" width="64" />
+            <el-table-column prop="username" label="用户名" min-width="115">
           <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.username" fallback="—" hide-badges /></template>
         </el-table-column>
-            <el-table-column label="真实姓名" min-width="120">
+            <el-table-column label="真实姓名" min-width="100">
               <template #default="{ row }"><UserName :user-id="row.userId ?? row.id" :name="row.realname || '-'" plain /></template>
             </el-table-column>
-            <el-table-column label="年级" min-width="110">
+            <el-table-column label="年级" min-width="90">
               <template #default="{ row }">{{ row.gradeName || '-' }}</template>
             </el-table-column>
-            <el-table-column label="教学班" min-width="140">
+            <el-table-column label="教学班" min-width="115">
               <template #default="{ row }">{{ row.clazzName || '未分班' }}</template>
             </el-table-column>
-            <el-table-column label="文化课班级" min-width="120" show-overflow-tooltip>
+            <el-table-column label="文化课班级" min-width="110" show-overflow-tooltip>
               <template #default="{ row }">{{ row.cultureClass || '-' }}</template>
             </el-table-column>
-            <el-table-column label="提交时间" width="170">
+            <el-table-column label="提交时间" width="152">
               <template #default="{ row }">{{ formatDateTime(row.submitAt) }}</template>
             </el-table-column>
             <!-- @vue-generic {RealnamePendingItemVO} -->
-            <el-table-column label="操作" width="235" fixed="right">
+            <el-table-column label="操作" width="205" fixed="right">
               <template #default="{ row }">
                 <el-button
                   v-if="userStore.can('realname.review')"

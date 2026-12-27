@@ -213,7 +213,7 @@ onMounted(async () => {
           <div class="passed-info">
             <div class="info-row"><span class="info-label">真实姓名</span><span class="info-value"><UserName :user-id="me?.userId" :name="me?.realname" fallback="-" plain /></span></div>
             <div class="info-row"><span class="info-label">年级</span><span class="info-value">{{ me?.gradeName || '-' }}</span></div>
-            <div class="info-row"><span class="info-label">教学班（奥赛）</span><span class="info-value">{{ me?.clazzName || '未分班' }}</span></div>
+            <div class="info-row"><span class="info-label">奥赛教学班</span><span class="info-value">{{ me?.clazzName || '未分班' }}</span></div>
             <div class="info-row"><span class="info-label">文化课班级</span><span class="info-value">{{ me?.cultureClass || '-' }}</span></div>
             <div class="info-row"><span class="info-label">通过时间</span><span class="info-value">{{ formatDateTime(me?.reviewAt) }}</span></div>
           </div>
@@ -277,7 +277,7 @@ onMounted(async () => {
           </el-select>
           <div v-if="!grades.length" class="field-hint">暂无可选年级，请联系管理员配置年级字典。</div>
         </el-form-item>
-        <el-form-item label="教学班（奥赛）">
+        <el-form-item label="奥赛教学班">
           <el-select
             v-model="form.clazzId"
             placeholder="请选择班级（可选）"

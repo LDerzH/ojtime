@@ -269,6 +269,7 @@ async function handleDelete(row: ClazzListItemVO) {
 // ---------------------------------------------------------------------------
 
 const memberDialogVisible = ref(false)
+const showAddMembers = ref(false)
 const groupDialogVisible = ref(false)
 const memberClazzId = ref<number | null>(null)
 /** 当前成员管理弹窗对应班级的 owner id（用于显隐添加/移除按钮） */
@@ -432,6 +433,7 @@ async function openMembers(row: ClazzListItemVO) {
   addIdsText.value = ''
   addTeacherIdsText.value = ''
   memberSearch.value = ''
+  showAddMembers.value = false
   cancelEditCultureClass()
   memberDialogVisible.value = true
   await loadMembers()
@@ -665,9 +667,13 @@ onMounted(() => {
     <el-dialog v-model="memberDialogVisible" title="成员管理" width="780px" destroy-on-close>
       <div v-if="canManageMembers" class="add-blocks">
         <div class="member-actions">
+          <el-button :disabled="memberLoading" type="primary" plain @click="showAddMembers = !showAddMembers">
+            {{ showAddMembers ? '收起添加' : '添加成员' }}
+          </el-button>
           <el-button :disabled="memberLoading" @click="groupDialogVisible = true">小组管理</el-button>
-          <el-button :disabled="memberLoading" type="primary" plain @click="openBatchCulture">批量设置文化课班级</el-button>
+          <el-button :disabled="memberLoading" @click="openBatchCulture">批量设置文化课班级</el-button>
         </div>
+        <div v-if="showAddMembers" class="add-panel">
         <div class="add-row">
           <el-input
             v-model="addIdsText"
@@ -689,6 +695,7 @@ onMounted(() => {
           <el-button type="warning" :loading="addingTeachers" class="add-btn" @click="doAddTeachers">
             加教师
           </el-button>
+        </div>
         </div>
       </div>
 
@@ -736,7 +743,11 @@ onMounted(() => {
               </div>
             </template>
             <template v-else>
-              <span>{{ row.cultureClass || '-' }}</span>
+              <span
+                :class="{ 'culture-clickable': canManageMembers }"
+                :title="canManageMembers ? '点击编辑文化课班级' : undefined"
+                @click="canManageMembers && startEditCultureClass(row)"
+              >{{ row.cultureClass || '-' }}</span>
               <el-button
                 v-if="canManageMembers"
                 size="small"
@@ -838,7 +849,7 @@ onMounted(() => {
 }
 
 .desc {
-  color: #606266;
+  color: var(--oj-text-secondary, var(--el-text-color-secondary));
 }
 
 .pager {
@@ -886,13 +897,13 @@ onMounted(() => {
 
 .feature-label {
   min-width: 80px;
-  color: #606266;
+  color: var(--oj-text-secondary, var(--el-text-color-secondary));
 }
 
 .feature-hint {
   margin-top: 6px;
   font-size: 12px;
-  color: #909399;
+  color: var(--oj-text-muted, var(--el-text-color-placeholder));
   line-height: 1.5;
 }
 
@@ -918,9 +929,26 @@ onMounted(() => {
   gap: 4px;
 }
 
+.culture-clickable {
+  cursor: pointer;
+}
+.culture-clickable:hover {
+  color: var(--el-color-primary);
+}
 .culture-edit-btn {
   margin-left: 4px;
   padding: 2px 4px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.member-table :deep(.el-table__row:hover) .culture-edit-btn {
+  opacity: 1;
+}
+.add-panel {
+  margin-top: 4px;
+  padding: 10px 10px 0;
+  border: 1px solid var(--oj-border, var(--el-border-color-lighter));
+  border-radius: 4px;
 }
 
 .add-blocks {
