@@ -20,7 +20,7 @@ import {
   Paperclip,
   SwitchButton,
 } from '@element-plus/icons-vue'
-import { getContest, getMyContestSubmissions, reportContestScreenSwitch } from '@/api/contest'
+import { getContest, getMyContestSubmissions, reportContestScreenSwitch, sendContestHeartbeat } from '@/api/contest'
 import { getProblemByPid, listProblemAttachments } from '@/api/problem'
 import MarkdownView from '@/components/MarkdownView.vue'
 import ProblemIdePanel from '@/components/problem/ProblemIdePanel.vue'
@@ -163,7 +163,10 @@ function selectProblem(pid: string) {
 }
 
 watch(activePid, (pid) => {
-  if (pid && canViewProblems.value) void fetchProblem(pid)
+  if (pid && canViewProblems.value) {
+    void fetchProblem(pid)
+    void pushHeartbeat()
+  }
 })
 
 function formatFileSize(bytes: number): string {
@@ -265,6 +268,23 @@ const progressInfo = computed(() => {
 const clockOffsetMs = ref(0)
 const now = ref(Date.now())
 let clockTimer: number | undefined
+let heartbeatTimer: number | undefined
+
+async function pushHeartbeat() {
+  if (!contest.value || contest.value.status !== 'running' || !canViewProblems.value) return
+  try {
+    const res = await sendContestHeartbeat(contest.value.id, activePid.value || undefined)
+    if (res?.serverTime) {
+      const st = new Date(res.serverTime).getTime()
+      if (!Number.isNaN(st)) {
+        clockOffsetMs.value = st - Date.now()
+        now.value = Date.now() + clockOffsetMs.value
+      }
+    }
+  } catch {
+    // 心跳失败静默忽略，下次重试
+  }
+}
 let autoRefreshedEnd = false
 let autoRefreshedStart = false
 
@@ -483,6 +503,7 @@ async function loadContest() {
       }
     }
     if (canViewProblems.value) {
+      void pushHeartbeat()
       await loadMySubmissions()
       const qPid = typeof route.query.pid === 'string' ? route.query.pid : ''
       const matched = orderedProblems.value.find((p) => p.pid === qPid)
@@ -549,12 +570,16 @@ onMounted(() => {
       void loadContest()
     }
   }, 1000)
+  heartbeatTimer = window.setInterval(() => {
+    void pushHeartbeat()
+  }, 30_000)
 })
 
 onBeforeUnmount(() => {
   stopSplitDrag()
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   if (clockTimer !== undefined) window.clearInterval(clockTimer)
+  if (heartbeatTimer !== undefined) window.clearInterval(heartbeatTimer)
 })
 </script>
 

@@ -9,6 +9,11 @@ import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.common.ServiceUnavailableException;
 import com.ojtime.web.common.TooManyRequestsException;
+import com.ojtime.web.auth.perm.PermKeys;
+import com.ojtime.web.auth.perm.PermissionService;
+import com.ojtime.web.contest.ContestSupport;
+import com.ojtime.web.contest.entity.Contest;
+import com.ojtime.web.contest.mapper.ContestMapper;
 import com.ojtime.web.problem.dto.RunCodeRequest;
 import com.ojtime.web.problem.dto.RunCodeResultVO;
 import com.ojtime.web.problem.entity.Problem;
@@ -82,6 +87,7 @@ public class SelfRunService {
     private final JudgeService judgeService;
     private final ProblemMapper problemMapper;
     private final SystemSettingService settingService;
+    private final ContestMapper contestMapper;
 
     /** 每用户占用标记：同一用户同时只能有一个自测在跑。 */
     private final Set<Long> runningUsers = ConcurrentHashMap.newKeySet();
@@ -104,10 +110,12 @@ public class SelfRunService {
     public SelfRunService(JudgeService judgeService,
                           ProblemMapper problemMapper,
                           SystemSettingService settingService,
+                          ContestMapper contestMapper,
                           @Value("${ojtime.selfrun.max-concurrent:1}") int maxConcurrent) {
         this.judgeService = judgeService;
         this.problemMapper = problemMapper;
         this.settingService = settingService;
+        this.contestMapper = contestMapper;
         this.maxConcurrentCfg = Math.max(1, Math.min(maxConcurrent, MAX_BOX_SLOTS));
         this.freeBoxes = new ConcurrentLinkedDeque<>();
         for (int i = 0; i < MAX_BOX_SLOTS; i++) {
@@ -151,6 +159,26 @@ public class SelfRunService {
         validate(req);
         // 校验题目存在且未删除（与提交同口径；自测不读题目数据，故不看可见性）
         resolveProblem(pid);
+        if (req.getContestId() != null && !PermissionService.viewStaff(cu, PermKeys.CONTEST_VIEW_STAFF)) {
+            Contest contest = contestMapper.selectById(req.getContestId());
+            if (contest != null && !Boolean.TRUE.equals(contest.getDeleted())
+                    && "running".equals(ContestSupport.computeStatus(contest))) {
+                String allowed = contest.getAllowedLanguages();
+                if (allowed != null && !allowed.isBlank()) {
+                    String lang = req.getLanguage() == null ? "" : req.getLanguage().trim().toLowerCase(java.util.Locale.ROOT);
+                    boolean ok = false;
+                    for (String item : allowed.split(",")) {
+                        if (item.trim().equalsIgnoreCase(lang)) {
+                            ok = true;
+                            break;
+                        }
+                    }
+                    if (!ok) {
+                        throw new IllegalArgumentException("本场比赛仅允许使用以下语言运行: " + allowed);
+                    }
+                }
+            }
+        }
 
         long userId = cu.id();
         // 每用户并发 1：重复请求直接 429

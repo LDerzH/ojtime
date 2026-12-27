@@ -39,6 +39,9 @@ public class RunCodeRequest {
      */
     private Boolean optimize;
 
+    /** 可选：比赛/作业上下文 id，用于服务端校验比赛语言限制。 */
+    private Long contestId;
+
     /** 生效的 C++ 编译标准：{@code cppStd} 优先，为空时回退到别名 {@link #std}。 */
     public String effectiveCppStd() {
         return (cppStd != null && !cppStd.isBlank()) ? cppStd : std;

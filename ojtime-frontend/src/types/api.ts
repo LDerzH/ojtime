@@ -568,6 +568,8 @@ export interface RunCodeRequest {
   cppStd?: string
   /** C++ 是否开 -O2（仅 cpp 生效） */
   optimize?: boolean
+  /** 比赛/作业上下文 id（用于校验比赛语言限制） */
+  contestId?: number
 }
 
 /** 在线自测（运行）返回体（POST /api/problems/{pid}/run） */

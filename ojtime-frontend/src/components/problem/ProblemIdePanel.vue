@@ -536,6 +536,7 @@ async function doRun() {
       language: language.value,
       code: code.value,
       input: runInput.value,
+      ...(props.contestId != null ? { contestId: props.contestId } : {}),
       ...(language.value === 'cpp'
         ? { cppStd: cppStd.value, optimize: cppOptimize.value }
         : {}),

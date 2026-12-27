@@ -10,12 +10,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 比赛防切屏全屏监控服务：学生上报离屏/退出全屏与返回时长，教师/管理员查询汇总与时间线。
@@ -30,6 +34,8 @@ public class ContestScreenSwitchService {
     private final ContestValidator contestValidator;
     private final Map<Long, Integer> insertCounts = new HashMap<>();
     private long countMinute;
+    private final ConcurrentHashMap<String, HeartbeatEntry> heartbeats = new ConcurrentHashMap<>();
+    private static final long ONLINE_WINDOW_SECONDS = 65;
 
     public ContestScreenSwitchService(JdbcTemplate jdbc, ContestValidator contestValidator) {
         this.jdbc = jdbc;
@@ -96,6 +102,28 @@ public class ContestScreenSwitchService {
 
         int total = countUser(contestId, user.id());
         return new ReportResult(insertedId, total, limit);
+    }
+
+    public void recordHeartbeat(Long contestId, String problemPid) {
+        CurrentUser user = AuthUtils.requireUser();
+        Contest contest = contestValidator.requireContest(contestId);
+        if (!contestValidator.isVisibleTo(contest, user)) {
+            throw new ResourceNotFoundException("比赛不存在: id=" + contestId);
+        }
+        boolean staff = PermissionService.viewStaff(user, PermKeys.CONTEST_VIEW_STAFF);
+        if (!staff && !contestValidator.isEligible(contest, user.id())) {
+            throw new AccessDeniedException("非本场比赛参赛选手，无法上报心跳");
+        }
+        String pid = problemPid == null ? null : problemPid.trim();
+        if (pid != null && (pid.isEmpty() || pid.length() > 16)) {
+            pid = pid.isEmpty() ? null : pid.substring(0, 16);
+        }
+        Instant now = Instant.now();
+        heartbeats.put(contestId + ":" + user.id(), new HeartbeatEntry(contestId, user.id(), pid, now));
+        if (heartbeats.size() > 2000) {
+            Instant cutoff = now.minus(Duration.ofHours(6));
+            heartbeats.entrySet().removeIf(e -> e.getValue().lastSeenAt().isBefore(cutoff));
+        }
     }
 
     public MyStatus myStatus(Long contestId) {
@@ -190,7 +218,19 @@ public class ContestScreenSwitchService {
             ), contestId);
         }
 
-        return new Overview(limit, totalEvents, flaggedUsers, summaries, logs);
+        Instant now = Instant.now();
+        List<HeartbeatStatus> hbList = new ArrayList<>();
+        for (HeartbeatEntry e : heartbeats.values()) {
+            if (e.contestId() != contestId) continue;
+            boolean online = Duration.between(e.lastSeenAt(), now).getSeconds() <= ONLINE_WINDOW_SECONDS;
+            hbList.add(new HeartbeatStatus(
+                    e.userId(),
+                    e.activePid(),
+                    e.lastSeenAt().atOffset(ZoneOffset.UTC),
+                    online
+            ));
+        }
+        return new Overview(limit, totalEvents, flaggedUsers, summaries, logs, hbList);
     }
 
     private int countUser(Long contestId, Long userId) {
@@ -223,6 +263,9 @@ public class ContestScreenSwitchService {
     public record LogItem(long id, long userId, String username, String realname,
                           String problemPid, String eventType, OffsetDateTime leftAt,
                           OffsetDateTime returnedAt, Integer durationMs) {}
+    private record HeartbeatEntry(long contestId, long userId, String activePid, Instant lastSeenAt) {}
+    public record HeartbeatStatus(long userId, String activePid, OffsetDateTime lastSeenAt, boolean online) {}
     public record Overview(int limit, int totalEvents, int flaggedUsers,
-                           List<UserSummary> summaries, List<LogItem> logs) {}
+                           List<UserSummary> summaries, List<LogItem> logs,
+                           List<HeartbeatStatus> heartbeats) {}
 }

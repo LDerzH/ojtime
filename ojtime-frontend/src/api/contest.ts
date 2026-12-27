@@ -155,9 +155,18 @@ export interface ScreenSwitchLogItem {
   problemPid: string | null; eventType: string; leftAt: string
   returnedAt: string | null; durationMs: number | null
 }
+export interface HeartbeatStatus {
+  userId: number; activePid: string | null; lastSeenAt: string; online: boolean
+}
 export interface ScreenSwitchOverview {
   limit: number; totalEvents: number; flaggedUsers: number
   summaries: ScreenSwitchSummary[]; logs: ScreenSwitchLogItem[]
+  heartbeats?: HeartbeatStatus[]
+}
+export function sendContestHeartbeat(id: number, problemPid?: string) {
+  return request.post<unknown, { ok: boolean; serverTime: string }>(`/contests/${id}/screen-switch/heartbeat`, {
+    problemPid: problemPid || '',
+  })
 }
 
 export function reportContestScreenSwitch(id: number, data: ScreenSwitchReportPayload) {

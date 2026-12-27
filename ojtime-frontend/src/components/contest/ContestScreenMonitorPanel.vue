@@ -22,6 +22,9 @@ interface ProctorRow {
   realname: string
   clazzName: string
   submitCount: number
+  online: boolean
+  activePid: string | null
+  lastSeenAt: string | null
   switchCount: number
   pasteCount: number
   totalEvents: number
@@ -72,12 +75,14 @@ const proctorRows = computed<ProctorRow[]>(() => {
   const limit = overview.value?.limit || 3
   const summaryMap = new Map((overview.value?.summaries ?? []).map((s) => [s.userId, s]))
   const pMap = new Map(participants.value.map((p) => [p.userId, p]))
-  const allUserIds = new Set<number>([...pMap.keys(), ...summaryMap.keys()])
+  const hbMap = new Map((overview.value?.heartbeats ?? []).map((h) => [h.userId, h]))
+  const allUserIds = new Set<number>([...pMap.keys(), ...summaryMap.keys(), ...hbMap.keys()])
 
   const rows: ProctorRow[] = []
   for (const userId of allUserIds) {
     const p = pMap.get(userId)
     const s = summaryMap.get(userId)
+    const hb = hbMap.get(userId)
     const pasteCount = s?.pasteCount ?? pasteCountsByUser.value.get(userId) ?? 0
     const totalEvents = s?.count ?? 0
     const switchCount = s?.switchCount ?? Math.max(0, totalEvents - pasteCount)
@@ -107,6 +112,9 @@ const proctorRows = computed<ProctorRow[]>(() => {
       realname: p?.realname || s?.realname || '',
       clazzName: p?.clazzName || '',
       submitCount: p?.submitCount ?? 0,
+      online: hb?.online === true,
+      activePid: hb?.activePid ?? null,
+      lastSeenAt: hb?.lastSeenAt ?? null,
       switchCount,
       pasteCount,
       totalEvents,
@@ -256,6 +264,19 @@ onBeforeUnmount(stopAutoRefresh)
       <el-table-column label="班级" min-width="120" show-overflow-tooltip>
         <template #default="{ row }">{{ row.clazzName || '—' }}</template>
       </el-table-column>
+      <!-- @vue-generic {ProctorRow} -->
+      <el-table-column label="在线状态" width="130" align="center">
+        <template #default="{ row }">
+          <template v-if="row.online">
+            <el-tag type="success" size="small" effect="plain">在线</el-tag>
+            <span v-if="row.activePid" class="hb-pid oj-num"> {{ row.activePid }}</span>
+          </template>
+          <el-tag v-else-if="row.lastSeenAt" type="info" size="small" effect="plain" :title="`最后活跃：${formatTime(row.lastSeenAt)}`">
+            离线
+          </el-tag>
+          <span v-else class="muted-text">未进入</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="submitCount" label="提交数" width="80" align="center" />
       <!-- @vue-generic {ProctorRow} -->
       <el-table-column label="风险等级" width="96" align="center">
@@ -343,4 +364,5 @@ onBeforeUnmount(stopAutoRefresh)
 .muted-text { color: var(--oj-text-muted); }
 .event-counts { font-size: 12px; }
 .paste-count { color: var(--el-color-danger); font-weight: 600; }
+.hb-pid { font-size: 11px; color: var(--oj-text-muted); margin-left: 4px; }
 </style>

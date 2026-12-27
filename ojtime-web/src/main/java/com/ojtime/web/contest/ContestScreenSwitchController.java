@@ -27,6 +27,15 @@ public class ContestScreenSwitchController {
         return ApiResult.ok(service.myStatus(id));
     }
 
+    @PostMapping("/heartbeat")
+    public ApiResult<java.util.Map<String, Object>> heartbeat(
+            @PathVariable Long id,
+            @RequestBody(required = false) java.util.Map<String, String> body) {
+        String pid = body == null ? null : body.get("problemPid");
+        service.recordHeartbeat(id, pid);
+        return ApiResult.ok(java.util.Map.of("ok", true, "serverTime", java.time.OffsetDateTime.now()));
+    }
+
     @GetMapping
     public ApiResult<ContestScreenSwitchService.Overview> overview(
             @PathVariable Long id,
