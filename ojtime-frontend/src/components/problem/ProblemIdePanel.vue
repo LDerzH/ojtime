@@ -13,7 +13,7 @@
  */
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Close, DocumentCopy, FullScreen, Grid, Monitor, Setting, VideoPlay } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowUp, Close, DocumentCopy, FullScreen, Grid, Monitor, Setting, VideoPlay } from '@element-plus/icons-vue'
 import StatusTag from '@/components/StatusTag.vue'
 import AcCelebrate from '@/components/AcCelebrate.vue'
 import { runCode } from '@/api/problem'
@@ -287,10 +287,79 @@ watch([canCheckStudio, () => props.problem.pid, () => props.contestId, () => use
 watch([isCpp, studioStandard], ([isCppNow, standard]) => {
   if (!isCppNow || !standard) studioOpen.value = false
 })
+type DrawerTab = 'input' | 'result' | 'debug'
+const DRAWER_HEIGHT_KEY = 'ojtime.ide.drawerHeight'
+function loadDrawerHeight(): number {
+  try {
+    const raw = Number(localStorage.getItem(DRAWER_HEIGHT_KEY))
+    if (Number.isFinite(raw) && raw >= 140 && raw <= 520) return raw
+  } catch { /* ignore */ }
+  return 240
+}
+const drawerOpen = ref(false)
+const drawerTab = ref<DrawerTab>('input')
+const drawerHeight = ref<number>(loadDrawerHeight())
+const draggingDrawer = ref(false)
+const idePanelRef = ref<HTMLElement | null>(null)
+let onDrawerMove: ((ev: PointerEvent) => void) | null = null
+let onDrawerUp: (() => void) | null = null
+
+function openDrawer(tab: DrawerTab) {
+  drawerTab.value = tab
+  drawerOpen.value = true
+}
+
+function toggleDrawer() {
+  drawerOpen.value = !drawerOpen.value
+}
+
+function openStudioDrawer() {
+  if (!studioOpen.value) {
+    studioOpen.value = true
+  } else {
+    openDrawer('debug')
+  }
+}
+
+function stopDrawerDrag() {
+  if (onDrawerMove) window.removeEventListener('pointermove', onDrawerMove)
+  if (onDrawerUp) window.removeEventListener('pointerup', onDrawerUp)
+  onDrawerMove = null
+  onDrawerUp = null
+  draggingDrawer.value = false
+}
+
+function startDrawerDrag(e: PointerEvent) {
+  const panel = idePanelRef.value
+  if (!panel) return
+  e.preventDefault()
+  stopDrawerDrag()
+  draggingDrawer.value = true
+  const startY = e.clientY
+  const startH = drawerHeight.value
+  const maxH = Math.max(240, Math.floor(panel.getBoundingClientRect().height * 0.65))
+  onDrawerMove = (ev: PointerEvent) => {
+    const next = startH + (startY - ev.clientY)
+    drawerHeight.value = Math.round(Math.min(maxH, Math.max(140, next)))
+  }
+  onDrawerUp = () => {
+    stopDrawerDrag()
+    try { localStorage.setItem(DRAWER_HEIGHT_KEY, String(drawerHeight.value)) } catch { /* ignore */ }
+  }
+  window.addEventListener('pointermove', onDrawerMove)
+  window.addEventListener('pointerup', onDrawerUp)
+}
+
 watch(studioOpen, (open) => {
-  if (!open) {
+  if (open) {
+    if (drawerHeight.value < 260) drawerHeight.value = 260
+    openDrawer('debug')
+  } else {
     studioBreakpoints.value = []
     studioLine.value = null
+    if (drawerTab.value === 'debug') {
+      drawerTab.value = lastAction.value ? 'result' : 'input'
+    }
   }
 })
 
@@ -375,6 +444,7 @@ async function doRun() {
   running.value = true
   runError.value = ''
   lastAction.value = 'run'
+  openDrawer('result')
   try {
     runResult.value = await runCode(props.problem.pid, {
       language: language.value,
@@ -413,6 +483,7 @@ async function doSubmit() {
   }
   submitting.value = true
   lastAction.value = 'submit'
+  openDrawer('result')
   try {
     const rec = await submitCode({
       problemId: props.problem.id,
@@ -527,6 +598,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  stopDrawerDrag()
   stopPolling()
   window.removeEventListener('keydown', onKeydown)
   document.removeEventListener('visibilitychange', onVisibilityChange)
@@ -539,7 +611,7 @@ defineExpose({ runSample })
 </script>
 
 <template>
-  <div class="ide-panel">
+  <div ref="idePanelRef" class="ide-panel" :class="{ 'is-drawer-dragging': draggingDrawer }">
     <!-- ===== 头部 ===== -->
     <div class="ide-head">
       <el-icon class="ide-head-icon"><Monitor /></el-icon>
@@ -714,115 +786,158 @@ defineExpose({ runSample })
       />
     </div>
 
-    <!-- ===== 自测输入 ===== -->
-    <div class="ide-run">
-      <div class="ide-run-head">
-        <span class="ide-run-label">自测输入 (stdin)</span>
-        <el-button
-          v-if="runInput"
-          size="small"
-          text
-          @click="runInput = ''"
-        >
-          清空
-        </el-button>
-      </div>
-      <el-input
-        v-model="runInput"
-        type="textarea"
-        :rows="3"
-        resize="none"
-        spellcheck="false"
-        placeholder="在此输入自定义测试数据，点击「自测」运行…"
-        class="ide-run-input"
+    <!-- ===== 统一可折叠/拖拽底部控制台抽屉 ===== -->
+    <div class="ide-drawer">
+      <div
+        v-if="drawerOpen"
+        class="ide-vsplit"
+        role="separator"
+        aria-orientation="horizontal"
+        title="拖动调整控制台高度"
+        @pointerdown="startDrawerDrag"
       />
-    </div>
+      <div class="ide-drawer-bar">
+        <div class="ide-drawer-tabs">
+          <button
+            type="button"
+            class="ide-dtab"
+            :class="{ 'is-active': drawerOpen && drawerTab === 'input' }"
+            @click="openDrawer('input')"
+          >
+            自测输入<span v-if="runInput.trim()" class="ide-dtab-dot" />
+          </button>
+          <button
+            type="button"
+            class="ide-dtab"
+            :class="{ 'is-active': drawerOpen && drawerTab === 'result' }"
+            @click="openDrawer('result')"
+          >
+            运行结果
+            <span v-if="lastAction === 'run' && runResult?.status" class="ide-dtab-badge">{{ runResult.status }}</span>
+            <span v-else-if="lastAction === 'submit' && submitRecord?.status" class="ide-dtab-badge">{{ submitRecord.status }}</span>
+          </button>
+          <button
+            v-if="(studioAvailable && isCpp && studioStandard) || studioOpen"
+            type="button"
+            class="ide-dtab"
+            :class="{ 'is-active': drawerOpen && drawerTab === 'debug' }"
+            @click="openStudioDrawer"
+          >
+            GDB 调试<span v-if="studioOpen" class="ide-dtab-dot" />
+          </button>
+        </div>
+        <button type="button" class="ide-drawer-toggle" :title="drawerOpen ? '收起控制台' : '展开控制台'" @click="toggleDrawer">
+          <span>{{ drawerOpen ? '收起' : '展开' }}</span>
+          <el-icon><ArrowDown v-if="drawerOpen" /><ArrowUp v-else /></el-icon>
+        </button>
+      </div>
 
-    <StudioDebugPanel
-      v-if="studioOpen && studioStandard"
-      :key="problem.pid + ':' + (contestId ?? '') + ':' + userStore.userInfo?.id"
-      :pid="problem.pid"
-      :contest-id="contestId"
-      :login-token="userStore.token"
-      :source="code"
-      :standard="studioStandard"
-      :stdin="runInput"
-      :breakpoints="studioBreakpoints"
-      @highlight="studioLine = $event"
-    />
+      <div v-show="drawerOpen" class="ide-drawer-body" :style="{ height: drawerHeight + 'px' }">
+        <!-- 自测输入 -->
+        <div v-show="drawerTab === 'input'" class="ide-run">
+          <div class="ide-run-head">
+            <span class="ide-run-label">标准输入 (stdin)</span>
+            <el-button v-if="runInput" size="small" text @click="runInput = ''">清空</el-button>
+          </div>
+          <el-input
+            v-model="runInput"
+            type="textarea"
+            :rows="5"
+            resize="none"
+            spellcheck="false"
+            placeholder="在此输入自定义测试数据，点击「自测」运行…"
+            class="ide-run-input"
+          />
+        </div>
 
-    <!-- ===== 结果区（自测 / 提交 共用） ===== -->
-    <div v-if="lastAction" class="ide-result">
-      <!-- 自测结果 -->
-      <template v-if="lastAction === 'run'">
-        <div class="ide-result-head">
-          <span class="ide-result-title">自测结果</span>
-          <template v-if="runResult">
-            <el-tag :type="runTone(runResult.status)" size="small" effect="plain">
-              {{ runResult.status || '—' }}
-            </el-tag>
-            <span class="ide-meta">{{ runStatusText(runResult.status) }}</span>
-            <span class="ide-meta">用时 {{ formatTimeMs(runResult.timeMs) }}</span>
-            <span class="ide-meta">内存 {{ formatMemoryKb(runResult.memoryKb) }}</span>
+        <!-- 运行结果（自测 / 提交 共用） -->
+        <div v-show="drawerTab === 'result'" class="ide-result">
+          <p v-if="!lastAction" class="ide-empty">点击上方「自测」或「提交」查看运行结果</p>
+          <template v-else-if="lastAction === 'run'">
+            <div class="ide-result-head">
+              <span class="ide-result-title">自测结果</span>
+              <template v-if="runResult">
+                <el-tag :type="runTone(runResult.status)" size="small" effect="plain">
+                  {{ runResult.status || '—' }}
+                </el-tag>
+                <span class="ide-meta">{{ runStatusText(runResult.status) }}</span>
+                <span class="ide-meta">用时 {{ formatTimeMs(runResult.timeMs) }}</span>
+                <span class="ide-meta">内存 {{ formatMemoryKb(runResult.memoryKb) }}</span>
+              </template>
+            </div>
+
+            <el-alert
+              v-if="runError"
+              :title="runError"
+              type="warning"
+              :closable="false"
+              show-icon
+            />
+            <template v-else-if="runResult">
+              <div v-if="runResult.compileMessage" class="ide-out is-err ide-compile-msg">
+                <div class="ide-out-head"><span>编译信息</span></div>
+                <pre class="ide-out-body">{{ runResult.compileMessage }}</pre>
+              </div>
+              <div class="ide-out">
+                <div class="ide-out-head">
+                  <span>标准输出 (stdout)</span>
+                  <span v-if="runResult.truncated" class="ide-trunc">超出 64KB，已截断</span>
+                  <el-button
+                    v-if="runResult.stdout"
+                    size="small"
+                    text
+                    :icon="DocumentCopy"
+                    @click="copyText(runResult.stdout)"
+                  >
+                    复制
+                  </el-button>
+                </div>
+                <pre class="ide-out-body">{{ runResult.stdout || '（无输出）' }}</pre>
+              </div>
+              <div v-if="runResult.stderr" class="ide-out is-err">
+                <div class="ide-out-head"><span>标准错误 (stderr)</span></div>
+                <pre class="ide-out-body">{{ runResult.stderr }}</pre>
+              </div>
+            </template>
+          </template>
+
+          <template v-else>
+            <div v-if="submitRecord" class="ide-submit">
+              <div class="ide-result-head">
+                <span class="ide-result-title">提交结果</span>
+                <StatusTag :status="submitRecord.status" />
+                <span class="ide-meta">得分 {{ submitRecord.score }}</span>
+                <span class="ide-meta">用时 {{ formatTimeMs(submitRecord.timeMs) }}</span>
+                <span class="ide-meta">内存 {{ formatMemoryKb(submitRecord.memoryKb) }}</span>
+                <span class="ide-spacer" />
+                <router-link class="ide-detail" :to="`/records/${submitRecord.id}`">
+                  详情 →
+                </router-link>
+              </div>
+              <div v-if="submitPending" class="ide-pending">判题中，请稍候…</div>
+              <div v-if="submitRecord.compilerMsg" class="ide-out is-err ide-compile-msg">
+                <div class="ide-out-head"><span>编译错误</span></div>
+                <pre class="ide-out-body">{{ submitRecord.compilerMsg }}</pre>
+              </div>
+            </div>
           </template>
         </div>
 
-        <el-alert
-          v-if="runError"
-          :title="runError"
-          type="warning"
-          :closable="false"
-          show-icon
+        <!-- Studio GDB 调试（保持挂载避免切标签断会话） -->
+        <StudioDebugPanel
+          v-if="studioOpen && studioStandard"
+          v-show="drawerTab === 'debug'"
+          :key="problem.pid + ':' + (contestId ?? '') + ':' + userStore.userInfo?.id"
+          :pid="problem.pid"
+          :contest-id="contestId"
+          :login-token="userStore.token"
+          :source="code"
+          :standard="studioStandard"
+          :stdin="runInput"
+          :breakpoints="studioBreakpoints"
+          @highlight="studioLine = $event"
         />
-        <template v-else-if="runResult">
-          <div v-if="runResult.compileMessage" class="ide-out is-err ide-compile-msg">
-            <div class="ide-out-head"><span>编译信息</span></div>
-            <pre class="ide-out-body">{{ runResult.compileMessage }}</pre>
-          </div>
-          <div class="ide-out">
-            <div class="ide-out-head">
-              <span>标准输出 (stdout)</span>
-              <span v-if="runResult.truncated" class="ide-trunc">超出 64KB，已截断</span>
-              <el-button
-                v-if="runResult.stdout"
-                size="small"
-                text
-                :icon="DocumentCopy"
-                @click="copyText(runResult.stdout)"
-              >
-                复制
-              </el-button>
-            </div>
-            <pre class="ide-out-body">{{ runResult.stdout || '（无输出）' }}</pre>
-          </div>
-          <div v-if="runResult.stderr" class="ide-out is-err">
-            <div class="ide-out-head"><span>标准错误 (stderr)</span></div>
-            <pre class="ide-out-body">{{ runResult.stderr }}</pre>
-          </div>
-        </template>
-      </template>
-
-      <!-- 提交结果（内联） -->
-      <template v-else>
-        <div v-if="submitRecord" class="ide-submit">
-          <div class="ide-result-head">
-            <span class="ide-result-title">提交结果</span>
-            <StatusTag :status="submitRecord.status" />
-            <span class="ide-meta">得分 {{ submitRecord.score }}</span>
-            <span class="ide-meta">用时 {{ formatTimeMs(submitRecord.timeMs) }}</span>
-            <span class="ide-meta">内存 {{ formatMemoryKb(submitRecord.memoryKb) }}</span>
-            <span class="ide-spacer" />
-            <router-link class="ide-detail" :to="`/records/${submitRecord.id}`">
-              详情 →
-            </router-link>
-          </div>
-          <div v-if="submitPending" class="ide-pending">判题中，请稍候…</div>
-          <div v-if="submitRecord.compilerMsg" class="ide-out is-err ide-compile-msg">
-            <div class="ide-out-head"><span>编译错误</span></div>
-            <pre class="ide-out-body">{{ submitRecord.compilerMsg }}</pre>
-          </div>
-        </div>
-      </template>
+      </div>
     </div>
 
     <!-- AC 庆祝（复用现有组件） -->
@@ -994,10 +1109,141 @@ defineExpose({ runSample })
   overflow: hidden;
 }
 
+/* ===== 统一可折叠/拖拽底部控制台抽屉 ===== */
+.ide-panel.is-drawer-dragging {
+  user-select: none;
+  cursor: row-resize;
+}
+
+.ide-drawer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--oj-border);
+  background: var(--oj-card-bg);
+}
+
+.ide-vsplit {
+  height: 6px;
+  cursor: row-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.ide-vsplit::after {
+  content: '';
+  width: 44px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--oj-border);
+  transition: background 0.15s ease, width 0.15s ease;
+}
+
+.ide-vsplit:hover::after,
+.ide-panel.is-drawer-dragging .ide-vsplit::after {
+  width: 80px;
+  background: var(--oj-accent);
+}
+
+.ide-drawer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--oj-border);
+  background: var(--el-fill-color-light);
+}
+
+.ide-drawer-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.ide-dtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--oj-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.ide-dtab:hover {
+  color: var(--oj-text);
+  background: var(--oj-card-bg);
+}
+
+.ide-dtab.is-active {
+  color: var(--oj-accent);
+  font-weight: 600;
+  border-color: var(--oj-border);
+  background: var(--oj-card-bg);
+}
+
+.ide-dtab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--oj-accent);
+}
+
+.ide-dtab-badge {
+  font-size: 11px;
+  font-family: var(--oj-font-mono);
+  color: var(--oj-text-muted);
+}
+
+.ide-drawer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--oj-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ide-drawer-toggle:hover {
+  color: var(--oj-text);
+  border-color: var(--oj-border);
+}
+
+.ide-drawer-body {
+  overflow-y: auto;
+  min-height: 0;
+  background: var(--oj-card-bg);
+}
+
+.ide-empty {
+  margin: 0;
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--oj-text-muted);
+}
+
 /* ===== 自测输入 ===== */
 .ide-run {
-  flex: 0 0 auto;
-  padding: 0 12px 8px;
+  padding: 10px 12px;
 }
 
 .ide-run-head {
@@ -1020,12 +1266,7 @@ defineExpose({ runSample })
 
 /* ===== 结果区 ===== */
 .ide-result {
-  flex: 0 0 auto;
-  max-height: 42%;
-  overflow: auto;
   padding: 10px 12px;
-  border-top: 1px solid var(--oj-border);
-  background: var(--el-fill-color-extra-light);
   display: flex;
   flex-direction: column;
   gap: 8px;
