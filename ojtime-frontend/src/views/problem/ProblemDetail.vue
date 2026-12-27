@@ -168,6 +168,55 @@ const contentWithHint = computed(() => {
 const isProgram = computed(() => !!problem.value && problem.value.type !== 'objective' && problem.value.type !== 'answer',
 )
 const ideOpen = ref(false)
+const SPLIT_KEY = 'ojtime.ide.splitRatio'
+function loadSplitRatio(): number {
+  try {
+    const raw = Number(localStorage.getItem(SPLIT_KEY))
+    if (Number.isFinite(raw) && raw >= 28 && raw <= 72) return raw
+  } catch { /* ignore */ }
+  return 48
+}
+const splitRatio = ref<number>(loadSplitRatio())
+const draggingSplit = ref(false)
+const detailGridRef = ref<HTMLElement | null>(null)
+const splitGridStyle = computed(() =>
+  ideOpen.value && !isIdeFullscreen.value
+    ? { '--split-left': `${splitRatio.value}fr`, '--split-right': `${100 - splitRatio.value}fr` }
+    : undefined,
+)
+let onSplitMove: ((ev: PointerEvent) => void) | null = null
+let onSplitUp: (() => void) | null = null
+function stopSplitDrag() {
+  if (onSplitMove) window.removeEventListener('pointermove', onSplitMove)
+  if (onSplitUp) window.removeEventListener('pointerup', onSplitUp)
+  onSplitMove = null
+  onSplitUp = null
+  draggingSplit.value = false
+}
+function startSplitDrag(e: PointerEvent) {
+  const grid = detailGridRef.value
+  if (!grid) return
+  e.preventDefault()
+  stopSplitDrag()
+  draggingSplit.value = true
+  onSplitMove = (ev: PointerEvent) => {
+    const rect = grid.getBoundingClientRect()
+    if (rect.width <= 0) return
+    const pct = ((ev.clientX - rect.left) / rect.width) * 100
+    splitRatio.value = Math.round(Math.min(72, Math.max(28, pct)) * 10) / 10
+  }
+  onSplitUp = () => {
+    stopSplitDrag()
+    try { localStorage.setItem(SPLIT_KEY, String(splitRatio.value)) } catch { /* ignore */ }
+  }
+  window.addEventListener('pointermove', onSplitMove)
+  window.addEventListener('pointerup', onSplitUp)
+}
+function resetSplitRatio() {
+  splitRatio.value = 48
+  try { localStorage.setItem(SPLIT_KEY, '48') } catch { /* ignore */ }
+}
+onUnmounted(stopSplitDrag)
 const ideRef = ref<InstanceType<typeof ProblemIdePanel> | null>(null)
 
 /**
@@ -618,7 +667,7 @@ onUnmounted(() => {
       />
 
       <!-- ============ 主体：默认 左 9 题面 ｜ 右 3 信息/讨论/题解；IDE 展开时改为 左题面 ｜ 右 IDE ============ -->
-      <div class="detail-grid" :class="{ 'is-ide': ideOpen }">
+      <div ref="detailGridRef" class="detail-grid" :class="{ 'is-ide': ideOpen, 'is-dragging': draggingSplit }" :style="splitGridStyle">
         <!-- 左 · 9：题面（客观题时直接内嵌作答控件） -->
         <main class="detail-main">
           <!-- 无评测数据提示（仅编程/特殊评测类；客观题、答案题不需要测试点） -->
@@ -670,6 +719,16 @@ onUnmounted(() => {
             @create-solution="openSolutionCreate"
           />
         </aside>
+
+        <div
+          v-if="ideOpen && isProgram && problem && !isIdeFullscreen"
+          class="detail-splitter"
+          role="separator"
+          aria-orientation="vertical"
+          title="拖动调整宽度，双击恢复默认比例"
+          @pointerdown="startSplitDrag"
+          @dblclick="resetSplitRatio"
+        />
 
         <!-- 右侧：内嵌 IDE 面板（宽屏两栏右列；窄屏为右侧抽屉覆盖层） -->
         <aside v-if="ideOpen && isProgram && problem" class="detail-ide">
@@ -822,22 +881,59 @@ onUnmounted(() => {
   min-width: 0;
 }
 
-/* ===== IDE 展开：左题面 ｜ 右 IDE（等宽两栏） ===== */
+/* ===== IDE 展开：100vh 独立滚动分屏 + 可拖拽分隔条 ===== */
 .detail-grid.is-ide {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(280px, var(--split-left, 48fr)) 10px minmax(340px, var(--split-right, 52fr));
+  gap: 0;
+  height: calc(100vh - 118px);
+  min-height: 480px;
+  align-items: stretch;
+}
+
+.detail-grid.is-dragging {
+  transition: none;
+  user-select: none;
+  cursor: col-resize;
+}
+
+.detail-grid.is-ide .detail-main {
+  height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.detail-splitter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.detail-splitter::after {
+  content: '';
+  width: 2px;
+  height: 44px;
+  border-radius: 1px;
+  background: var(--oj-border);
+  transition: background 0.15s ease, height 0.15s ease;
+}
+
+.detail-splitter:hover::after,
+.detail-grid.is-dragging .detail-splitter::after {
+  height: 84px;
+  background: var(--oj-accent);
 }
 
 .detail-ide {
   min-width: 0;
-  /* 随页面滚动固定在视口内，编辑器始终可见 */
-  position: sticky;
-  top: 12px;
-  height: calc(100vh - 128px);
-  max-height: 920px;
-  min-height: 480px;
-  /* 作为 grid 子项默认 min-height:auto 会被长内容撑破固定高度 → 锁死高度、内部滚动（代码行数过多时编辑器自身出滚动条，面板不再无限拉高） */
+  height: 100%;
+  min-height: 0;
+  position: relative;
+  /* 锁死高度、内部滚动（代码行数过多时编辑器自身出滚动条，面板不再无限拉高） */
   overflow: hidden;
-  /* 提升为独立合成层：修复 sticky 容器内 CodeMirror 选区（drawSelection）不重绘/看不见的问题 */
+  /* 提升为独立合成层：修复容器内 CodeMirror 选区（drawSelection）不重绘/看不见的问题 */
   will-change: transform;
   transform: translateZ(0);
   contain: layout paint;
@@ -845,8 +941,19 @@ onUnmounted(() => {
 
 /* ===== 窄屏 ≤1100px：IDE 改为右侧抽屉覆盖层 ===== */
 @media (max-width: 1100px) {
+  .detail-splitter {
+    display: none;
+  }
+
   .detail-grid.is-ide {
     grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    min-height: 0;
+  }
+
+  .detail-grid.is-ide .detail-main {
+    height: auto;
+    overflow-y: visible;
   }
 
   .detail-ide {
