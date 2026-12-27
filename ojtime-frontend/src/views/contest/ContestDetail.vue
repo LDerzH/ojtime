@@ -173,6 +173,14 @@ async function handleRegister() {
   }
 }
 
+/** 题目链接目标：进行中的比赛直达 Contest Arena 沉浸式工作区，其余保持普通题目页 */
+function problemLinkTo(pid: string) {
+  if (contest.value?.status === 'running' && !isHomework.value) {
+    return { path: `/contests/${contest.value.id}/arena`, query: { pid } }
+  }
+  return { path: `/problems/${pid}`, query: contestId.value !== undefined ? { contestId: contestId.value } : {} }
+}
+
 /** 进入题目（提交入口，携带 contestId 以便提交归属比赛）：新窗口打开（阶段180） */
 
 /** 编辑本比赛：原地打开比赛编辑弹窗（复用比赛管理页的 ContestEditDialog） */
@@ -516,9 +524,9 @@ watchEffect(() => {
                 <template #default="{ row }">
                   <RLink
                     v-if="row.contentVisible"
-                    :to="{ path: `/problems/${row.pid}`, query: contestId !== undefined ? { contestId } : {} }"
+                    :to="problemLinkTo(row.pid)"
                     class="prob-title-link"
-                    :target="(contest.screenSwitchMonitor && contest.status === 'running' && !isStaff && !canManage) ? undefined : '_blank'"
+                    :target="(contest.status === 'running' && !isHomework) || (contest.screenSwitchMonitor && contest.status === 'running' && !isStaff && !canManage) ? undefined : '_blank'"
                     stop
                   >{{ row.title }}</RLink>
                   <span v-else class="prob-title-link prob-locked">{{ row.title }}</span>
@@ -547,9 +555,9 @@ watchEffect(() => {
                 <template #default="{ row }">
                   <RLink
                     v-if="row.contentVisible"
-                    :to="{ path: `/problems/${row.pid}`, query: contestId !== undefined ? { contestId } : {} }"
+                    :to="problemLinkTo(row.pid)"
                     class="prob-action-link"
-                    :target="(contest.screenSwitchMonitor && contest.status === 'running' && !isStaff && !canManage) ? undefined : '_blank'"
+                    :target="(contest.status === 'running' && !isHomework) || (contest.screenSwitchMonitor && contest.status === 'running' && !isStaff && !canManage) ? undefined : '_blank'"
                     stop
                   >提交 / 查看</RLink>
                   <span v-else class="prob-action-disabled">提交 / 查看</span>

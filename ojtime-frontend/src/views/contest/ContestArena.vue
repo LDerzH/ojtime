@@ -393,6 +393,7 @@ function openRecordDetail(problemId: number) {
 
 // ---- 全屏控制 ----
 const isFullscreen = ref(!!document.fullscreenElement)
+const guardStatus = ref({ active: false, isFullscreen: false, count: 0, flagged: false })
 const guardActiveForStudent = computed(
   () =>
     !!contest.value &&
@@ -565,15 +566,14 @@ onBeforeUnmount(() => {
         <el-button v-if="contest" size="small" :icon="List" @click="openSubmissions">
           提交记录
         </el-button>
-        <el-button
+        <el-tag
           v-if="guardActiveForStudent && isFullscreen"
           size="small"
-          type="success"
-          plain
-          disabled
+          :type="guardStatus.flagged ? 'danger' : 'success'"
+          effect="dark"
         >
-          全屏监控中
-        </el-button>
+          防切屏监控 · {{ guardStatus.count }} 次
+        </el-tag>
         <el-button
           v-else
           size="small"
@@ -771,6 +771,8 @@ onBeforeUnmount(() => {
       :limit="contest.screenSwitchLimit ?? 3"
       :problem-pid="activePid"
       :exempt="isStaff || canManage"
+      :hide-bar="true"
+      @status="guardStatus = $event"
     />
   </div>
 </template>

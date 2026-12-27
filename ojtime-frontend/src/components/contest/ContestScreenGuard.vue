@@ -10,6 +10,12 @@ const props = defineProps<{
   limit: number
   problemPid?: string
   exempt?: boolean
+  /** 隐藏固定悬浮顶条（如 Contest Arena 将状态内嵌进顶栏时使用） */
+  hideBar?: boolean
+}>()
+
+const emit = defineEmits<{
+  (e: 'status', payload: { active: boolean; isFullscreen: boolean; count: number; flagged: boolean }): void
 }>()
 
 const active = computed(() => props.enabled && props.running && !props.exempt && props.contestId > 0)
@@ -20,6 +26,14 @@ const fullscreenFailed = ref(false)
 
 const showGate = computed(() => active.value && !isFullscreen.value)
 const flagged = computed(() => props.limit > 0 && count.value >= props.limit)
+
+watch(
+  [active, isFullscreen, count, flagged],
+  ([a, fs, c, f]) => {
+    emit('status', { active: a, isFullscreen: fs, count: c, flagged: f })
+  },
+  { immediate: true },
+)
 
 const tabId = Math.random().toString(36).slice(2)
 let channel: BroadcastChannel | null = null
@@ -224,7 +238,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <div v-if="active && isFullscreen" class="guard-bar" :class="{ 'guard-bar-danger': flagged }">
+    <div v-if="active && isFullscreen && !hideBar" class="guard-bar" :class="{ 'guard-bar-danger': flagged }">
       <span>防切屏监控中 · 请保持全屏作答</span>
       <span class="guard-bar-count">
         已记录切屏 <b>{{ count }}</b> 次<template v-if="limit > 0">（告警阈值 {{ limit }} 次）</template>
@@ -293,13 +307,15 @@ onBeforeUnmount(() => {
   width: 100%;
   padding: 32px 28px;
   border-radius: 14px;
-  background: var(--oj-surface, #fff);
-  color: var(--oj-text, #1f2937);
+  background: var(--oj-card-bg, var(--el-bg-color-overlay, #ffffff));
+  border: 1px solid var(--oj-border, var(--el-border-color, #e5e7eb));
+  color: var(--oj-text, var(--el-text-color-primary, #1f2937));
   text-align: center;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
 }
-.guard-title { margin: 0 0 12px; font-size: 20px; font-weight: 700; }
-.guard-desc { margin: 0 0 18px; font-size: 14px; line-height: 1.7; color: var(--oj-text-muted, #4b5563); }
+.guard-title { margin: 0 0 12px; font-size: 20px; font-weight: 700; color: var(--oj-text, var(--el-text-color-primary, #1f2937)); }
+.guard-desc { margin: 0 0 18px; font-size: 14px; line-height: 1.7; color: var(--oj-text-muted, var(--el-text-color-regular, #4b5563)); }
+.guard-desc strong { color: var(--oj-text, var(--el-text-color-primary, #1f2937)); }
 .guard-count-warn { margin: 0 0 14px; font-size: 14px; color: #d97706; }
 .guard-error { margin: 0 0 14px; font-size: 13px; color: #dc2626; }
 </style>
