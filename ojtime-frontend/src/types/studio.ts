@@ -1,5 +1,5 @@
 export type StudioStandard = 'c++14' | 'c++17' | 'c++20'
-export type StudioAction = 'next' | 'step' | 'finish' | 'continue' | 'pause' | 'stop'
+export type StudioAction = 'next' | 'step' | 'finish' | 'continue' | 'pause' | 'stop' | 'breakpoints' | 'watches'
 
 export interface StudioLocation {
   file: string | null
@@ -21,6 +21,12 @@ export interface StudioVariableChange {
   after: string | null
 }
 
+export interface StudioWatchValue {
+  expression: string
+  value: string | null
+  error?: string | null
+}
+
 export interface StudioStackFrame {
   function: string | null
   file: string | null
@@ -30,7 +36,10 @@ export interface StudioStackFrame {
 export interface StudioSnapshot {
   location?: StudioLocation | null
   variables?: StudioVariable[]
+  watches?: StudioWatchValue[]
   stack?: StudioStackFrame[]
+  stdout?: string
+  stderr?: string
   exited?: boolean
 }
 
@@ -60,4 +69,5 @@ export interface StudioProject {
   standard: StudioStandard
   stdin: string
   breakpoints: { file: string; line: number }[]
+  watches?: string[]
 }

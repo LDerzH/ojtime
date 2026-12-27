@@ -69,8 +69,10 @@ class StudioServiceTest {
 
         AtomicInteger statusCode = new AtomicInteger(200);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/health", ex -> {
-            ex.sendResponseHeaders(statusCode.get(), -1);
+        server.createContext("/internal/v1/health", ex -> {
+            String auth = ex.getRequestHeaders().getFirst("Authorization");
+            int code = ("Bearer " + TOKEN).equals(auth) ? statusCode.get() : 401;
+            ex.sendResponseHeaders(code, -1);
             ex.close();
         });
         server.start();
@@ -80,6 +82,8 @@ class StudioServiceTest {
         assertTrue(svc.workerStatus().workerReachable());
         statusCode.set(503);
         assertFalse(svc.workerStatus().workerReachable());
+        assertTrue(svc.isValidAction("breakpoints"));
+        assertTrue(svc.isValidAction("watches"));
     }
 
     @Test

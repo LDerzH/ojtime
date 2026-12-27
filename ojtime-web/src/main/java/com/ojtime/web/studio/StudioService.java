@@ -44,7 +44,7 @@ public class StudioService {
     private static final Logger log = LoggerFactory.getLogger(StudioService.class);
     private static final Duration TICKET_TTL = Duration.ofMinutes(2);
     private static final Duration SESSION_TTL = Duration.ofMinutes(14);
-    private static final Set<String> ACTIONS = Set.of("next", "step", "finish", "continue", "pause", "stop");
+    private static final Set<String> ACTIONS = Set.of("next", "step", "finish", "continue", "pause", "stop", "breakpoints", "watches");
     private static final String ISSUER = "ojtime-studio";
 
     private final AtomicInteger activeRelays = new AtomicInteger(0);
@@ -100,8 +100,9 @@ public class StudioService {
         boolean reachable = false;
         if (enabled && workerOriginUri != null) {
             try {
-                HttpRequest probe = HttpRequest.newBuilder(workerOriginUri.resolve("/health"))
+                HttpRequest probe = HttpRequest.newBuilder(workerOriginUri.resolve("/internal/v1/health"))
                         .timeout(Duration.ofSeconds(1))
+                        .header("Authorization", "Bearer " + workerToken)
                         .GET()
                         .build();
                 HttpResponse<Void> resp = http.send(probe, HttpResponse.BodyHandlers.discarding());

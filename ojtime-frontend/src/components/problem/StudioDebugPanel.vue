@@ -48,6 +48,10 @@ const statusMessage = ref('')
 const lastErrorStatus = ref<number | null>(null)
 const diagnostics = ref<StudioDiagnostic[]>([])
 const varFilter = ref('')
+const watchList = ref<string[]>([])
+const watchInput = ref('')
+const latestOutput = ref<{ stdout: string; stderr: string }>({ stdout: '', stderr: '' })
+let breakpointSyncTimer: ReturnType<typeof setTimeout> | undefined
 
 let closed = false
 let ticket: { token: string; expiresAt: string } | undefined
@@ -123,6 +127,26 @@ const variableRows = computed(() => {
 })
 
 const stackFrames = computed(() => currentSnapshot.value?.stack ?? [])
+const watchRows = computed(() => {
+  const evaluated = currentSnapshot.value?.watches ?? []
+  const byExpr = new Map(evaluated.map((w) => [w.expression, w]))
+  return watchList.value.map((expr) => {
+    const hit = byExpr.get(expr)
+    return {
+      expression: expr,
+      value: hit?.error ? `错误: ${hit.error}` : (hit?.value ?? '待求值'),
+      isError: !!hit?.error,
+    }
+  })
+})
+const displayStdout = computed(() => {
+  if (follow.value && latestOutput.value.stdout) return latestOutput.value.stdout
+  return currentSnapshot.value?.stdout ?? latestOutput.value.stdout ?? ''
+})
+const displayStderr = computed(() => {
+  if (follow.value && latestOutput.value.stderr) return latestOutput.value.stderr
+  return currentSnapshot.value?.stderr ?? latestOutput.value.stderr ?? ''
+})
 
 const formattedDiagnostics = computed(() =>
   diagnostics.value.map(({ line, message }) => (line ? `第 ${line} 行：${message}` : message)),
@@ -206,6 +230,14 @@ async function pollOnce(sessionId: string) {
     )
     if (closed || controller.signal.aborted || session.value?.id !== sessionId) return
     const incoming = batch.events ?? []
+    for (const ev of incoming) {
+      if (ev.snapshot && (ev.snapshot.stdout !== undefined || ev.snapshot.stderr !== undefined)) {
+        latestOutput.value = {
+          stdout: ev.snapshot.stdout ?? '',
+          stderr: ev.snapshot.stderr ?? '',
+        }
+      }
+    }
     const snapshots = incoming.filter((ev) => ev.snapshot && !ev.snapshot.exited)
     if (snapshots.length) {
       history.value = [...history.value, ...snapshots]
@@ -273,6 +305,7 @@ async function startDebug() {
   replayIndex.value = 0
   follow.value = true
   varFilter.value = ''
+  latestOutput.value = { stdout: '', stderr: '' }
   stopPolling()
 
   const project: StudioProject = {
@@ -280,6 +313,7 @@ async function startDebug() {
     standard: props.standard,
     stdin: props.stdin,
     breakpoints: props.breakpoints.map((line) => ({ file: 'main.cpp', line })),
+    watches: [...watchList.value],
   }
   sessionProject.value = project
 
@@ -341,6 +375,52 @@ function jumpLatest() {
   follow.value = true
 }
 
+async function syncWatches() {
+  if (!session.value || !isPaused.value) return
+  const sid = session.value.id
+  try {
+    await studioRequest(`/sessions/${sid}/watches`, { watches: [...watchList.value] })
+    schedulePoll(sid, 80)
+  } catch {
+    // 非关键同步失败时不打断当前停点
+  }
+}
+
+function addWatch() {
+  const expr = watchInput.value.trim()
+  if (!expr) return
+  if (watchList.value.length >= 8) {
+    statusMessage.value = '最多添加 8 条监视表达式。'
+    return
+  }
+  if (!watchList.value.includes(expr)) {
+    watchList.value = [...watchList.value, expr]
+    void syncWatches()
+  }
+  watchInput.value = ''
+}
+
+function removeWatch(expr: string) {
+  watchList.value = watchList.value.filter((item) => item !== expr)
+  void syncWatches()
+}
+
+watch(
+  () => props.breakpoints,
+  (bps) => {
+    clearTimeout(breakpointSyncTimer)
+    if (!session.value || !isPaused.value || isSourceStale.value) return
+    const sid = session.value.id
+    breakpointSyncTimer = setTimeout(() => {
+      if (closed || session.value?.id !== sid || !isPaused.value || isSourceStale.value) return
+      void studioRequest(`/sessions/${sid}/breakpoints`, {
+        breakpoints: bps.map((line) => ({ file: 'main.cpp', line })),
+      }).catch(() => {})
+    }, 150)
+  },
+  { deep: true },
+)
+
 function onKeydown(e: KeyboardEvent) {
   if (!isPaused.value || busy.value || e.ctrlKey || e.altKey || e.metaKey) return
   const target = e.target as HTMLElement | null
@@ -376,6 +456,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   closed = true
   window.removeEventListener('keydown', onKeydown)
+  clearTimeout(breakpointSyncTimer)
   stopPolling()
   if (session.value && ACTIVE_STATES.has(session.value.status)) {
     const s = session.value
@@ -523,6 +604,49 @@ onBeforeUnmount(() => {
         <p v-else class="studio-empty">暂无停点栈帧</p>
       </div>
     </div>
+
+    <div class="studio-grid">
+      <div class="studio-panel">
+        <div class="studio-panel-head">
+          <span>监视表达式 ({{ watchList.length }}/8)</span>
+          <form class="studio-watch-form" @submit.prevent="addWatch">
+            <el-input
+              v-model="watchInput"
+              size="small"
+              maxlength="128"
+              placeholder="如 a[i] 或 x * 2"
+              class="studio-watch-input"
+            />
+            <el-button size="small" native-type="submit" :disabled="!watchInput.trim() || watchList.length >= 8">
+              添加
+            </el-button>
+          </form>
+        </div>
+        <el-table v-if="watchRows.length" :data="watchRows" size="small" border max-height="160">
+          <el-table-column prop="expression" label="表达式" min-width="110" show-overflow-tooltip>
+            <template #default="{ row }"><code>{{ row.expression }}</code></template>
+          </el-table-column>
+          <el-table-column prop="value" label="值" min-width="130" show-overflow-tooltip>
+            <template #default="{ row }">
+              <code :class="{ 'watch-error': row.isError }">{{ row.value }}</code>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="60" align="center">
+            <template #default="{ row }">
+              <el-button size="small" link type="danger" @click="removeWatch(row.expression)">删</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <p v-else class="studio-empty">可添加表达式（暂停时立即求值）</p>
+      </div>
+
+      <div class="studio-panel">
+        <div class="studio-panel-head"><span>程序输出 (stdout / stderr)</span></div>
+        <pre v-if="displayStdout" class="studio-output">{{ displayStdout }}</pre>
+        <pre v-if="displayStderr" class="studio-output studio-stderr">{{ displayStderr }}</pre>
+        <p v-if="!displayStdout && !displayStderr" class="studio-empty">暂无输出</p>
+      </div>
+    </div>
   </section>
 </template>
 
@@ -650,6 +774,36 @@ onBeforeUnmount(() => {
   margin-left: auto;
   color: var(--el-text-color-secondary);
   font-size: 11px;
+}
+.studio-watch-form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.studio-watch-input {
+  width: 150px;
+}
+.watch-error {
+  color: var(--el-color-danger);
+}
+.studio-output {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+  background: var(--el-fill-color-lighter);
+  font-family: var(--el-font-family-monospace, monospace);
+}
+.studio-stderr {
+  margin-top: 6px;
+  color: var(--el-color-danger);
+  border-color: var(--el-color-danger-light-7);
 }
 .studio-empty {
   margin: 0;
