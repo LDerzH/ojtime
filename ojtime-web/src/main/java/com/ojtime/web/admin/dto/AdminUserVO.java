@@ -18,6 +18,9 @@ public class AdminUserVO {
 
     private String realname;
 
+    /** 文化课班级（行政班，自由文本；可空）。 */
+    private String cultureClass;
+
     /** 实名认证状态（阶段49）：0=未提交 1=待审核 2=已通过 3=已拒绝 */
     private Integer realnameStatus;
 

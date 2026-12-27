@@ -31,21 +31,25 @@ class ClazzAttendanceWorkbookTest {
             assertEquals(List.of("考勤总览", "2026-12-14", "2026-12-15", "2026-12-16"),
                     IntStream.range(0, book.getNumberOfSheets()).mapToObj(book::getSheetName).toList());
             var overview = book.getSheetAt(0);
-            assertEquals("01:00:00 已签到\n14:00:00 旷课", overview.getRow(1).getCell(3).getStringCellValue());
-            assertEquals("01:00:00 未纳入\n14:00:00 待审批", overview.getRow(2).getCell(3).getStringCellValue());
-            assertTrue(overview.getRow(1).getCell(3).getCellStyle().getWrapText());
-            assertEquals("未点名", overview.getRow(1).getCell(4).getStringCellValue());
-            assertEquals("未纳入", overview.getRow(1).getCell(5).getStringCellValue());
-            assertEquals("待核实", overview.getRow(2).getCell(5).getStringCellValue());
+            assertEquals("文化课班级", overview.getRow(0).getCell(3).getStringCellValue());
+            assertEquals("高一1班", overview.getRow(1).getCell(3).getStringCellValue());
+            assertEquals("01:00:00 已签到\n14:00:00 旷课", overview.getRow(1).getCell(4).getStringCellValue());
+            assertEquals("01:00:00 未纳入\n14:00:00 待审批", overview.getRow(2).getCell(4).getStringCellValue());
+            assertTrue(overview.getRow(1).getCell(4).getCellStyle().getWrapText());
+            assertEquals("未点名", overview.getRow(1).getCell(5).getStringCellValue());
+            assertEquals("未纳入", overview.getRow(1).getCell(6).getStringCellValue());
+            assertEquals("待核实", overview.getRow(2).getCell(6).getStringCellValue());
             assertEquals("当天未点名", book.getSheetAt(2).getRow(1).getCell(0).getStringCellValue());
 
             var monday = book.getSheetAt(1);
             assertEquals(3, monday.getLastRowNum());
-            assertEquals("12", monday.getRow(1).getCell(7).getStringCellValue());
-            assertEquals(1, monday.getRow(1).getCell(4).getLocalDateTimeCellValue().getHour());
+            assertEquals("文化课班级", monday.getRow(0).getCell(4).getStringCellValue());
+            assertEquals("高一1班", monday.getRow(1).getCell(4).getStringCellValue());
+            assertEquals("12", monday.getRow(1).getCell(8).getStringCellValue());
+            assertEquals(1, monday.getRow(1).getCell(5).getLocalDateTimeCellValue().getHour());
             var wednesdayDetail = book.getSheetAt(3);
-            assertEquals("网段不符", wednesdayDetail.getRow(1).getCell(10).getStringCellValue());
-            assertFalse(wednesdayDetail.getRow(1).getCell(10).getStringCellValue().contains("221."));
+            assertEquals("网段不符", wednesdayDetail.getRow(1).getCell(11).getStringCellValue());
+            assertFalse(wednesdayDetail.getRow(1).getCell(11).getStringCellValue().contains("221."));
         }
     }
 
@@ -61,7 +65,7 @@ class ClazzAttendanceWorkbookTest {
         try (var book = read(data, null, null)) {
             assertEquals(1, book.getNumberOfSheets());
             assertEquals("班级考勤", book.getSheetName(0));
-            assertEquals("已请假", book.getSheetAt(0).getRow(1).getCell(9).getStringCellValue());
+            assertEquals("已请假", book.getSheetAt(0).getRow(1).getCell(10).getStringCellValue());
         }
     }
 
@@ -74,7 +78,7 @@ class ClazzAttendanceWorkbookTest {
     private static Student student(long id, String status, boolean networkMismatch) {
         String seat = "PRESENT".equals(status) ? "12" : null;
         var signed = seat == null ? null : OffsetDateTime.parse("2026-12-13T17:02:00Z");
-        return new Student(id, "student" + id, "学生" + id, seat, signed, null, false, "221.1.2.3",
+        return new Student(id, "student" + id, "学生" + id, "高一" + id + "班", seat, signed, null, false, "221.1.2.3",
                 status, false, false, networkMismatch, false, false);
     }
 

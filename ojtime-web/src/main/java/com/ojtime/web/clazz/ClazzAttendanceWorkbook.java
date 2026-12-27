@@ -28,11 +28,11 @@ import java.util.stream.Collectors;
 import static com.ojtime.web.clazz.ClazzAttendanceService.ATTENDANCE_ZONE;
 
 final class ClazzAttendanceWorkbook {
-    private static final String[] ROSTER_COLUMNS = {"学生ID", "用户名", "姓名"};
+    private static final String[] ROSTER_COLUMNS = {"学生ID", "用户名", "姓名", "文化课班级"};
     private static final String[] DETAIL_COLUMNS = {
-            "班级", "学生ID", "用户名", "姓名", "点名时间", "截止时间", "签到时间", "座位号", "登录时间", "考勤状态", "异常提示"
+            "班级", "学生ID", "用户名", "姓名", "文化课班级", "点名时间", "截止时间", "签到时间", "座位号", "登录时间", "考勤状态", "异常提示"
     };
-    private static final int[] DETAIL_WIDTHS = {22, 14, 20, 15, 22, 22, 22, 12, 22, 15, 30};
+    private static final int[] DETAIL_WIDTHS = {22, 14, 20, 15, 16, 22, 22, 22, 12, 22, 15, 30};
     private static final DateTimeFormatter DAY_LABEL = DateTimeFormatter.ofPattern("uuuu-MM-dd E", Locale.SIMPLIFIED_CHINESE);
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss");
 
@@ -76,8 +76,18 @@ final class ClazzAttendanceWorkbook {
         Map<Long, Map<Long, String>> statuses = new HashMap<>();
         for (Detail detail : data.sessions()) {
             for (Student row : detail.students()) {
-                identities.merge(row.userId(), row, (previous, current) ->
-                        current.realname() != null && !current.realname().isBlank() ? current : previous);
+                identities.merge(row.userId(), row, (previous, current) -> {
+                    boolean takeCurrent = current.realname() != null && !current.realname().isBlank();
+                    Student base = takeCurrent ? current : previous;
+                    Student other = takeCurrent ? previous : current;
+                    String cc = (base.cultureClass() != null && !base.cultureClass().isBlank())
+                            ? base.cultureClass() : other.cultureClass();
+                    if (java.util.Objects.equals(cc, base.cultureClass())) return base;
+                    return new Student(base.userId(), base.username(), base.realname(), cc, base.seat(),
+                            base.signedAt(), base.loginAt(), base.loginAfterStart(), base.ip(), base.status(),
+                            base.reportedName(), base.seatConflict(), base.networkMismatch(),
+                            base.sharedIp(), base.deviceShared());
+                });
                 statuses.computeIfAbsent(row.userId(), id -> new HashMap<>())
                         .put(detail.session().id(), label(row.status()));
             }
@@ -86,7 +96,7 @@ final class ClazzAttendanceWorkbook {
         Sheet overview = book.createSheet("考勤总览");
         Row header = overview.createRow(0);
         for (int index = 0; index < ROSTER_COLUMNS.length; index++) {
-            heading(header, index, ROSTER_COLUMNS[index], index == 1 ? 20 : 15);
+            heading(header, index, ROSTER_COLUMNS[index], index == 1 ? 20 : (index == 3 ? 16 : 15));
         }
         for (int index = 0; index < dates.size(); index++) {
             heading(header, index + ROSTER_COLUMNS.length, dates.get(index).format(DAY_LABEL), 24);
@@ -106,6 +116,7 @@ final class ClazzAttendanceWorkbook {
             row.createCell(0).setCellValue(Long.toString(student.userId()));
             row.createCell(1).setCellValue(student.username());
             row.createCell(2).setCellValue(student.realname());
+            row.createCell(3).setCellValue(student.cultureClass() == null ? "" : student.cultureClass());
             int lineCount = 1;
             for (int index = 0; index < dates.size(); index++) {
                 List<Detail> day = byDate.getOrDefault(dates.get(index), List.of());
@@ -147,9 +158,9 @@ final class ClazzAttendanceWorkbook {
             if (detail.students().isEmpty()) {
                 Row row = sheet.createRow(index++);
                 row.createCell(0).setCellValue(clazzName);
-                time(row, 4, detail.session().startedAt());
-                time(row, 5, detail.session().deadline());
-                row.createCell(9).setCellValue("本次点名无学生");
+                time(row, 5, detail.session().startedAt());
+                time(row, 6, detail.session().deadline());
+                row.createCell(10).setCellValue("本次点名无学生");
                 continue;
             }
             for (Student student : detail.students()) {
@@ -158,13 +169,14 @@ final class ClazzAttendanceWorkbook {
                 row.createCell(1).setCellValue(Long.toString(student.userId()));
                 row.createCell(2).setCellValue(student.username());
                 row.createCell(3).setCellValue(student.realname());
-                time(row, 4, detail.session().startedAt());
-                time(row, 5, detail.session().deadline());
-                time(row, 6, student.signedAt());
-                row.createCell(7).setCellValue(student.seat());
-                time(row, 8, student.loginAt());
-                row.createCell(9).setCellValue(label(student.status()));
-                row.createCell(10).setCellValue(anomalies(student));
+                row.createCell(4).setCellValue(student.cultureClass() == null ? "" : student.cultureClass());
+                time(row, 5, detail.session().startedAt());
+                time(row, 6, detail.session().deadline());
+                time(row, 7, student.signedAt());
+                row.createCell(8).setCellValue(student.seat());
+                time(row, 9, student.loginAt());
+                row.createCell(10).setCellValue(label(student.status()));
+                row.createCell(11).setCellValue(anomalies(student));
             }
         }
     }

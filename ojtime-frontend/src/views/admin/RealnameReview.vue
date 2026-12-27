@@ -290,6 +290,9 @@ onMounted(() => {
             <el-table-column label="班级" min-width="140">
               <template #default="{ row }">{{ row.clazzName || '未分班' }}</template>
             </el-table-column>
+            <el-table-column label="文化课班级" min-width="120" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.cultureClass || '-' }}</template>
+            </el-table-column>
             <el-table-column label="提交时间" width="170">
               <template #default="{ row }">{{ formatDateTime(row.submitAt) }}</template>
             </el-table-column>

@@ -24,7 +24,7 @@ const counts = computed(() => {
 const filtered = computed(() => {
   const term = query.value.trim().toLowerCase()
   return props.students.filter(row => (!selected.value || selected.value === row.status)
-    && (!term || [row.username, row.realname, row.seat].some(text => text?.toLowerCase().includes(term))))
+    && (!term || [row.username, row.realname, row.cultureClass, row.seat].some(text => text?.toLowerCase().includes(term))))
 })
 const emptyText = computed(() => props.students.length ? '没有符合条件的学生' : '本次点名无学生')
 </script>
@@ -39,7 +39,7 @@ const emptyText = computed(() => props.students.length ? '没有符合条件的�
   </div>
   <slot />
   <div class="roster-search">
-    <el-input v-model="query" :prefix-icon="Search" clearable placeholder="姓名、账号或座位号" aria-label="搜索学生" />
+    <el-input v-model="query" :prefix-icon="Search" clearable placeholder="姓名、账号、文化课班级或座位号" aria-label="搜索学生" />
     <el-button :icon="Refresh" :disabled="busy" aria-label="刷新点名记录" title="刷新点名记录" @click="emit('refresh')" />
     <el-button v-if="selected || query" link type="primary" @click="query = ''; selected = undefined">清除筛选</el-button>
   </div>
@@ -56,6 +56,7 @@ const emptyText = computed(() => props.students.length ? '没有符合条件的�
         <el-tag :type="statusTypes[row.status]" size="small" round>{{ labels[row.status] }}</el-tag>
       </summary>
       <div class="person-details">
+        <span>文化课班级</span><span>{{ row.cultureClass || '—' }}</span>
         <span>签到时间</span><span>{{ dateText(row.signedAt) }}</span>
         <span>登录时间</span><span>{{ dateText(row.loginAt) }}</span>
         <span>签到 IP</span><span>{{ row.ip || '—' }}</span>
@@ -73,6 +74,9 @@ const emptyText = computed(() => props.students.length ? '没有符合条件的�
         <span class="attendance-student"><UserName :user-id="row.userId" :name="row.realname || row.username" plain /></span>
         <small v-if="row.realname" class="attendance-secondary"><UserName :user-id="row.userId" :name="row.username" plain /></small>
       </template>
+    </el-table-column>
+    <el-table-column label="文化课班级" min-width="110" show-overflow-tooltip>
+      <template #default="{ row }">{{ row.cultureClass || '—' }}</template>
     </el-table-column>
     <el-table-column prop="seat" label="座位号" width="72" align="center" />
     <!-- @vue-generic {AttendanceStudent} -->

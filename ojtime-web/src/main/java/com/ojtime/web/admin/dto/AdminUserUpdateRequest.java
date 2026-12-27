@@ -13,6 +13,9 @@ public class AdminUserUpdateRequest {
 
     private String realname;
 
+    /** 文化课班级（行政班，自由文本，≤32 字；null=不改，空串=清空）。 */
+    private String cultureClass;
+
     /**
      * 年级名（<b>兼容字段，已降级为兜底</b>；阶段97 起请优先用 {@link #gradeId}）。
      *

@@ -195,6 +195,9 @@ public class RealnameService {
                 .set(User::getRealnameReviewBy, null)
                 .set(User::getRealnameReviewAt, null)
                 .set(User::getRealnameRejectReason, null);
+        if (req.getCultureClass() != null) {
+            submitUw.set(User::getCultureClass, normalizeCultureClass(req.getCultureClass()));
+        }
         if (u.getCampusId() == null && userCampusId != null) {
             submitUw.set(User::getCampusId, userCampusId);
         }
@@ -258,6 +261,7 @@ public class RealnameService {
             item.setUsername(u.getUsername());
             item.setRealname(u.getRealname());
             item.setGradeId(u.getGradeId());
+            item.setCultureClass(u.getCultureClass());
             item.setGradeName(gradeService.nameOf(u.getGradeId()));
             Clazz c = firstClazzOf(u.getId());
             if (c != null) {
@@ -519,6 +523,7 @@ public class RealnameService {
                 .eq(User::getId, userId)
                 .set(u.getCampusId() == null && campusId != null, User::getCampusId, campusId)
                 .set(User::getRealname, realname)
+                .set(req.getCultureClass() != null, User::getCultureClass, normalizeCultureClass(req.getCultureClass()))
                 .set(User::getGradeId, gradeId)
                 .set(User::getRealnameStatus, RealnameStatus.APPROVED)
                 .set(User::getRealnameSubmitAt, OffsetDateTime.now())
@@ -659,6 +664,7 @@ public class RealnameService {
         vo.setStatusLabel(RealnameStatus.labelOf(st));
         vo.setGradeId(u.getGradeId());
         vo.setGradeName(gradeService.nameOf(u.getGradeId()));
+        vo.setCultureClass(u.getCultureClass());
         Clazz c = firstClazzOf(u.getId());
         if (c != null) {
             vo.setClazzId(c.getId());
@@ -690,6 +696,15 @@ public class RealnameService {
             }
         }
         return null;
+    }
+
+    private static String normalizeCultureClass(String value) {
+        if (value == null) return null;
+        String trimmed = value.strip();
+        if (trimmed.length() > 32 || trimmed.codePoints().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("文化课班级最多 32 字，且不能包含控制字符");
+        }
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private Long validateClazz(Long clazzId) {

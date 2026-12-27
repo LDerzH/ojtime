@@ -368,6 +368,7 @@ watch(userId, () => {
             <span v-if="profile.realname" class="meta-chip">实名 · <UserName :user-id="profile.id ?? userId" :name="profile.realname" plain /></span>
             <span v-if="profile.school" class="meta-chip">{{ profile.school }}</span>
             <span v-if="profile.grade" class="meta-chip">{{ profile.grade }}</span>
+            <span v-if="profile.cultureClass" class="meta-chip">{{ profile.cultureClass }}</span>
             <span v-if="profile.permissionLevelHint" class="meta-chip role">
               {{ profile.permissionLevelHint }}
             </span>

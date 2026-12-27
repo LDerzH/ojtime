@@ -246,6 +246,7 @@ public class ClazzService {
             mvo.setUsername(u.getUsername());
             // 阶段55：非 staff 查看者看不到他人真名（本人恒可见）
             mvo.setRealname(realnameMasker.mask(u.getRealname(), u.getId(), cu));
+            mvo.setCultureClass(u.getCultureClass());
             // 阶段68：按身份权限点判定教师/助教，不再读 clazz_member.role
             mvo.setTeacher(staffIds.contains(u.getId()));
             mvo.setJoinedAt(m.getJoinedAt());
@@ -414,6 +415,33 @@ public class ClazzService {
             addMemberQuietly(clazz.getId(), uid);
         }
         return getDetail(clazz.getId());
+    }
+
+    public record CultureClassVO(String cultureClass) {}
+
+    /** 更新本班成员的文化课班级（教师/管理员可编辑自己班或本校区/全校）。 */
+    @Audit(action = "clazz.member.culture_class", targetType = "clazz", idArg = 0)
+    @Transactional
+    public CultureClassVO updateMemberCultureClass(Long id, Long userId, String rawCultureClass) {
+        CurrentUser cu = PermissionService.require(PermKeys.CLAZZ_MEMBER, "无权限管理班级成员");
+        Clazz clazz = requireClazz(id);
+        assertCanWrite(clazz, cu);
+        Long cnt = clazzMemberMapper.selectCount(
+                new LambdaQueryWrapper<ClazzMember>()
+                        .eq(ClazzMember::getClazzId, id)
+                        .eq(ClazzMember::getUserId, userId));
+        if (cnt == null || cnt == 0) {
+            throw new ResourceNotFoundException("该用户不是本班成员");
+        }
+        String normalized = rawCultureClass == null ? "" : rawCultureClass.strip();
+        if (normalized.length() > 32 || normalized.codePoints().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("文化课班级最多 32 字，且不能包含控制字符");
+        }
+        String value = normalized.isEmpty() ? null : normalized;
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, userId)
+                .set(User::getCultureClass, value));
+        return new CultureClassVO(value);
     }
 
     /** 移除成员（教师/管理员）；学生也可由本人移除（等价退出）。 */

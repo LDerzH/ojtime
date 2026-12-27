@@ -67,6 +67,13 @@ export function updateClazzFeatures(id: number, features: Record<string, boolean
 }
 
 /** 移除班级成员（教师/管理员） */
+export function updateClazzMemberCultureClass(clazzId: number, userId: number, cultureClass: string) {
+  return request.put<unknown, { cultureClass: string | null }>(
+    `/clazz/${clazzId}/members/${userId}/culture-class`,
+    { cultureClass },
+  )
+}
+
 export function removeClazzMember(id: number, userId: number) {
   return request.delete<unknown, null>(`/clazz/${id}/members/${userId}`)
 }

@@ -19,4 +19,7 @@ public class RealnameSubmitRequest {
 
     /** 班级 id（可选；填写后会加入该教学班） */
     private Long clazzId;
+
+    /** 文化课班级（可选，行政班自由文本，≤32 字）。 */
+    private String cultureClass;
 }

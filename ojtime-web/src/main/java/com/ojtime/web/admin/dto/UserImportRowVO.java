@@ -25,6 +25,9 @@ public class UserImportRowVO {
     /** 班级名称（选填，阶段50；匹配教学班用）。 */
     private String clazz;
 
+    /** 文化课班级（选填，行政班自由文本，≤32 字）。 */
+    private String cultureClass;
+
     /** 校区名称（选填，多校区改造 R6；匹配校区用）。 */
     private String campus;
 

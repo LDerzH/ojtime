@@ -57,6 +57,7 @@ const rowsView = computed(() => {
     realname: string | null
     grade: string | null
     clazz?: string | null
+    cultureClass?: string | null
     password: string
     status: string
     reason: string | null
@@ -156,7 +157,7 @@ defineExpose({ open })
     <!-- 步骤 1：下载模板 + 选择文件/粘贴 -->
     <div class="import-steps">
       <el-button :icon="Upload" @click="downloadTemplate">下载 Excel 模板</el-button>
-      <span class="muted">模板表头：username,email,password,realname,grade,clazz,campus</span>
+      <span class="muted">模板表头：username,email,password,realname,grade,clazz,campus,culture_class</span>
     </div>
 
     <el-radio-group v-model="mode" class="import-mode" @change="preview = null; result = null">
@@ -183,7 +184,7 @@ defineExpose({ open })
       v-model="text"
       type="textarea"
       :rows="8"
-      placeholder="username,email,password,realname,grade,clazz,campus&#10;zhangsan,zhangsan@example.com,,张三,高一,高一A班,河间校区"
+      placeholder="username,email,password,realname,grade,clazz,campus,culture_class&#10;zhangsan,zhangsan@example.com,,张三,高一,高一A班,河间校区,高一3班"
       class="import-textarea"
     />
 
@@ -221,6 +222,12 @@ defineExpose({ open })
       <el-table-column label="校区 / 年级 / 班级" min-width="160">
         <template #default="{ row }">
           <span v-if="row.campus || row.grade || row.clazz">{{ [row.campus, row.grade, row.clazz].filter(Boolean).join(' / ') }}</span>
+          <span v-else class="muted">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="文化课班级" min-width="110">
+        <template #default="{ row }">
+          <span v-if="row.cultureClass">{{ row.cultureClass }}</span>
           <span v-else class="muted">—</span>
         </template>
       </el-table-column>

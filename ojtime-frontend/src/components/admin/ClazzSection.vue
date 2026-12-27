@@ -15,6 +15,7 @@ import {
   removeClazzMember,
   updateClazz,
   updateClazzFeatures,
+  updateClazzMemberCultureClass,
 } from '@/api/clazz'
 import ClazzGroupDialog from './ClazzGroupDialog.vue'
 import { listEnabledGrades } from '@/api/grade'
@@ -281,6 +282,39 @@ const addingMembers = ref(false)
 /** 加教师/管理员（须持身份标识点） */
 const addTeacherIdsText = ref('')
 const addingTeachers = ref(false)
+/** 行内编辑成员文化课班级 */
+const editingCultureUserId = ref<number | null>(null)
+const cultureClassDraft = ref('')
+const savingCultureUserId = ref<number | null>(null)
+
+function startEditCultureClass(member: ClazzMemberVO) {
+  editingCultureUserId.value = member.userId
+  cultureClassDraft.value = member.cultureClass ?? ''
+}
+
+function cancelEditCultureClass() {
+  editingCultureUserId.value = null
+  cultureClassDraft.value = ''
+}
+
+async function saveMemberCultureClass(member: ClazzMemberVO) {
+  if (memberClazzId.value == null || savingCultureUserId.value === member.userId) return
+  savingCultureUserId.value = member.userId
+  try {
+    const res = await updateClazzMemberCultureClass(
+      memberClazzId.value,
+      member.userId,
+      cultureClassDraft.value.trim(),
+    )
+    member.cultureClass = res.cultureClass ?? null
+    ElMessage.success('已更新文化课班级')
+    cancelEditCultureClass()
+  } catch {
+    // 错误提示由 request 拦截器统一弹出
+  } finally {
+    savingCultureUserId.value = null
+  }
+}
 
 /** 是否可管理该班成员：clazz.member 且（本校区任意（校级可跨校区）/ 本人） */
 const canManageMembers = computed(
@@ -307,6 +341,7 @@ async function openMembers(row: ClazzListItemVO) {
   memberCampusId.value = row.campusId ?? null
   addIdsText.value = ''
   addTeacherIdsText.value = ''
+  cancelEditCultureClass()
   memberDialogVisible.value = true
   await loadMembers()
 }
@@ -536,7 +571,7 @@ onMounted(() => {
     </el-dialog>
 
     <!-- 成员管理 dialog -->
-    <el-dialog v-model="memberDialogVisible" title="成员管理" width="640px" destroy-on-close>
+    <el-dialog v-model="memberDialogVisible" title="成员管理" width="780px" destroy-on-close>
       <div v-if="canManageMembers" class="add-blocks">
         <el-button :disabled="memberLoading" @click="groupDialogVisible = true">小组管理</el-button>
         <div class="add-row">
@@ -570,6 +605,46 @@ onMounted(() => {
         </el-table-column>
         <el-table-column prop="realname" label="姓名" min-width="110">
           <template #default="{ row }"><UserName :user-id="row.userId" :name="row.realname || '-'" plain /></template>
+        </el-table-column>
+        <!-- @vue-generic {ClazzMemberVO} -->
+        <el-table-column label="文化课班级" min-width="170">
+          <template #default="{ row }">
+            <template v-if="canManageMembers && editingCultureUserId === row.userId">
+              <div class="culture-edit">
+                <el-input
+                  v-model="cultureClassDraft"
+                  size="small"
+                  maxlength="32"
+                  placeholder="如 高一3班"
+                  @keyup.enter="saveMemberCultureClass(row)"
+                  @keyup.esc="cancelEditCultureClass"
+                />
+                <el-button
+                  size="small"
+                  type="primary"
+                  text
+                  :loading="savingCultureUserId === row.userId"
+                  @click="saveMemberCultureClass(row)"
+                >
+                  保存
+                </el-button>
+                <el-button size="small" text @click="cancelEditCultureClass">取消</el-button>
+              </div>
+            </template>
+            <template v-else>
+              <span>{{ row.cultureClass || '-' }}</span>
+              <el-button
+                v-if="canManageMembers"
+                size="small"
+                text
+                type="primary"
+                :icon="Edit"
+                class="culture-edit-btn"
+                title="编辑文化课班级"
+                @click="startEditCultureClass(row)"
+              />
+            </template>
+          </template>
         </el-table-column>
         <el-table-column label="角色" width="110" align="center">
           <template #default="{ row }">
@@ -688,6 +763,17 @@ onMounted(() => {
   font-size: 12px;
   color: #909399;
   line-height: 1.5;
+}
+
+.culture-edit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.culture-edit-btn {
+  margin-left: 4px;
+  padding: 2px 4px;
 }
 
 .add-blocks {

@@ -474,6 +474,21 @@ public class AuthService {
         return toVO(fresh);
     }
 
+    @Transactional
+    public UserInfoVO updateCultureClass(String input) {
+        CurrentUser cu = AuthUtils.requireUser();
+        String cc = input == null ? "" : input.strip();
+        if (cc.length() > 32 || cc.codePoints().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("文化课班级最多 32 字，且不能包含控制字符");
+        }
+        userMapper.update(null, new LambdaUpdateWrapper<User>()
+                .eq(User::getId, cu.id())
+                .set(User::getCultureClass, cc.isEmpty() ? null : cc));
+        User fresh = userMapper.selectById(cu.id());
+        if (fresh == null) throw new UnauthorizedException("用户不存在");
+        return toVO(fresh);
+    }
+
     /**
      * 自助设置「提交记录公开」开关（172）。
      *
@@ -582,6 +597,7 @@ public class AuthService {
         vo.setGradeId(user.getGradeId());
         vo.setCampusId(user.getCampusId());
         vo.setSchool(user.getSchool());
+        vo.setCultureClass(user.getCultureClass());
         // 151 个性签名
         vo.setSignature(user.getSignature());
         // 172 提交记录公开开关

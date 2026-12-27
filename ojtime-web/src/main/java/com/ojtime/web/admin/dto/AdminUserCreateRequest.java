@@ -42,4 +42,7 @@ public class AdminUserCreateRequest {
 
     /** 班级（选填，需匹配已有教学班；匹配不上被忽略）。 */
     private String clazz;
+
+    /** 文化课班级（选填，行政班自由文本，≤32 字）。 */
+    private String cultureClass;
 }

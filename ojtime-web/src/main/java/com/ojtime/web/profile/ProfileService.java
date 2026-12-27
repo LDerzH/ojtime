@@ -100,6 +100,7 @@ public class ProfileService {
         vo.setRealname(realnameMasker.mask(user.getRealname(), user.getId(), viewer));
         vo.setGrade(user.getGrade());
         vo.setSchool(user.getSchool());
+        vo.setCultureClass(user.getCultureClass());
         // 151 个性签名（公开展示）
         vo.setSignature(user.getSignature());
         // 172 提交记录公开开关（供个人主页决定是否展示「查看全部」入口）

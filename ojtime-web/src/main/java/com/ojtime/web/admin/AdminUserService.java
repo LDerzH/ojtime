@@ -72,6 +72,8 @@ public class AdminUserService {
     private static final int MAX_GRADE_LEN = 16;
     /** 实名最大长度。 */
     private static final int MAX_REALNAME_LEN = 64;
+    /** 文化课班级最大长度（对齐 DB VARCHAR(32)）。 */
+    private static final int MAX_CULTURE_CLASS_LEN = 32;
 
     private final com.ojtime.web.clazz.CampusScope campusScope;
     private final CampusService campusService;
@@ -147,7 +149,8 @@ public class AdminUserService {
             String kw = keyword.trim();
             qw.and(w -> {
                 w.apply("lower(username) LIKE lower({0})", "%" + kw + "%")
-                        .or().apply("lower(realname) LIKE lower({0})", "%" + kw + "%");
+                        .or().apply("lower(realname) LIKE lower({0})", "%" + kw + "%")
+                        .or().apply("lower(culture_class) LIKE lower({0})", "%" + kw + "%");
                 // 纯数字时额外按用户 id 精确匹配
                 if (kw.matches("\\d+")) {
                     try {
@@ -285,6 +288,11 @@ public class AdminUserService {
         if (req.getRealname() != null) {
             String realname = normalize(req.getRealname(), MAX_REALNAME_LEN, "实名");
             uw.set(User::getRealname, realname);
+            any = true;
+        }
+        if (req.getCultureClass() != null) {
+            String cultureClass = normalizeCultureClass(req.getCultureClass());
+            uw.set(User::getCultureClass, cultureClass);
             any = true;
         }
         // 年级（阶段97）：优先 gradeId（字典 id；三态 null=不改 / 0=清空 / >0=设置，须存在且启用），
@@ -607,6 +615,7 @@ public class AdminUserService {
         user.setPermission(0);
         user.setStatus(0);
         // 身份保持：按 username 置 is_owner（LDerzH）/ is_system（admin）
+        user.setCultureClass(normalizeCultureClass(req.getCultureClass()));
         user.setIsOwner(OwnerRegistry.isOwnerUsername(username));
         user.setIsSystem(OwnerRegistry.isSystemUsername(username));
         try {
@@ -743,6 +752,7 @@ public class AdminUserService {
         vo.setId(u.getId());
         vo.setUsername(u.getUsername());
         vo.setRealname(u.getRealname());
+        vo.setCultureClass(u.getCultureClass());
         vo.setRealnameStatus(u.getRealnameStatus() == null ? 0 : u.getRealnameStatus());
         vo.setGrade(u.getGrade());
         vo.setGradeId(u.getGradeId());
@@ -752,6 +762,15 @@ public class AdminUserService {
         vo.setStatus(u.getStatus());
         vo.setCreatedAt(u.getCreatedAt());
         return vo;
+    }
+
+    private String normalizeCultureClass(String value) {
+        if (value == null) return null;
+        String trimmed = value.strip();
+        if (trimmed.length() > MAX_CULTURE_CLASS_LEN || trimmed.codePoints().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("文化课班级最多 " + MAX_CULTURE_CLASS_LEN + " 字，且不能包含控制字符");
+        }
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     /** trim + 长度校验；空白 → null（表示清空）。 */
@@ -803,6 +822,7 @@ public class AdminUserService {
         });
         vo.setGrade(u.getGrade());
         vo.setGradeId(u.getGradeId());
+        vo.setCultureClass(u.getCultureClass());
         List<Long> clazzIds = clazzService.memberClazzIds(id);
         if (!clazzIds.isEmpty()) {
             List<Clazz> clazzes = clazzMapper.selectInDisplayOrder(clazzIds);

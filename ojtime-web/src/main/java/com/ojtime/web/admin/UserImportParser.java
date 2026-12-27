@@ -109,6 +109,11 @@ public class UserImportParser {
             // 班级列：主列名 clazz，兼容别名 class（阶段50）
             Integer clazzIdx = col.containsKey("clazz") ? col.get("clazz") : col.get("class");
             rr.clazz = cell(rec.cells(), clazzIdx);
+            Integer cultureClassIdx = col.get("culture_class");
+            if (cultureClassIdx == null) cultureClassIdx = col.get("cultureclass");
+            if (cultureClassIdx == null) cultureClassIdx = col.get("文化课班级");
+            if (cultureClassIdx == null) cultureClassIdx = col.get("行政班");
+            rr.cultureClass = cell(rec.cells(), cultureClassIdx);
             // 校区列（多校区改造 R6）：列名 campus 或 校区，按名称匹配校区；空 = 不指定
             Integer campusIdx = col.containsKey("campus") ? col.get("campus") : col.get("校区");
             rr.campus = cell(rec.cells(), campusIdx);
@@ -141,6 +146,8 @@ public class UserImportParser {
         String grade;
         /** 班级名（阶段50；可选，用于匹配教学班）。 */
         String clazz;
+        /** 文化课班级（可选，自由文本，≤32 字）。 */
+        String cultureClass;
         /** 校区名（多校区改造 R6；可选，用于匹配校区）。 */
         String campus;
         String school;
