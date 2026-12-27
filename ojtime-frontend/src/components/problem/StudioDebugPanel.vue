@@ -47,6 +47,7 @@ const follow = ref(true)
 const statusMessage = ref('')
 const lastErrorStatus = ref<number | null>(null)
 const diagnostics = ref<StudioDiagnostic[]>([])
+const activeTab = ref<'vars' | 'output' | 'stack'>('vars')
 const varFilter = ref('')
 const watchList = ref<string[]>([])
 const watchInput = ref('')
@@ -143,6 +144,7 @@ const displayStdout = computed(() => {
   if (follow.value && latestOutput.value.stdout) return latestOutput.value.stdout
   return currentSnapshot.value?.stdout ?? latestOutput.value.stdout ?? ''
 })
+const hasOutput = computed(() => !!(displayStdout.value || displayStderr.value))
 const displayStderr = computed(() => {
   if (follow.value && latestOutput.value.stderr) return latestOutput.value.stderr
   return currentSnapshot.value?.stderr ?? latestOutput.value.stderr ?? ''
@@ -482,18 +484,10 @@ onBeforeUnmount(() => {
         启动调试
       </el-button>
       <el-button-group size="small">
-        <el-button :disabled="busy || !isPaused" title="快捷键 F8" @click="sendCommand('continue')">
-          继续 (F8)
-        </el-button>
-        <el-button :disabled="busy || !isPaused" title="快捷键 F10" @click="sendCommand('next')">
-          跳过 (F10)
-        </el-button>
-        <el-button :disabled="busy || !isPaused" title="快捷键 F11" @click="sendCommand('step')">
-          进入 (F11)
-        </el-button>
-        <el-button :disabled="busy || !isPaused" title="快捷键 Shift+F11" @click="sendCommand('finish')">
-          跳出 (⇧F11)
-        </el-button>
+        <el-button :disabled="busy || !isPaused" title="继续 (F8)" @click="sendCommand('continue')">继续</el-button>
+        <el-button :disabled="busy || !isPaused" title="单步跳过 (F10)" @click="sendCommand('next')">跳过</el-button>
+        <el-button :disabled="busy || !isPaused" title="单步进入 (F11)" @click="sendCommand('step')">进入</el-button>
+        <el-button :disabled="busy || !isPaused" title="单步跳出 (Shift+F11)" @click="sendCommand('finish')">跳出</el-button>
       </el-button-group>
       <el-button size="small" :disabled="busy || !isRunning" @click="sendCommand('pause')">暂停</el-button>
       <el-button size="small" type="danger" plain :disabled="busy || !isActive" @click="sendCommand('stop')">
@@ -562,38 +556,81 @@ onBeforeUnmount(() => {
       <el-button v-if="!follow" size="small" link type="primary" @click="jumpLatest">回到最新</el-button>
     </div>
 
-    <div class="studio-grid">
-      <div class="studio-panel">
-        <div class="studio-panel-head">
-          <span>局部变量与参数</span>
-          <el-input
-            v-if="(currentSnapshot?.variables?.length ?? 0) > 6"
-            v-model="varFilter"
-            size="small"
-            clearable
-            :prefix-icon="Search"
-            placeholder="筛选变量"
-            class="studio-var-filter"
-          />
+    <el-tabs v-model="activeTab" class="studio-tabs">
+      <el-tab-pane label="变量与监视" name="vars">
+        <div class="studio-panel">
+          <div class="studio-panel-head">
+            <span>局部变量</span>
+            <el-input
+              v-if="(currentSnapshot?.variables?.length ?? 0) > 6"
+              v-model="varFilter"
+              size="small"
+              clearable
+              :prefix-icon="Search"
+              placeholder="筛选变量"
+              class="studio-var-filter"
+            />
+          </div>
+          <el-table :data="variableRows" size="small" border empty-text="暂无停点变量" max-height="190">
+            <el-table-column prop="name" label="变量" min-width="92" show-overflow-tooltip />
+            <el-table-column prop="value" label="值" min-width="110" show-overflow-tooltip>
+              <template #default="{ row }">
+                <code :class="{ 'var-changed': row.changed }">{{ row.value }}</code>
+              </template>
+            </el-table-column>
+            <el-table-column label="变更" min-width="110" show-overflow-tooltip>
+              <template #default="{ row }">
+                <el-tag v-if="row.changed" size="small" type="primary" effect="plain">{{ row.changeText }}</el-tag>
+                <span v-else class="studio-muted">—</span>
+              </template>
+            </el-table-column>
+          </el-table>
         </div>
-        <el-table :data="variableRows" size="small" border empty-text="暂无停点变量" max-height="220">
-          <el-table-column prop="name" label="变量" min-width="96" show-overflow-tooltip />
-          <el-table-column prop="value" label="值" min-width="110" show-overflow-tooltip>
-            <template #default="{ row }">
-              <code :class="{ 'var-changed': row.changed }">{{ row.value }}</code>
-            </template>
-          </el-table-column>
-          <el-table-column label="变更" min-width="120" show-overflow-tooltip>
-            <template #default="{ row }">
-              <el-tag v-if="row.changed" size="small" type="primary" effect="plain">{{ row.changeText }}</el-tag>
-              <span v-else class="studio-muted">—</span>
-            </template>
-          </el-table-column>
-        </el-table>
-      </div>
 
-      <div class="studio-panel">
-        <div class="studio-panel-head"><span>调用栈</span></div>
+        <div class="studio-panel studio-watch-panel">
+          <div class="studio-panel-head">
+            <span>监视 ({{ watchList.length }}/8)</span>
+            <form class="studio-watch-form" @submit.prevent="addWatch">
+              <el-input
+                v-model="watchInput"
+                size="small"
+                maxlength="128"
+                placeholder="如 a[i] 或 x * 2"
+                class="studio-watch-input"
+              />
+              <el-button size="small" native-type="submit" :disabled="!watchInput.trim() || watchList.length >= 8">
+                添加
+              </el-button>
+            </form>
+          </div>
+          <el-table v-if="watchRows.length" :data="watchRows" size="small" border max-height="140">
+            <el-table-column prop="expression" label="表达式" min-width="100" show-overflow-tooltip>
+              <template #default="{ row }"><code>{{ row.expression }}</code></template>
+            </el-table-column>
+            <el-table-column prop="value" label="值" min-width="120" show-overflow-tooltip>
+              <template #default="{ row }">
+                <code :class="{ 'watch-error': row.isError }">{{ row.value }}</code>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="52" align="center">
+              <template #default="{ row }">
+                <el-button size="small" link type="danger" @click="removeWatch(row.expression)">删</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane name="output">
+        <template #label>
+          <span>程序输出<span v-if="hasOutput" class="studio-tab-dot" /></span>
+        </template>
+        <pre v-if="displayStdout" class="studio-output">{{ displayStdout }}</pre>
+        <pre v-if="displayStderr" class="studio-output studio-stderr">{{ displayStderr }}</pre>
+        <p v-if="!displayStdout && !displayStderr" class="studio-empty">暂无 stdout / stderr 输出</p>
+      </el-tab-pane>
+
+      <el-tab-pane :label="stackFrames.length ? `调用栈 (${stackFrames.length})` : '调用栈'" name="stack">
         <ul v-if="stackFrames.length" class="studio-stack">
           <li v-for="(frame, idx) in stackFrames" :key="idx">
             <span class="stack-idx">#{{ idx }}</span>
@@ -602,62 +639,35 @@ onBeforeUnmount(() => {
           </li>
         </ul>
         <p v-else class="studio-empty">暂无停点栈帧</p>
-      </div>
-    </div>
-
-    <div class="studio-grid">
-      <div class="studio-panel">
-        <div class="studio-panel-head">
-          <span>监视表达式 ({{ watchList.length }}/8)</span>
-          <form class="studio-watch-form" @submit.prevent="addWatch">
-            <el-input
-              v-model="watchInput"
-              size="small"
-              maxlength="128"
-              placeholder="如 a[i] 或 x * 2"
-              class="studio-watch-input"
-            />
-            <el-button size="small" native-type="submit" :disabled="!watchInput.trim() || watchList.length >= 8">
-              添加
-            </el-button>
-          </form>
-        </div>
-        <el-table v-if="watchRows.length" :data="watchRows" size="small" border max-height="160">
-          <el-table-column prop="expression" label="表达式" min-width="110" show-overflow-tooltip>
-            <template #default="{ row }"><code>{{ row.expression }}</code></template>
-          </el-table-column>
-          <el-table-column prop="value" label="值" min-width="130" show-overflow-tooltip>
-            <template #default="{ row }">
-              <code :class="{ 'watch-error': row.isError }">{{ row.value }}</code>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="60" align="center">
-            <template #default="{ row }">
-              <el-button size="small" link type="danger" @click="removeWatch(row.expression)">删</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-        <p v-else class="studio-empty">可添加表达式（暂停时立即求值）</p>
-      </div>
-
-      <div class="studio-panel">
-        <div class="studio-panel-head"><span>程序输出 (stdout / stderr)</span></div>
-        <pre v-if="displayStdout" class="studio-output">{{ displayStdout }}</pre>
-        <pre v-if="displayStderr" class="studio-output studio-stderr">{{ displayStderr }}</pre>
-        <p v-if="!displayStdout && !displayStderr" class="studio-empty">暂无输出</p>
-      </div>
-    </div>
+      </el-tab-pane>
+    </el-tabs>
   </section>
 </template>
 
 <style scoped>
 .studio-debug {
-  padding: 12px;
-  border-top: 1px solid var(--el-border-color);
+  padding: 10px 12px;
+  border-top: 1px solid var(--oj-border, var(--el-border-color));
+  background: var(--oj-card-bg, var(--el-bg-color));
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   overflow-wrap: anywhere;
+}
+.studio-tabs :deep(.el-tabs__header) {
+  margin-bottom: 8px;
+}
+.studio-tab-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: var(--el-color-primary);
+  vertical-align: middle;
+}
+.studio-watch-panel {
+  margin-top: 10px;
 }
 .studio-head {
   display: flex;
@@ -682,7 +692,7 @@ onBeforeUnmount(() => {
 .studio-empty,
 .studio-replay-count {
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--oj-text-muted, var(--el-text-color-secondary));
 }
 .studio-msg {
   margin: 0;
@@ -767,7 +777,7 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 .stack-fn {
-  font-family: var(--el-font-family-monospace, monospace);
+  font-family: var(--oj-font-mono, monospace);
   font-weight: 600;
 }
 .stack-pos {
@@ -798,7 +808,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 4px;
   background: var(--el-fill-color-lighter);
-  font-family: var(--el-font-family-monospace, monospace);
+  font-family: var(--oj-font-mono, monospace);
 }
 .studio-stderr {
   margin-top: 6px;
