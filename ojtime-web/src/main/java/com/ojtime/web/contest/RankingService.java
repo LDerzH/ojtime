@@ -502,6 +502,10 @@ public class RankingService {
             row.setUsername(e.username);
             row.setRealname(realnamePeers.contains(e.userId)
                     ? e.realname : realnameMasker.mask(e.realname, e.userId, cu));
+            User rowUser = userMap.get(e.userId);
+            if (rowUser != null) {
+                row.setCultureClass(rowUser.getCultureClass());
+            }
             Clazz userClass = userClasses.get(e.userId);
             if (userClass != null) {
                 row.setClazzId(userClass.getId());

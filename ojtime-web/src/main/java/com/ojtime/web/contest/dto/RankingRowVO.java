@@ -24,6 +24,9 @@ public class RankingRowVO {
     /** 所属班级名（学生唯一；无班级为 null，阶段178） */
     private String clazzName;
 
+    /** 文化课班级（行政班，可空）。 */
+    private String cultureClass;
+
     private Long clazzId;
 
     private Long groupId;

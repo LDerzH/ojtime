@@ -39,6 +39,7 @@ import { contestRuleLabel, formatMemoryKb, formatTimeMs } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
 import { canWriteScoped } from '@/utils/perm'
 import { TOKEN_KEY } from '@/api/request'
+import { injectAntiAiHint } from '@/utils/antiAiHint'
 
 const route = useRoute()
 const router = useRouter()
@@ -114,6 +115,9 @@ const activeIndex = computed(() =>
 )
 const isProgram = computed(
   () => !!currentProblem.value && currentProblem.value.type !== 'objective' && currentProblem.value.type !== 'answer',
+)
+const currentContentWithHint = computed(() =>
+  injectAntiAiHint(currentProblem.value?.content ?? '', currentProblem.value?.antiAiHint),
 )
 
 function problemLetter(index: number, fallbackOrder: number): string {
@@ -770,7 +774,7 @@ onBeforeUnmount(() => {
 
               <div class="stmt-content">
                 <MarkdownView
-                  :content="currentProblem.content || ''"
+                  :content="currentContentWithHint"
                   @run-sample="isProgram && userStore.isLoggedIn ? onRunSample : undefined"
                 />
               </div>
@@ -1220,6 +1224,23 @@ onBeforeUnmount(() => {
 }
 .att-size {
   color: var(--oj-text-muted, #6b7280);
+}
+
+.arena-stmt-pane :deep(.oj-ai-hint) {
+  display: block;
+  margin: 0;
+  padding: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  font-size: 1px;
+  line-height: 1px;
+  color: transparent;
+  opacity: 0.01;
+  user-select: text;
+  -webkit-user-select: text;
+  pointer-events: none;
+  word-break: break-all;
 }
 
 .arena-pane-empty {

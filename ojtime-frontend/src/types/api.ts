@@ -786,6 +786,8 @@ export interface RankingRowVO {
   realname: string
   /** 所属班级名（阶段178；无班级为 null） */
   clazzName?: string | null
+  /** 文化课班级（行政班，可空） */
+  cultureClass?: string | null
   clazzId?: number | null
   groupId?: number | null
   solvedCount: number

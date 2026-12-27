@@ -10,6 +10,7 @@
  * - 班级整体对比 + CSV 导出
  */
 import { computed, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { getContestRanking } from '@/api/contest'
 import RecordDetailDialog from '@/components/contest/RecordDetailDialog.vue'
@@ -67,7 +68,41 @@ function cellScore(cell: RankingCellVO | undefined): number {
 }
 
 function displayName(r: RankingRowVO): string {
-  return r.realname ? `${r.realname} (${r.username})` : r.username
+  const base = r.realname ? `${r.realname} (${r.username})` : r.username
+  return r.cultureClass ? `${base} · ${r.cultureClass}` : base
+}
+
+const unfinishedRows = computed(() =>
+  studentRows.value.filter((r) =>
+    problems.value.every((p) => (cellOf(r, p.problemId)?.attempts ?? 0) === 0),
+  ),
+)
+
+async function copyUnfinishedList() {
+  if (!unfinishedRows.value.length) return
+  const lines = unfinishedRows.value.map((r) => {
+    const name = r.realname || r.username
+    const cls = [r.cultureClass, r.clazzName].filter(Boolean).join(' / ')
+    return cls ? `${name}（${cls}）` : name
+  })
+  const text = lines.join('\n')
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    }
+    ElMessage.success(`已复制 ${lines.length} 人未交名单`)
+  } catch {
+    ElMessage.warning('复制失败，请检查浏览器剪贴板权限')
+  }
 }
 
 // ---- KPI 指标 ----
@@ -357,11 +392,12 @@ function exportCsv() {
   const rows = studentRows.value
   if (!rows.length) return
   const probHeaders = problems.value.map((p, i) => `${problemLetter(i, p.displayOrder)}(${p.pid})`)
-  const header = ['排名', '用户名', '姓名', '班级', isAcm.value ? '过题数' : '总分', '罚时', ...probHeaders]
+  const header = ['排名', '用户名', '姓名', '文化课班级', '教学班', isAcm.value ? '过题数' : '总分', '罚时', ...probHeaders]
   const data = rows.map((r) => [
     r.rank,
     r.username,
     r.realname || '',
+    r.cultureClass || '',
     r.clazzName || '',
     isAcm.value ? r.solvedCount : r.totalScore,
     r.penalty,
@@ -421,6 +457,9 @@ watch(
       </div>
       <div class="analytics-actions">
         <el-button size="small" @click="load(true)">刷新</el-button>
+        <el-button v-if="isStaff" size="small" :disabled="!unfinishedRows.length" @click="copyUnfinishedList">
+          复制未交名单 ({{ unfinishedRows.length }})
+        </el-button>
         <el-button size="small" :disabled="!studentRows.length" @click="exportCsv">导出分析 CSV</el-button>
         <el-button size="small" type="primary" plain @click="router.push(`/contests/${contest.id}/ranking`)">
           完整榜单

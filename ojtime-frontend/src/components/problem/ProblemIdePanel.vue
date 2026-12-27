@@ -788,6 +788,16 @@ defineExpose({ runSample })
         <div class="ide-pref">
           <div class="ide-pref-title">编辑器设置</div>
           <div class="ide-pref-row">
+            <span class="ide-pref-label">默认展开</span>
+            <el-switch
+              :model-value="idePref.defaultOpen"
+              size="small"
+              active-text="开"
+              inactive-text="关"
+              @change="(v: any) => idePref.setDefaultOpen(!!v)"
+            />
+          </div>
+          <div class="ide-pref-row">
             <span class="ide-pref-label">字号</span>
             <el-input-number
               v-model="prefFontSize"

@@ -14,6 +14,7 @@ import { useUserStore } from '@/stores/user'
 
 /** localStorage 键（未登录兜底 + 登录后本地缓存，减少首屏等待） */
 const LS_KEY = 'oj-ide-pref'
+const DEFAULT_OPEN_KEY = 'ojtime.ide.defaultOpen'
 
 export const FONT_SIZE_MIN = 10
 export const FONT_SIZE_MAX = 32
@@ -229,6 +230,8 @@ export const useIdePrefStore = defineStore('idePref', {
       theme: cached?.theme ?? ('site' as IdeTheme),
       /** IDE 布局档位（190）：normal / wide / fullscreen，随账号跨设备保存 */
       layout: cached?.layout ?? DEFAULT_LAYOUT,
+      /** 打开编程题时是否默认展开在线 IDE（桌面端 ≥1024px 生效，存本机 localStorage） */
+      defaultOpen: (() => { try { return localStorage.getItem(DEFAULT_OPEN_KEY) === '1' } catch { return false } })(),
       /** 进入全屏前的档位（不持久化）：用于「退出全屏」回到切换前的档 */
       _prevLayout: DEFAULT_LAYOUT as IdeLayout,
       /** 各语言代码模板（186）；以内置默认为底，用户可改，随账号跨设备保存 */
@@ -394,6 +397,15 @@ export const useIdePrefStore = defineStore('idePref', {
       }
       this.layout = next
       void this.persist()
+    },
+
+    setDefaultOpen(v: boolean) {
+      this.defaultOpen = !!v
+      try {
+        localStorage.setItem(DEFAULT_OPEN_KEY, this.defaultOpen ? '1' : '0')
+      } catch {
+        // ignore
+      }
     },
 
     /** 退出全屏：回到进入全屏前的档（默认 normal）。 */
