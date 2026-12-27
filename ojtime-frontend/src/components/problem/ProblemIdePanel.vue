@@ -34,7 +34,7 @@ import type { IdeLayout, IdeTheme } from '@/api/uiPref'
 import type { ProblemVO, RecordDetailVO, RunCodeResult } from '@/types/api'
 import { isPendingStatus } from '@/utils/judge'
 import { formatMemoryKb, formatTimeMs } from '@/utils/format'
-import type { Standard } from './studio/debug-panel.mjs'
+import type { StudioStandard as Standard } from '@/types/studio'
 
 const CodeEditor = defineAsyncComponent(() => import('@/components/CodeEditor.vue'))
 const StudioDebugPanel = defineAsyncComponent(() => import('./StudioDebugPanel.vue'))
