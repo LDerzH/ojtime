@@ -441,7 +441,7 @@ public class ClazzAttendanceService {
         findSession(clazzId, id, true, true);
         String reason = required(rawReason, 500, "更正原因");
         boolean seatOnly = "SEAT".equals(status);
-        if (!seatOnly && !"PRESENT".equals(status) && !"ABSENT".equals(status) && !"AUTO".equals(status)) {
+        if (!seatOnly && !"PRESENT".equals(status) && !"LEAVE".equals(status) && !"ABSENT".equals(status) && !"AUTO".equals(status)) {
             throw new IllegalArgumentException("考勤结果无效");
         }
         String seat = null;

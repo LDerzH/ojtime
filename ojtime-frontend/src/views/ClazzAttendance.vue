@@ -625,6 +625,7 @@ onBeforeUnmount(() => {
         <el-form-item :label="correctionStudent?.realname || correctionStudent?.username">
           <el-select v-model="correction" aria-label="更正结果">
             <el-option label="确认出勤" value="PRESENT" />
+            <el-option label="改为请假" value="LEAVE" />
             <el-option label="判为旷课" value="ABSENT" />
             <el-option label="恢复自动判定" value="AUTO" />
             <el-option label="只更正座位号" value="SEAT" />

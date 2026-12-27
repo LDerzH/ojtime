@@ -8,7 +8,7 @@ export interface AttendanceSession {
 }
 
 export type AttendanceStatus = 'PRESENT' | 'LEAVE' | 'VERIFY' | 'PENDING' | 'ABSENT' | 'WAITING'
-export type AttendanceCorrection = 'AUTO' | 'PRESENT' | 'ABSENT' | 'SEAT'
+export type AttendanceCorrection = 'AUTO' | 'PRESENT' | 'LEAVE' | 'ABSENT' | 'SEAT'
 
 export interface AttendanceSeatLayout {
   room: string
