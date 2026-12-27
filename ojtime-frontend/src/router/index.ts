@@ -44,6 +44,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '文件分享', public: true },
   },
   {
+    path: '/contests/:id/arena',
+    name: 'contest-arena',
+    component: () => import('@/views/contest/ContestArena.vue'),
+    meta: { title: '竞赛工作区' },
+  },
+  {
     path: '/',
     component: () => import('@/layouts/Layout.vue'),
     redirect: '/dashboard',

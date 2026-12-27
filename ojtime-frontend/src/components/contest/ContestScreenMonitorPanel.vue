@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { getContestScreenSwitchReport, type ScreenSwitchOverview } from '@/api/contest'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { getContestScreenSwitchReport, type ScreenSwitchOverview, type ScreenSwitchSummary } from '@/api/contest'
 
 const props = defineProps<{
   contestId: number
@@ -11,6 +11,45 @@ const props = defineProps<{
 const loading = ref(false)
 const overview = ref<ScreenSwitchOverview | null>(null)
 const selectedUserId = ref<number | null>(null)
+const autoRefresh = ref(false)
+let refreshTimer: number | undefined
+
+function stopAutoRefresh() {
+  if (refreshTimer !== undefined) {
+    window.clearInterval(refreshTimer)
+    refreshTimer = undefined
+  }
+}
+
+function syncAutoRefresh() {
+  stopAutoRefresh()
+  if (autoRefresh.value && props.active && props.contestId) {
+    refreshTimer = window.setInterval(() => {
+      void load(true)
+    }, 15000)
+  }
+}
+
+function riskOf(row: ScreenSwitchSummary): { level: 'high' | 'medium' | 'low'; label: string; type: 'danger' | 'warning' | 'info' } {
+  const limit = overview.value?.limit || 3
+  if (row.flagged || row.totalDurationMs >= 30_000 || row.count >= Math.max(limit, 5)) {
+    return { level: 'high', label: '高风险', type: 'danger' }
+  }
+  if (row.count >= 2 || row.totalDurationMs >= 10_000) {
+    return { level: 'medium', label: '中风险', type: 'warning' }
+  }
+  return { level: 'low', label: '低风险', type: 'info' }
+}
+
+const sortedSummaries = computed(() => {
+  const list = [...(overview.value?.summaries ?? [])]
+  list.sort((a, b) => {
+    if (a.flagged !== b.flagged) return a.flagged ? -1 : 1
+    if (b.count !== a.count) return b.count - a.count
+    return b.totalDurationMs - a.totalDurationMs
+  })
+  return list
+})
 
 function formatEvent(t: string) {
   if (t === 'exit_fullscreen') return '退出全屏'
@@ -36,13 +75,13 @@ const filteredLogs = computed(() => {
   return logs.filter((l) => l.userId === selectedUserId.value)
 })
 
-async function load() {
+async function load(silent = false) {
   if (!props.contestId) return
-  loading.value = true
+  if (!silent) loading.value = true
   try {
     overview.value = await getContestScreenSwitchReport(props.contestId)
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
 }
 
@@ -68,9 +107,16 @@ function exportCsv() {
 
 watch(
   () => [props.contestId, props.active] as const,
-  ([cid, isActive]) => { if (cid && isActive) void load() },
+  ([cid, isActive]) => {
+    if (cid && isActive) void load()
+    syncAutoRefresh()
+  },
   { immediate: true },
 )
+
+watch(autoRefresh, syncAutoRefresh)
+
+onBeforeUnmount(stopAutoRefresh)
 </script>
 
 <template>
@@ -86,15 +132,29 @@ watch(
         </span>
       </div>
       <div class="monitor-actions">
-        <el-button size="small" @click="load">刷新</el-button>
+        <el-switch
+          v-model="autoRefresh"
+          size="small"
+          active-text="自动刷新(15s)"
+          inactive-text="手动"
+        />
+        <el-button size="small" @click="load(false)">刷新</el-button>
         <el-button size="small" :disabled="!filteredLogs.length" @click="exportCsv">导出 CSV</el-button>
       </div>
     </div>
 
     <h4 class="sub-title">选手汇总</h4>
-    <el-table :data="overview?.summaries ?? []" size="small" stripe empty-text="暂无切屏记录">
+    <el-table :data="sortedSummaries" size="small" stripe empty-text="暂无切屏记录">
       <el-table-column label="选手" min-width="180">
         <template #default="{ row }">{{ row.realname ? `${row.realname} (${row.username})` : row.username }}</template>
+      </el-table-column>
+      <!-- @vue-generic {ScreenSwitchSummary} -->
+      <el-table-column label="风险等级" width="100" align="center">
+        <template #default="{ row }">
+          <el-tag :type="riskOf(row).type" size="small" :effect="riskOf(row).level === 'high' ? 'dark' : 'plain'">
+            {{ riskOf(row).label }}
+          </el-tag>
+        </template>
       </el-table-column>
       <el-table-column label="切屏次数" width="110" align="center">
         <template #default="{ row }">
@@ -151,7 +211,7 @@ watch(
 .monitor-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 .monitor-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .meta-text { font-size: 13px; color: var(--oj-text-muted); }
-.monitor-actions { display: flex; gap: 8px; }
+.monitor-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sub-title { margin: 16px 0 8px; font-size: 14px; font-weight: 600; }
 .detail-head { display: flex; align-items: center; justify-content: space-between; }
 .filter-hint { font-weight: 400; font-size: 12px; color: var(--oj-text-muted); }

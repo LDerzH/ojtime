@@ -3,7 +3,7 @@ import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowLeft, Edit, Lock, Trophy, List } from '@element-plus/icons-vue'
+import { ArrowLeft, Edit, Lock, Trophy, List, Monitor } from '@element-plus/icons-vue'
 import {
   addContestParticipants,
   getContest,
@@ -438,6 +438,14 @@ watchEffect(() => {
             </el-tag>
           </div>
           <div class="contest-actions">
+            <el-button
+              v-if="canViewProblems && contest.problems.length > 0"
+              :type="contest.status === 'running' ? 'primary' : 'default'"
+              :icon="Monitor"
+              @click="router.push(`/contests/${contest.id}/arena`)"
+            >
+              {{ contest.status === 'running' ? '进入竞赛模式' : '竞赛工作区' }}
+            </el-button>
             <el-button v-if="canEditContest" :icon="Edit" @click="goEditContest">编辑比赛</el-button>
             <el-button :icon="List" @click="openSubmissions">提交情况</el-button>
             <RLink v-if="contest.canViewRanking !== false" :to="`/contests/${route.params.id}/ranking`" class="contest-ranking-btn">

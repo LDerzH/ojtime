@@ -43,11 +43,15 @@ const props = defineProps<{
   problem: ProblemVO
   /** 比赛/作业上下文（从 query 传入，提交时归属） */
   contestId?: number
+  /** 竞赛工作区模式：隐藏常规/宽屏/全屏布局切换与关闭按钮 */
+  contestArena?: boolean
 }>()
 
 const emit = defineEmits<{
   /** 收起 IDE 面板 */
   (e: 'close'): void
+  /** 代码提交或判题完成时通知父级刷新题目状态 */
+  (e: 'submitted', record: RecordDetailVO): void
 }>()
 
 const settingsStore = useSettingsStore()
@@ -99,6 +103,7 @@ watch(
 
 /** 全屏档下按 Esc 退出全屏（回到进入全屏前的档）。 */
 function onKeydown(e: KeyboardEvent) {
+  if (props.contestArena) return
   if (e.key === 'Escape' && idePref.layout === 'fullscreen') {
     idePref.exitFullscreen()
   }
@@ -495,6 +500,7 @@ async function doSubmit() {
         : {}),
     })
     submitRecord.value = rec
+    emit('submitted', rec)
     if (rec.aiCanceled) ElMessage.warning('命中 AI 违规规则，本次提交已取消评测')
     else ElMessage.success('提交成功，正在判题…')
     scheduleIfPending()
@@ -517,6 +523,7 @@ function scheduleIfPending() {
         submitRecord.value = await getRecord(id)
         if (!isPendingStatus(submitRecord.value.status)) {
           stopPolling()
+          emit('submitted', submitRecord.value)
           if (prev !== 'AC') maybeCelebrate()
         }
       } catch {
@@ -585,6 +592,7 @@ watch(
     }
     reset()
     restoreDraft()
+    applyTemplateIfEmpty(language.value)
   },
 )
 
@@ -615,10 +623,11 @@ defineExpose({ runSample })
     <!-- ===== 头部 ===== -->
     <div class="ide-head">
       <el-icon class="ide-head-icon"><Monitor /></el-icon>
-      <span class="ide-title">在线 IDE</span>
+      <span class="ide-title">{{ contestArena ? '竞赛 IDE' : '在线 IDE' }}</span>
       <span v-if="problem.pid" class="ide-pid oj-num">#{{ problem.pid }}</span>
       <span class="ide-spacer" />
       <el-radio-group
+        v-if="!contestArena"
         v-model="prefLayout"
         size="small"
         class="ide-layout-head"
@@ -633,7 +642,7 @@ defineExpose({ runSample })
           <el-icon><FullScreen /></el-icon>
         </el-radio-button>
       </el-radio-group>
-      <button class="ide-close" title="收起 IDE" @click="emit('close')">
+      <button v-if="!contestArena" class="ide-close" title="收起 IDE" @click="emit('close')">
         <el-icon><Close /></el-icon>
       </button>
     </div>
