@@ -142,6 +142,11 @@ public class RankingService {
             throw new org.springframework.security.access.AccessDeniedException(
                     "无权查看该比赛的榜单");
         }
+        if (!staff && "running".equals(ContestSupport.computeStatus(contest))
+                && Boolean.FALSE.equals(contest.getShowRanking())) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "比赛进行中暂不开放榜单");
+        }
         return computeRanking(contest, true, false, campusId);
     }
 

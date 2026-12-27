@@ -56,6 +56,15 @@ public class ContestUpdateRequest {
     /** 防切屏异常标红阈值（次，0~100）；null 不改。 */
     private Integer screenSwitchLimit;
 
+    /** 是否允许复制粘贴；null 不改。 */
+    private Boolean allowCopyPaste;
+
+    /** 允许提交的编程语言（逗号分隔；传空串清除限制）；null 不改。 */
+    private String allowedLanguages;
+
+    /** 比赛进行中是否开放榜单；null 不改。 */
+    private Boolean showRanking;
+
     /** 班级范围参与：指定班级 id（兼容单值） */
     private Long clazzId;
 

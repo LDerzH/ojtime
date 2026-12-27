@@ -184,7 +184,8 @@ public class RecordService {
         record.setProblemId(problem.getId());
         // 归属比赛：校验参与与时间窗（若有 contestId）
         if (req.getContestId() != null) {
-            contestService.validateContestSubmit(req.getContestId(), problem.getId());
+            Contest submitContest = contestService.validateContestSubmit(req.getContestId(), problem.getId());
+            validateContestLanguage(submitContest, req.getLanguage(), AuthUtils.requireUser());
             record.setContestId(req.getContestId());
         } else {
             // 未传 contestId：服务端自主识别该题挂载的「进行中比赛」。
@@ -196,6 +197,7 @@ public class RecordService {
                 if (staff) {
                     // 教师/管理员：允许提交，但不挂比赛（不污染比赛成绩）
                 } else if (contestService.isEligibleFor(contestService.findByIdOrNull(runningCid), user.getId())) {
+                    validateContestLanguage(contestService.findByIdOrNull(runningCid), req.getLanguage(), AuthUtils.requireUser());
                     record.setContestId(runningCid);
                 } else {
                     throw new AccessDeniedException(
@@ -963,5 +965,17 @@ public class RecordService {
             throw new AccessDeniedException("账号已被禁用，无法提交");
         }
         return user;
+    }
+
+    private void validateContestLanguage(Contest contest, String language, CurrentUser cu) {
+        if (contest == null || PermissionService.viewStaff(cu, PermKeys.CONTEST_VIEW_STAFF)) return;
+        if (!"running".equals(com.ojtime.web.contest.ContestSupport.computeStatus(contest))) return;
+        String allowed = contest.getAllowedLanguages();
+        if (allowed == null || allowed.isBlank()) return;
+        String lang = language == null ? "" : language.trim().toLowerCase(java.util.Locale.ROOT);
+        for (String item : allowed.split(",")) {
+            if (item.trim().equalsIgnoreCase(lang)) return;
+        }
+        throw new IllegalArgumentException("本场比赛仅允许使用以下语言提交: " + allowed);
     }
 }

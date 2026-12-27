@@ -45,6 +45,10 @@ const props = defineProps<{
   contestId?: number
   /** 竞赛工作区模式：隐藏常规/宽屏/全屏布局切换与关闭按钮 */
   contestArena?: boolean
+  /** 允许提交的语言列表（为空则不限制） */
+  allowedLanguages?: string[]
+  /** 是否禁止在编辑器中粘贴代码 */
+  disablePaste?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -52,6 +56,8 @@ const emit = defineEmits<{
   (e: 'close'): void
   /** 代码提交或判题完成时通知父级刷新题目状态 */
   (e: 'submitted', record: RecordDetailVO): void
+  /** 竞赛禁止粘贴时触发，供父级上报监考日志 */
+  (e: 'paste-blocked'): void
 }>()
 
 const settingsStore = useSettingsStore()
@@ -374,6 +380,31 @@ const languageOptions = [
   { value: 'java', label: 'Java (java)' },
 ]
 
+const filteredLanguageOptions = computed(() => {
+  const allowed = props.allowedLanguages
+  if (!allowed || allowed.length === 0) return languageOptions
+  const set = new Set(allowed.map((s) => s.trim().toLowerCase()))
+  const matched = languageOptions.filter((opt) => set.has(opt.value))
+  return matched.length ? matched : languageOptions
+})
+
+watch(
+  filteredLanguageOptions,
+  (opts) => {
+    if (!opts.some((o) => o.value === language.value)) {
+      language.value = opts[0].value
+    }
+  },
+  { immediate: true },
+)
+
+function onEditorPaste(e: ClipboardEvent) {
+  if (!props.disablePaste) return
+  e.preventDefault()
+  ElMessage.warning('本场比赛已禁止粘贴代码，该操作已记入监考日志')
+  emit('paste-blocked')
+}
+
 // ---- 结果区：区分「自测」与「提交」两种来源 ----
 const lastAction = ref<'run' | 'submit' | null>(null)
 
@@ -651,7 +682,7 @@ defineExpose({ runSample })
     <div class="ide-toolbar">
       <el-select v-model="language" size="small" class="ide-lang">
         <el-option
-          v-for="opt in languageOptions"
+          v-for="opt in filteredLanguageOptions"
           :key="opt.value"
           :label="opt.label"
           :value="opt.value"
@@ -780,7 +811,7 @@ defineExpose({ runSample })
     </div>
 
     <!-- ===== 编辑器 ===== -->
-    <div class="ide-editor">
+    <div class="ide-editor" @paste.capture="onEditorPaste">
       <CodeEditor
         v-model="code"
         :language="language"

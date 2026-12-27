@@ -664,9 +664,11 @@ watchEffect(() => {
             <p v-if="!manageLoading && participants.length === 0" class="manage-empty">暂无参赛人。</p>
           </el-tab-pane>
 
-          <el-tab-pane v-if="canManage" name="monitor" label="切屏监控">
+          <el-tab-pane v-if="canManage" name="monitor" label="监考中心">
             <ContestScreenMonitorPanel
               :contest-id="contest.id"
+              :contest-title="contest.title"
+              :can-rejudge="canRejudgeContest"
               :monitor-enabled="contest.screenSwitchMonitor === true"
               :active="activeTab === 'monitor'"
             />

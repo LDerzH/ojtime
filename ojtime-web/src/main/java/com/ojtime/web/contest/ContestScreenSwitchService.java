@@ -18,7 +18,7 @@ import java.util.Set;
  */
 @Service
 public class ContestScreenSwitchService {
-    private static final Set<String> VALID_EVENTS = Set.of("hidden", "blur", "exit_fullscreen");
+    private static final Set<String> VALID_EVENTS = Set.of("hidden", "blur", "exit_fullscreen", "paste");
     private static final int MAX_INSERTS_PER_MIN = 60;
     private static final int MAX_DURATION_MS = 86_400_000;
 
@@ -35,7 +35,12 @@ public class ContestScreenSwitchService {
     public ReportResult report(Long contestId, ReportRequest req) {
         CurrentUser user = AuthUtils.requireUser();
         Contest contest = contestValidator.requireContest(contestId);
-        if (!Boolean.TRUE.equals(contest.getScreenSwitchMonitor())) {
+        String eventType = req == null || req.eventType() == null ? "hidden" : req.eventType().trim();
+        if (!VALID_EVENTS.contains(eventType)) {
+            eventType = "hidden";
+        }
+        boolean allowPasteReport = "paste".equals(eventType) && Boolean.FALSE.equals(contest.getAllowCopyPaste());
+        if (!Boolean.TRUE.equals(contest.getScreenSwitchMonitor()) && !allowPasteReport) {
             throw new IllegalArgumentException("本场比赛未开启防切屏监控");
         }
         String status = ContestSupport.computeStatus(contest);
@@ -58,20 +63,25 @@ public class ContestScreenSwitchService {
         }
 
         reserveInsert(user.id());
-        String eventType = req == null || req.eventType() == null ? "hidden" : req.eventType().trim();
-        if (!VALID_EVENTS.contains(eventType)) {
-            eventType = "hidden";
-        }
         String pid = req == null || req.problemPid() == null ? null : req.problemPid().trim();
         if (pid != null && (pid.isEmpty() || pid.length() > 16)) {
             pid = pid.isEmpty() ? null : pid.substring(0, 16);
         }
 
-        Long insertedId = jdbc.queryForObject("""
-                INSERT INTO contest_screen_switch_log (contest_id, user_id, problem_pid, event_type, left_at)
-                VALUES (?, ?, ?, ?, now())
-                RETURNING id
-                """, Long.class, contestId, user.id(), pid, eventType);
+        Long insertedId;
+        if ("paste".equals(eventType)) {
+            insertedId = jdbc.queryForObject("""
+                    INSERT INTO contest_screen_switch_log (contest_id, user_id, problem_pid, event_type, left_at, returned_at, duration_ms)
+                    VALUES (?, ?, ?, ?, now(), now(), 0)
+                    RETURNING id
+                    """, Long.class, contestId, user.id(), pid, eventType);
+        } else {
+            insertedId = jdbc.queryForObject("""
+                    INSERT INTO contest_screen_switch_log (contest_id, user_id, problem_pid, event_type, left_at)
+                    VALUES (?, ?, ?, ?, now())
+                    RETURNING id
+                    """, Long.class, contestId, user.id(), pid, eventType);
+        }
 
         int total = countUser(contestId, user.id());
         return new ReportResult(insertedId, total, limit);

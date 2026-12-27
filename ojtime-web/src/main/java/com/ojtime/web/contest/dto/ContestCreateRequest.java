@@ -80,6 +80,15 @@ public class ContestCreateRequest {
     /** 防切屏异常标红阈值（次；0 表示仅记录不标红；默认 3）。 */
     private Integer screenSwitchLimit = 3;
 
+    /** 是否允许比赛期间复制粘贴（默认 true）。 */
+    private Boolean allowCopyPaste = true;
+
+    /** 允许提交的编程语言（逗号分隔，如 cpp,python；空表示不限制）。 */
+    private String allowedLanguages;
+
+    /** 比赛进行中是否开放榜单（默认 true）。 */
+    private Boolean showRanking = true;
+
     /** 横幅图片 URL（可空，空则前端自动生成默认样式横幅） */
     private String bannerUrl;
 

@@ -68,6 +68,9 @@ const form = reactive({
   studioEnabled: false,
   screenSwitchMonitor: false,
   screenSwitchLimit: 3,
+  allowCopyPaste: true,
+  allowedLanguages: [] as string[],
+  showRanking: true,
   clazzIds: [] as number[],
   problems: [] as ContestProblemDraft[],
   /** 横幅图片 URL（可空 → 默认样式横幅） */
@@ -286,6 +289,9 @@ function resetForm() {
   form.studioEnabled = false
   form.screenSwitchMonitor = false
   form.screenSwitchLimit = 3
+  form.allowCopyPaste = true
+  form.allowedLanguages = []
+  form.showRanking = true
   form.clazzIds = []
   form.problems = []
   formRef.value?.clearValidate()
@@ -331,6 +337,9 @@ async function openEdit(id: number) {
     form.studioEnabled = d.studioEnabled === true
     form.screenSwitchMonitor = d.screenSwitchMonitor === true
     form.screenSwitchLimit = d.screenSwitchLimit ?? 3
+    form.allowCopyPaste = d.allowCopyPaste !== false
+    form.allowedLanguages = (d.allowedLanguages || '').split(',').map((s) => s.trim()).filter(Boolean)
+    form.showRanking = d.showRanking !== false
     form.clazzIds = (d.clazzIds && d.clazzIds.length ? [...d.clazzIds] : (d.clazzId != null ? [d.clazzId] : []))
     originalEndAt.value = d.endAt ? new Date(d.endAt) : null
     originalLadderEnabled.value = d.ladderEnabled !== false
@@ -429,6 +438,9 @@ async function handleSave() {
       studioEnabled: form.studioEnabled,
       screenSwitchMonitor: form.screenSwitchMonitor,
       screenSwitchLimit: form.screenSwitchLimit,
+      allowCopyPaste: form.allowCopyPaste,
+      allowedLanguages: form.allowedLanguages.join(','),
+      showRanking: form.showRanking,
       ...(scopedHomework.value
         ? {
             homeworkAudience: form.homeworkAudience,
@@ -618,6 +630,32 @@ defineExpose({ openCreate, openEdit })
           <el-form-item label="异常标红阈值">
             <el-input-number v-model="form.screenSwitchLimit" :min="0" :max="100" :step="1" />
             <span class="hint-inline">次（0 表示仅记录不标红）</span>
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-row :gutter="12">
+        <el-col :span="12">
+          <el-form-item label="允许复制粘贴">
+            <el-switch v-model="form.allowCopyPaste" active-text="允许" inactive-text="禁止" />
+            <span class="hint-inline">禁止后赛中粘贴代码将被拦截并记入监考日志</span>
+          </el-form-item>
+        </el-col>
+        <el-col v-if="!scopedHomework" :span="12">
+          <el-form-item label="赛中开放榜单">
+            <el-switch v-model="form.showRanking" active-text="开放" inactive-text="隐藏" />
+            <span class="hint-inline">隐藏后学生赛中不可查看榜单</span>
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-row :gutter="12">
+        <el-col :span="24">
+          <el-form-item label="限制编程语言">
+            <el-checkbox-group v-model="form.allowedLanguages">
+              <el-checkbox value="cpp">C++</el-checkbox>
+              <el-checkbox value="python">Python</el-checkbox>
+              <el-checkbox value="java">Java</el-checkbox>
+            </el-checkbox-group>
+            <span class="hint-inline">不勾选表示不限制语言</span>
           </el-form-item>
         </el-col>
       </el-row>

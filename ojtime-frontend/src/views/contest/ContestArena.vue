@@ -20,7 +20,7 @@ import {
   Paperclip,
   SwitchButton,
 } from '@element-plus/icons-vue'
-import { getContest, getMyContestSubmissions } from '@/api/contest'
+import { getContest, getMyContestSubmissions, reportContestScreenSwitch } from '@/api/contest'
 import { getProblemByPid, listProblemAttachments } from '@/api/problem'
 import MarkdownView from '@/components/MarkdownView.vue'
 import ProblemIdePanel from '@/components/problem/ProblemIdePanel.vue'
@@ -67,6 +67,31 @@ const canViewProblems = computed(() => {
   return contest.value.status !== 'upcoming'
 })
 const isHomework = computed(() => contest.value?.kind === 'homework')
+const allowedLangList = computed(() =>
+  (contest.value?.allowedLanguages || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
+)
+const pasteBlocked = computed(
+  () =>
+    !!contest.value &&
+    contest.value.status === 'running' &&
+    contest.value.allowCopyPaste === false &&
+    !isStaff.value &&
+    !canManage.value,
+)
+let lastPasteReportAt = 0
+function onPasteBlocked() {
+  if (!contest.value || !pasteBlocked.value) return
+  const nowTs = Date.now()
+  if (nowTs - lastPasteReportAt < 3000) return
+  lastPasteReportAt = nowTs
+  void reportContestScreenSwitch(contest.value.id, {
+    eventType: 'paste',
+    problemPid: activePid.value || undefined,
+  }).catch(() => undefined)
+}
 const orderedProblems = computed<ContestProblemVO[]>(() => {
   if (!contest.value?.problems) return []
   return [...contest.value.problems].sort((a, b) => a.displayOrder - b.displayOrder)
@@ -546,6 +571,12 @@ onBeforeUnmount(() => {
         <el-tag v-if="contest" size="small" :type="statusTagType(contest.status)">
           {{ statusText(contest.status) }}
         </el-tag>
+        <el-tag v-if="pasteBlocked" size="small" type="warning" effect="plain">
+          禁粘贴
+        </el-tag>
+        <el-tag v-if="allowedLangList.length" size="small" type="info" effect="plain">
+          限 {{ allowedLangList.map((s) => s.toUpperCase()).join('/') }}
+        </el-tag>
       </div>
 
       <div v-if="contest" class="arena-top-center">
@@ -729,7 +760,10 @@ onBeforeUnmount(() => {
               :problem="currentProblem"
               :contest-id="contest.id"
               :contest-arena="true"
+              :allowed-languages="allowedLangList"
+              :disable-paste="pasteBlocked"
               @submitted="loadMySubmissions"
+              @paste-blocked="onPasteBlocked"
             />
             <div v-else-if="currentProblem && !isProgram" class="arena-pane-empty">
               <p>本题为非编程题，请前往题目页面完成作答。</p>

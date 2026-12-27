@@ -694,6 +694,12 @@ export interface ContestDetailVO {
   screenSwitchMonitor?: boolean
   /** 防切屏异常标红阈值（次；0 表示仅记录不标红） */
   screenSwitchLimit?: number
+  /** 是否允许复制粘贴（默认 true） */
+  allowCopyPaste?: boolean
+  /** 允许提交的编程语言（逗号分隔；空表示不限制） */
+  allowedLanguages?: string | null
+  /** 比赛进行中是否开放榜单（默认 true） */
+  showRanking?: boolean
   ownerId: number
   ownerUsername: string
   clazzId: number | null
@@ -1122,6 +1128,12 @@ export interface ContestCreateRequest {
   screenSwitchMonitor?: boolean
   /** 防切屏异常标红阈值（次；0 表示仅记录不标红） */
   screenSwitchLimit?: number
+  /** 是否允许复制粘贴 */
+  allowCopyPaste?: boolean
+  /** 允许提交的编程语言（逗号分隔） */
+  allowedLanguages?: string | null
+  /** 比赛进行中是否开放榜单 */
+  showRanking?: boolean
   clazzId?: number | null
   /** 多班：关联班级 id 列表（与 clazzId 合并去重） */
   clazzIds?: number[]
@@ -1162,6 +1174,12 @@ export interface ContestUpdateRequest {
   screenSwitchMonitor?: boolean
   /** 防切屏异常标红阈值（次）；不传则不修改 */
   screenSwitchLimit?: number
+  /** 是否允许复制粘贴；不传则不修改 */
+  allowCopyPaste?: boolean
+  /** 允许提交的编程语言（逗号分隔；传空串清除限制） */
+  allowedLanguages?: string | null
+  /** 比赛进行中是否开放榜单；不传则不修改 */
+  showRanking?: boolean
   clazzId?: number | null
   /** 横幅图片 URL（传空串清除，回到默认样式） */
   bannerUrl?: string | null

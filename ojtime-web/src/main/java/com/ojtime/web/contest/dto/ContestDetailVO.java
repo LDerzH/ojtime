@@ -55,6 +55,15 @@ public class ContestDetailVO {
     /** 防切屏异常标红阈值（次；0 表示仅记录不标红）。 */
     private Integer screenSwitchLimit;
 
+    /** 是否允许比赛期间复制粘贴。 */
+    private Boolean allowCopyPaste;
+
+    /** 允许提交的编程语言（逗号分隔；空表示不限制）。 */
+    private String allowedLanguages;
+
+    /** 比赛进行中是否开放榜单。 */
+    private Boolean showRanking;
+
     private Long ownerId;
 
     private String ownerUsername;

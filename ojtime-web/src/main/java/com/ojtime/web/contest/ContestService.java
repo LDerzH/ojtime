@@ -348,6 +348,9 @@ public class ContestService {
         vo.setStudioEnabled(Boolean.TRUE.equals(contest.getStudioEnabled()));
         vo.setScreenSwitchMonitor(Boolean.TRUE.equals(contest.getScreenSwitchMonitor()));
         vo.setScreenSwitchLimit(contest.getScreenSwitchLimit() == null ? 3 : contest.getScreenSwitchLimit());
+        vo.setAllowCopyPaste(contest.getAllowCopyPaste() == null || Boolean.TRUE.equals(contest.getAllowCopyPaste()));
+        vo.setAllowedLanguages(contest.getAllowedLanguages());
+        vo.setShowRanking(contest.getShowRanking() == null || Boolean.TRUE.equals(contest.getShowRanking()));
         vo.setClazzId(contest.getClazzId());
         vo.setClazzName(clazzNameOf(contest.getClazzId()));
         List<Clazz> detailClasses = clazzMapper.selectInDisplayOrder(clazzIdsOf(contest.getId(), contest.getClazzId()));
@@ -362,7 +365,8 @@ public class ContestService {
         vo.setParticipantCount(countParticipants(contest));
         vo.setHomeworkAudience(contest.getHomeworkAudience());
         vo.setParticipated(participant);
-        vo.setCanViewRanking(privileged || participant);
+        boolean rankingOpen = privileged || (participant && (!"running".equals(vo.getStatus()) || !Boolean.FALSE.equals(contest.getShowRanking())));
+        vo.setCanViewRanking(rankingOpen);
 
         User owner = contest.getOwnerId() == null ? null : userMapper.selectById(contest.getOwnerId());
         vo.setOwnerUsername(owner == null ? null : owner.getUsername());
@@ -430,6 +434,9 @@ public class ContestService {
         contest.setScreenSwitchMonitor(Boolean.TRUE.equals(req.getScreenSwitchMonitor()));
         int ssl = req.getScreenSwitchLimit() == null ? 3 : Math.max(0, Math.min(100, req.getScreenSwitchLimit()));
         contest.setScreenSwitchLimit(ssl);
+        contest.setAllowCopyPaste(req.getAllowCopyPaste() == null || Boolean.TRUE.equals(req.getAllowCopyPaste()));
+        contest.setAllowedLanguages(normalizeAllowedLanguages(req.getAllowedLanguages()));
+        contest.setShowRanking(req.getShowRanking() == null || Boolean.TRUE.equals(req.getShowRanking()));
         contest.setClazzId(homework ? null : req.getClazzId());
         // 天梯：缺省计入；显式 false 才排除；作业（homework）恒不计入天梯
         contest.setLadderEnabled(!!"contest".equals(kind) && !Boolean.FALSE.equals(req.getLadderEnabled()));
@@ -548,6 +555,15 @@ public class ContestService {
         }
         if (req.getScreenSwitchLimit() != null) {
             contest.setScreenSwitchLimit(Math.max(0, Math.min(100, req.getScreenSwitchLimit())));
+        }
+        if (req.getAllowCopyPaste() != null) {
+            contest.setAllowCopyPaste(req.getAllowCopyPaste());
+        }
+        if (req.getAllowedLanguages() != null) {
+            contest.setAllowedLanguages(normalizeAllowedLanguages(req.getAllowedLanguages()));
+        }
+        if (req.getShowRanking() != null) {
+            contest.setShowRanking(req.getShowRanking());
         }
         if (req.getLadderEnabled() != null) {
             contest.setLadderEnabled(req.getLadderEnabled());
@@ -834,6 +850,18 @@ public class ContestService {
      */
     public Contest validateContestSubmit(Long contestId, Long problemId) {
         return contestValidator.validateContestSubmit(contestId, problemId);
+    }
+
+    private static final java.util.Set<String> VALID_CONTEST_LANGS = java.util.Set.of("cpp", "python", "java");
+
+    private static String normalizeAllowedLanguages(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        java.util.LinkedHashSet<String> kept = new java.util.LinkedHashSet<>();
+        for (String part : raw.split(",")) {
+            String lang = part.trim().toLowerCase(java.util.Locale.ROOT);
+            if (VALID_CONTEST_LANGS.contains(lang)) kept.add(lang);
+        }
+        return kept.isEmpty() ? null : String.join(",", kept);
     }
 
     // ------------------------------------------------------------------

@@ -139,7 +139,7 @@ export function getContestAiAnalysisDetail(id: number, userId: number) {
 
 export interface ScreenSwitchReportPayload {
   logId?: number | null
-  eventType?: 'hidden' | 'blur' | 'exit_fullscreen'
+  eventType?: 'hidden' | 'blur' | 'exit_fullscreen' | 'paste'
   problemPid?: string
   durationMs?: number
 }

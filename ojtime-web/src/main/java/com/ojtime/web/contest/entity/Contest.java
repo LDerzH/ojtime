@@ -93,6 +93,18 @@ public class Contest {
     @TableField("screen_switch_limit")
     private Integer screenSwitchLimit;
 
+    /** 是否允许比赛期间在 IDE 内复制粘贴（默认 true）。 */
+    @TableField("allow_copy_paste")
+    private Boolean allowCopyPaste;
+
+    /** 允许提交的编程语言（逗号分隔，如 cpp,python；null/空表示不限制）。 */
+    @TableField("allowed_languages")
+    private String allowedLanguages;
+
+    /** 比赛进行中是否允许选手查看榜单（默认 true）。 */
+    @TableField("show_ranking")
+    private Boolean showRanking;
+
     private Long ownerId;
 
     /** 校区 id（多校区改造 P3）：创建人所属校区 */

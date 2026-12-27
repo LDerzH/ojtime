@@ -11,13 +11,13 @@ import java.util.Locale;
  *
  * <p>从 {@link ContestService} 抽出，仅做字符串/状态归一化，行为完全等价。</p>
  */
-final class ContestSupport {
+public final class ContestSupport {
 
     private ContestSupport() {
     }
 
     /** 依据时间窗计算展示状态：upcoming / running / ended。 */
-    static String computeStatus(Contest c) {
+    public static String computeStatus(Contest c) {
         OffsetDateTime now = OffsetDateTime.now();
         if (c.getBeginAt() != null && now.isBefore(c.getBeginAt())) {
             return "upcoming";
