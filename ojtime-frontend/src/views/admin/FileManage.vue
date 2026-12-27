@@ -39,6 +39,7 @@ const SCOPE_OPTIONS = [
   { label: '通用 common（讨论/公告/题面贴图）', value: 'common' },
   { label: '头像 avatar', value: 'avatar' },
   { label: '横幅 banner', value: 'banner' },
+  { label: '站点 Logo logo', value: 'logo' },
 ]
 
 /** 引用类型 → 中文标签 */
@@ -50,6 +51,7 @@ const REF_TYPE_LABEL: Record<string, string> = {
   AVATAR: '头像',
   BANNER: '横幅',
   PM: '私信',
+  SETTING: '系统设置',
 }
 
 const refThreshold = () => {

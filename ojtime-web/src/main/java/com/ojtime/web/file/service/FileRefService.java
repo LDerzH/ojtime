@@ -97,6 +97,18 @@ public class FileRefService {
             add(out, seen, FileRefIndex.BANNER, num(r.get("ref_id")),
                     str(r.get("title")), null, null, null);
         }
+        for (Map<String, Object> r : mapper.selectSettingRefs(fileId)) {
+            String key = str(r.get("ref_key"));
+            if (key == null || !seen.add(FileRefIndex.SETTING + "|" + key)) {
+                continue;
+            }
+            FileRefVO vo = new FileRefVO();
+            vo.setType(FileRefIndex.SETTING);
+            vo.setId("site.logoDark".equals(key) ? 2L : 1L);
+            vo.setTitle("site.logoDark".equals(key) ? "系统设置 · 深色主题 Logo" : "系统设置 · 浅色主题 Logo");
+            vo.setUrl(FileRefIndex.urlOf(FileRefIndex.SETTING, vo.getId(), null));
+            out.add(vo);
+        }
         return out;
     }
 

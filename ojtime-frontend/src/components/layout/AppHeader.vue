@@ -21,8 +21,6 @@ import {
   SwitchButton,
   User,
 } from '@element-plus/icons-vue'
-import logoWhite from '@/assets/ojtime-logo-white.png'
-import logoBlue from '@/assets/ojtime-logo.png'
 import { useUserStore } from '@/stores/user'
 import { useThemeStore } from '@/stores/theme'
 import { useSettingsStore } from '@/stores/settings'
@@ -377,8 +375,8 @@ async function onRenamed() {
       <div class="nav-left">
         <router-link to="/dashboard" class="nav-brand">
           <img
-            :src="themeStore.isDark ? logoWhite : logoBlue"
-            alt="OJTime"
+            :src="settingsStore.resolvedLogo(themeStore.isDark)"
+            :alt="settingsStore.siteName"
             class="brand-img"
           />
         </router-link>

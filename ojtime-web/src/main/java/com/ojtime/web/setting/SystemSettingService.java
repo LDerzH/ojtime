@@ -298,6 +298,9 @@ public class SystemSettingService {
                 throw new IllegalArgumentException(
                         "配置项 " + key + " 长度不能超过 " + limit + " 字符");
             }
+            if (isSiteLogoKey(key)) {
+                value = normalizeAndValidateLogoUrl(value);
+            }
             // ai.providers：掩码/空 key 按 name 对回原值
             if (AiProviderSettings.PROVIDERS_KEY.equals(key)) {
                 value = aiProviderSettings.normalizeForSave(value);
@@ -394,6 +397,33 @@ public class SystemSettingService {
     // ------------------------------------------------------------------
     // 站点基地址 / 邮件配置读取（供内部服务使用，绝不对外回显真实值）
     // ------------------------------------------------------------------
+
+    /** 判断文件 ID 是否被当前站点 Logo（浅色/深色）引用。 */
+    public boolean isSiteLogoFile(long fileId) {
+        String path = "/api/files/" + fileId;
+        return path.equals(SettingDefaults.trimToEmpty(resolve("site.logoLight")))
+                || path.equals(SettingDefaults.trimToEmpty(resolve("site.logoDark")));
+    }
+
+    static boolean isSiteLogoKey(String key) {
+        return "site.logoLight".equals(key) || "site.logoDark".equals(key);
+    }
+
+    static String normalizeAndValidateLogoUrl(String raw) {
+        String v = SettingDefaults.trimToEmpty(raw);
+        if (v.isEmpty()) {
+            return "";
+        }
+        if (v.length() > 500) {
+            throw new IllegalArgumentException("站点 Logo 地址长度不能超过 500 字符");
+        }
+        boolean isInternalPath = v.startsWith("/") && !v.startsWith("//");
+        boolean isHttpUrl = v.startsWith("http://") || v.startsWith("https://");
+        if (!isInternalPath && !isHttpUrl) {
+            throw new IllegalArgumentException("站点 Logo 地址必须是站内路径或 http(s) 链接");
+        }
+        return v;
+    }
 
     /** 站点对外基地址（去尾斜杠；缺省回退默认值）。 */
     public String getSiteBaseUrl() {

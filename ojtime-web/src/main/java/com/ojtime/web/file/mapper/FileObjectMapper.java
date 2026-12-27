@@ -102,6 +102,13 @@ public interface FileObjectMapper extends BaseMapper<FileObject> {
             "ORDER BY b.id DESC")
     List<Map<String, Object>> selectBannerRefs(@Param("fileId") long fileId);
 
+    /** 系统设置（站点 Logo）引用该图。返回列：ref_key。 */
+    @Select("SELECT key AS ref_key FROM system_setting " +
+            "WHERE key IN ('site.logoLight', 'site.logoDark') " +
+            "AND value ~ ('/api/files/' || #{fileId}::text || '([^0-9]|$)') " +
+            "ORDER BY key")
+    List<Map<String, Object>> selectSettingRefs(@Param("fileId") long fileId);
+
     /**
      * 批量反查用：一次 UNION ALL 捞出所有「正文/图片地址含 /api/files/」的文本。
      * Java 侧用 {@code FileRefIndex.extractIds} 精确解析出 fileId 再计数（避免 N+1）。
@@ -112,7 +119,8 @@ public interface FileObjectMapper extends BaseMapper<FileObject> {
             "UNION ALL SELECT s.content FROM solution s WHERE s.deleted = false AND s.content LIKE '%/api/files/%' " +
             "UNION ALL SELECT p.content FROM problem p WHERE p.deleted = false AND p.content LIKE '%/api/files/%' " +
             "UNION ALL SELECT b.image_url FROM banner b WHERE b.image_url LIKE '%/api/files/%' " +
-            "UNION ALL SELECT m.content FROM pm_message m WHERE m.deleted_at IS NULL AND m.content LIKE '%/api/files/%'")
+            "UNION ALL SELECT m.content FROM pm_message m WHERE m.deleted_at IS NULL AND m.content LIKE '%/api/files/%' " +
+            "UNION ALL SELECT s.value FROM system_setting s WHERE s.key IN ('site.logoLight', 'site.logoDark') AND s.value LIKE '%/api/files/%'")
     List<String> selectAllRefTexts();
 
     /** 批量反查用：所有被设为头像的 fileId。 */

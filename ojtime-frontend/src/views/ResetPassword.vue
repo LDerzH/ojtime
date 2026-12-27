@@ -7,8 +7,6 @@ import { resetPassword, verifyResetToken } from '@/api/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { useThemeStore } from '@/stores/theme'
 import RLink from '@/components/RLink.vue'
-import logoBlue from '@/assets/ojtime-logo.png'
-import logoWhite from '@/assets/ojtime-logo-white.png'
 
 /**
  * 重置密码页（公开，路由 /reset-password?token=xxx）。
@@ -95,7 +93,7 @@ onMounted(() => {
       <header class="reset-head">
         <img
           class="reset-brand"
-          :src="themeStore.isDark ? logoWhite : logoBlue"
+          :src="settingsStore.resolvedLogo(themeStore.isDark)"
           :alt="settingsStore.siteName"
         />
         <div class="reset-sub">重置登录密码</div>

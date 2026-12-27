@@ -84,6 +84,7 @@ class FileRefIndexTest {
                 "pid 缺失时退化为 id");
         assertEquals("/user/9", FileRefIndex.urlOf(FileRefIndex.AVATAR, 9, null));
         assertEquals("/admin/banners", FileRefIndex.urlOf(FileRefIndex.BANNER, 4, null));
+        assertEquals("/admin/settings", FileRefIndex.urlOf(FileRefIndex.SETTING, 1, null));
         assertEquals(null, FileRefIndex.urlOf("UNKNOWN", 1, null));
         assertEquals(null, FileRefIndex.urlOf(null, 1, null));
     }

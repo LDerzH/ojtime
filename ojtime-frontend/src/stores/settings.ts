@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { getSettings } from '@/api/setting'
 import { APP_VERSION } from '@/constants/version'
+import defaultLogoLight from '@/assets/ojtime-logo.png'
+import defaultLogoDark from '@/assets/ojtime-logo-white.png'
 
 /**
  * 系统设置状态：启动时拉一次后端 settings 缓存，暴露站点名 / Dashboard 文案。
@@ -17,6 +19,8 @@ const STORAGE_KEY = 'ojtime-settings'
 const DEFAULTS: Record<string, string> = {
   'site.name': 'OJTime',
   'site.version': '1.0.1',
+  'site.logoLight': '',
+  'site.logoDark': '',
   'footer.tagline': '自研在线评测系统',
   'footer.text': '',
   'footer.icp': '',
@@ -93,6 +97,17 @@ export const useSettingsStore = defineStore('settings', {
     /** 站点版本号（后端 settings 中的 site.version；拉取失败兜底 APP_VERSION） */
     siteVersion: (state) =>
       state.settings['site.version']?.trim() || APP_VERSION,
+    /** 浅色主题自定义 Logo 地址（可为空） */
+    siteLogoLight: (state) => (state.settings['site.logoLight'] ?? '').trim(),
+    /** 深色主题自定义 Logo 地址（可为空） */
+    siteLogoDark: (state) => (state.settings['site.logoDark'] ?? '').trim(),
+    /** 按当前主题解析站点 Logo：优先本主题自定义，其次另一主题自定义，最后回退内置默认图 */
+    resolvedLogo: (state) => (isDark: boolean): string => {
+      const light = (state.settings['site.logoLight'] ?? '').trim()
+      const dark = (state.settings['site.logoDark'] ?? '').trim()
+      if (isDark) return dark || light || defaultLogoDark
+      return light || dark || defaultLogoLight
+    },
     /** 页脚左侧小字说明 */
     footerTagline: (state) =>
       state.settings['footer.tagline'] || DEFAULTS['footer.tagline'],

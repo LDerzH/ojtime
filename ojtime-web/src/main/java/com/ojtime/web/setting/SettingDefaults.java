@@ -69,6 +69,8 @@ final class SettingDefaults {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("site.name", "OJTime");
         m.put("site.version", "1.0.1");
+        m.put("site.logoLight", "");
+        m.put("site.logoDark", "");
         m.put("footer.tagline", "自研在线评测系统");
         m.put("footer.text", "");
         m.put("footer.icp", "");

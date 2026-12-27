@@ -10,6 +10,7 @@ import com.ojtime.web.file.config.FileSettings;
 import com.ojtime.web.file.dto.FileUploadVO;
 import com.ojtime.web.file.entity.FileObject;
 import com.ojtime.web.file.service.FileService;
+import com.ojtime.web.setting.SystemSettingService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -35,10 +36,13 @@ public class FileController {
 
     private final FileService fileService;
     private final FileSettings fileSettings;
+    private final SystemSettingService settingService;
 
-    public FileController(FileService fileService, FileSettings fileSettings) {
+    public FileController(FileService fileService, FileSettings fileSettings,
+                          SystemSettingService settingService) {
         this.fileService = fileService;
         this.fileSettings = fileSettings;
+        this.settingService = settingService;
     }
 
     /** 上传文件（图片）。 */
@@ -58,7 +62,9 @@ public class FileController {
      */
     @GetMapping("/{id}")
     public ResponseEntity<byte[]> get(@PathVariable Long id) {
-        if (!fileSettings.publicRead() && AuthUtils.currentUser() == null) {
+        if (!fileSettings.publicRead()
+                && AuthUtils.currentUser() == null
+                && !settingService.isSiteLogoFile(id)) {
             throw new UnauthorizedException("未登录或 token 失效");
         }
         FileObject fo = fileService.requireById(id);

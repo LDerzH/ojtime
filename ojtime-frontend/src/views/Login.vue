@@ -7,8 +7,6 @@ import { register as registerApi, forgotPassword } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 import { useSettingsStore } from '@/stores/settings'
 import { useThemeStore } from '@/stores/theme'
-import logoBlue from '@/assets/ojtime-logo.png'
-import logoWhite from '@/assets/ojtime-logo-white.png'
 
 const route = useRoute()
 const router = useRouter()
@@ -175,7 +173,7 @@ watch(
       <header class="login-head">
         <img
           class="login-brand"
-          :src="themeStore.isDark ? logoWhite : logoBlue"
+          :src="settingsStore.resolvedLogo(themeStore.isDark)"
           :alt="settingsStore.siteName"
         />
         <div class="login-sub">自研在线评测系统 · Online Judge</div>

@@ -22,6 +22,7 @@ public final class FileRefIndex {
     public static final String AVATAR = "AVATAR";
     public static final String BANNER = "BANNER";
     public static final String PM = "PM";
+    public static final String SETTING = "SETTING";
 
     /**
      * 匹配 {@code /api/files/{id}}，且 <b>id 之后必须是非数字或字符串结尾</b>。
@@ -87,6 +88,7 @@ public final class FileRefIndex {
             case AVATAR -> "/user/" + id;
             case BANNER -> "/admin/banners";
             case PM -> "/messages";
+            case SETTING -> "/admin/settings";
             default -> null;
         };
     }

@@ -118,7 +118,7 @@ export interface FileObjectPageVO {
 /** 图床文件「被引用」出处（FileRefVO，137 · GET /api/admin/files/{id}/refs） */
 export interface FileRefVO {
   /** 引用类型：DISCUSSION / ANNOUNCEMENT / SOLUTION / PROBLEM / AVATAR / BANNER */
-  type: 'DISCUSSION' | 'ANNOUNCEMENT' | 'SOLUTION' | 'PROBLEM' | 'AVATAR' | 'BANNER'
+  type: 'DISCUSSION' | 'ANNOUNCEMENT' | 'SOLUTION' | 'PROBLEM' | 'AVATAR' | 'BANNER' | 'PM' | 'SETTING'
   id: number
   title: string | null
   /** 前端路由（可直接 router.push） */

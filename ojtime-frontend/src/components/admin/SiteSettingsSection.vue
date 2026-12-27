@@ -1,6 +1,12 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { uploadFile } from '@/api/file'
+import defaultLogoLight from '@/assets/ojtime-logo.png'
+import defaultLogoDark from '@/assets/ojtime-logo-white.png'
+
 /**
- * 系统设置 —— 站点通用分区（站点名 / 注册开关 / 页脚 / 首页 Hero / 哇点 / 签到运势 / 首页倒计时）。
+ * 系统设置 —— 站点通用分区（站点名 / Logo / 注册开关 / 页脚 / 首页 Hero / 哇点 / 签到运势 / 首页倒计时）。
  *
  * 纯展示子组件：表单数据由父组件（SettingManage）通过 v-model 持有并统一保存；
  * 本组件只渲染分区内容 + 维护自身可增删的列表（运势/倒计时），不改请求/结构/文案/样式。
@@ -19,6 +25,8 @@ interface CountdownRow {
 
 const siteName = defineModel<string>('siteName', { required: true })
 const siteVersion = defineModel<string>('siteVersion', { required: true })
+const siteLogoLight = defineModel<string>('siteLogoLight', { required: true })
+const siteLogoDark = defineModel<string>('siteLogoDark', { required: true })
 const allowRegister = defineModel<boolean>('allowRegister', { required: true })
 defineProps<{ modules: { key: string; label: string; hint: string; enabled: boolean; saving: boolean }[] }>()
 const emit = defineEmits<{ toggleModule: [key: string, label: string, value: boolean | string | number] }>()
@@ -33,6 +41,42 @@ const giftEnabled = defineModel<boolean>('giftEnabled', { required: true })
 const renameCoinCost = defineModel<number>('renameCoinCost', { required: true })
 const lucks = defineModel<LuckItem[]>('lucks', { required: true })
 const countdowns = defineModel<CountdownRow[]>('countdowns', { required: true })
+
+const logoLightInputRef = ref<HTMLInputElement | null>(null)
+const logoDarkInputRef = ref<HTMLInputElement | null>(null)
+const logoLightUploading = ref(false)
+const logoDarkUploading = ref(false)
+
+const previewLogoLight = computed(() =>
+  siteLogoLight.value.trim() || siteLogoDark.value.trim() || defaultLogoLight,
+)
+const previewLogoDark = computed(() =>
+  siteLogoDark.value.trim() || siteLogoLight.value.trim() || defaultLogoDark,
+)
+
+function triggerLogoPick(mode: 'light' | 'dark') {
+  const input = mode === 'light' ? logoLightInputRef.value : logoDarkInputRef.value
+  input?.click()
+}
+
+async function onLogoFileChange(mode: 'light' | 'dark', e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const uploading = mode === 'light' ? logoLightUploading : logoDarkUploading
+  uploading.value = true
+  try {
+    const { url } = await uploadFile(file, 'logo')
+    if (mode === 'light') siteLogoLight.value = url
+    else siteLogoDark.value = url
+    ElMessage.success('Logo 已上传，请点击页面底部「保存设置」生效')
+  } catch {
+    // 失败原因由 request 拦截器统一弹出
+  } finally {
+    uploading.value = false
+  }
+}
 
 function addCountdown() {
   countdowns.value.push({ enabled: true, title: '', target: '', note: '' })
@@ -51,6 +95,81 @@ function removeCountdown(i: number) {
   <el-form-item label="站点版本号">
     <el-input v-model="siteVersion" placeholder="1.0.1" maxlength="32" />
     <div class="form-hint">登录页 / 重置密码页 / 页脚等位置统一显示此版本号；修改后全站同步</div>
+  </el-form-item>
+
+  <el-form-item label="站点 Logo">
+    <div class="logo-grid">
+      <div class="logo-card">
+        <div class="logo-card-head">
+          <span class="logo-card-title">浅色主题 Logo</span>
+          <el-tag size="small" :type="siteLogoLight.trim() ? 'success' : 'info'">
+            {{ siteLogoLight.trim() ? '自定义' : '默认内置' }}
+          </el-tag>
+        </div>
+        <div class="logo-preview logo-preview-light">
+          <img :src="previewLogoLight" alt="浅色主题 Logo 预览" class="logo-preview-img" />
+        </div>
+        <div class="logo-actions">
+          <input
+            ref="logoLightInputRef"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            class="logo-file-input"
+            @change="onLogoFileChange('light', $event)"
+          />
+          <el-button size="small" type="primary" :loading="logoLightUploading" @click="triggerLogoPick('light')">
+            上传图片
+          </el-button>
+          <el-button v-if="siteLogoLight.trim()" size="small" text @click="siteLogoLight = ''">
+            恢复默认
+          </el-button>
+        </div>
+        <el-input
+          v-model="siteLogoLight"
+          size="small"
+          clearable
+          maxlength="500"
+          placeholder="留空使用默认 Logo，或粘贴图片地址"
+        />
+      </div>
+
+      <div class="logo-card">
+        <div class="logo-card-head">
+          <span class="logo-card-title">深色主题 Logo</span>
+          <el-tag size="small" :type="siteLogoDark.trim() ? 'success' : 'info'">
+            {{ siteLogoDark.trim() ? '自定义' : '默认内置' }}
+          </el-tag>
+        </div>
+        <div class="logo-preview logo-preview-dark">
+          <img :src="previewLogoDark" alt="深色主题 Logo 预览" class="logo-preview-img" />
+        </div>
+        <div class="logo-actions">
+          <input
+            ref="logoDarkInputRef"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            class="logo-file-input"
+            @change="onLogoFileChange('dark', $event)"
+          />
+          <el-button size="small" type="primary" :loading="logoDarkUploading" @click="triggerLogoPick('dark')">
+            上传图片
+          </el-button>
+          <el-button v-if="siteLogoDark.trim()" size="small" text @click="siteLogoDark = ''">
+            恢复默认
+          </el-button>
+        </div>
+        <el-input
+          v-model="siteLogoDark"
+          size="small"
+          clearable
+          maxlength="500"
+          placeholder="留空使用默认 Logo，或粘贴图片地址"
+        />
+      </div>
+    </div>
+    <div class="form-hint">
+      支持 PNG / JPG / WebP / GIF（推荐透明背景横向 PNG，高度约 80px）；若仅设置其中一张，另一主题自动复用。修改后需点击页面底部「保存设置」生效。
+    </div>
   </el-form-item>
 
   <el-divider id="sec-register" content-position="left">注册</el-divider>
@@ -285,5 +404,70 @@ function removeCountdown(i: number) {
 
 .cd-add {
   align-self: flex-start;
+}
+.logo-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  width: 100%;
+}
+
+.logo-card {
+  flex: 1;
+  min-width: 240px;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--oj-border-subtle, #e2e8f0);
+  border-radius: 8px;
+}
+
+.logo-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.logo-card-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--oj-text-primary);
+}
+
+.logo-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 64px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px dashed var(--oj-border-subtle, #cbd5e1);
+}
+
+.logo-preview-light {
+  background: #f8fafc;
+}
+
+.logo-preview-dark {
+  background: #0f172a;
+}
+
+.logo-preview-img {
+  max-height: 44px;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.logo-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.logo-file-input {
+  display: none;
 }
 </style>

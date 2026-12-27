@@ -37,6 +37,8 @@ function numeric(raw: string | undefined, def: number): number {
 
 const siteName = ref('')
 const siteVersion = ref('')
+const siteLogoLight = ref('')
+const siteLogoDark = ref('')
 const footerTagline = ref('')
 const footerText = ref('')
 const footerIcp = ref('')
@@ -205,6 +207,8 @@ async function load() {
     for (const { key } of optionalModules) settingsStore.apply({ [key]: data[key] ?? 'true' })
     siteName.value = data['site.name'] ?? ''
     siteVersion.value = data['site.version'] ?? '1.0.1'
+    siteLogoLight.value = data['site.logoLight'] ?? ''
+    siteLogoDark.value = data['site.logoDark'] ?? ''
     footerTagline.value = data['footer.tagline'] ?? ''
     footerText.value = data['footer.text'] ?? ''
     footerIcp.value = data['footer.icp'] ?? ''
@@ -283,6 +287,8 @@ async function save() {
     const data = await adminUpdateSettings({
       'site.name': siteName.value,
       'site.version': siteVersion.value,
+      'site.logoLight': siteLogoLight.value.trim(),
+      'site.logoDark': siteLogoDark.value.trim(),
       'footer.tagline': footerTagline.value,
       'footer.text': footerText.value,
       'footer.icp': footerIcp.value,
@@ -429,6 +435,8 @@ onBeforeUnmount(() => {
         <SiteSettingsSection
           v-model:siteName="siteName"
           v-model:siteVersion="siteVersion"
+          v-model:siteLogoLight="siteLogoLight"
+          v-model:siteLogoDark="siteLogoDark"
           v-model:allowRegister="allowRegister"
           :modules="optionalModules.map(module => ({
             ...module,
