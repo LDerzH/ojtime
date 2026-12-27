@@ -18,7 +18,7 @@ const campusOptions = ref<CampusVO[]>([])
 const campusId = ref<number>()
 const canSelectCampus = () => useUserStore().can('user.manage.school')
 const form = reactive<
-  Required<Pick<AdminUserCreateRequest, 'username' | 'email' | 'password' | 'realname' | 'grade' | 'clazz'>>
+  Required<Pick<AdminUserCreateRequest, 'username' | 'email' | 'password' | 'realname' | 'grade' | 'clazz' | 'cultureClass'>>
 >({
   username: '',
   email: '',
@@ -26,6 +26,7 @@ const form = reactive<
   realname: '',
   grade: '',
   clazz: '',
+  cultureClass: '',
 })
 
 const rules: FormRules = {
@@ -68,6 +69,7 @@ async function open() {
   form.realname = ''
   form.grade = ''
   form.clazz = ''
+  form.cultureClass = ''
   formRef.value?.clearValidate()
   visible.value = true
   if (canSelectCampus()) {
@@ -95,6 +97,7 @@ async function submitCreate() {
       realname: form.realname.trim() || undefined,
       grade: form.grade.trim() || undefined,
       clazz: form.clazz.trim() || undefined,
+      cultureClass: form.cultureClass.trim() || undefined,
     })
     ElMessage.success(`已添加用户 ${form.username.trim()}`)
     visible.value = false
@@ -150,8 +153,11 @@ defineExpose({ open })
         </el-select>
         <div class="form-hint">姓名非空且已选年级时，该用户视为「已实名」；年级需先在年级字典中维护</div>
       </el-form-item>
-      <el-form-item label="班级">
+      <el-form-item label="教学班">
         <el-input v-model="form.clazz" placeholder="选填，需与已有教学班名称一致" />
+      </el-form-item>
+      <el-form-item label="文化课班级">
+        <el-input v-model="form.cultureClass" maxlength="32" placeholder="选填，如 高一3班" />
       </el-form-item>
     </el-form>
     <template #footer>

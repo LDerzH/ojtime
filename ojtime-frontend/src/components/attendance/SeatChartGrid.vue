@@ -19,6 +19,7 @@ defineProps<{ numbers: number[][]; seats?: Map<number, AttendanceStudent[]> }>()
               <template v-else>
                 <span v-for="student in seats.get(number)" :key="student.userId">
                   {{ student.realname || student.username }}
+                  <small v-if="student.cultureClass" class="seat-culture">{{ student.cultureClass }}</small>
                   <small v-if="student.status === 'VERIFY'">{{ labels.VERIFY }}</small>
                 </span>
                 <small v-if="(seats.get(number)?.length ?? 0) > 1" class="seat-conflict-label">座位冲突</small>
@@ -41,6 +42,7 @@ defineProps<{ numbers: number[][]; seats?: Map<number, AttendanceStudent[]> }>()
 }
 .seat-grid td strong, .seat-grid td span { display: block; }
 .seat-grid td small, .seat-empty { color: var(--el-text-color-secondary); font-size: 11px; }
+.seat-grid td small.seat-culture { display: block; }
 .seat-grid td.seat-conflict { border-color: var(--el-color-danger); }
 .seat-grid .seat-conflict-label { color: var(--el-color-danger); }
 @media print {

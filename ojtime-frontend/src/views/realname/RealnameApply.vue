@@ -42,6 +42,7 @@ const form = reactive({
   campusId: undefined as number | undefined,
   gradeId: undefined as number | undefined,
   clazzId: undefined as number | undefined,
+  cultureClass: '',
 })
 
 const rules: FormRules = {
@@ -77,6 +78,7 @@ async function loadMe() {
       form.realname = data.realname ?? ''
       form.gradeId = data.gradeId ?? undefined
       form.clazzId = data.clazzId ?? undefined
+      form.cultureClass = data.cultureClass ?? ''
     }
   } catch {
     // 错误提示由 request 拦截器统一弹出
@@ -149,6 +151,7 @@ async function handleSubmit() {
       campusId: form.campusId,
       gradeId: form.gradeId,
       clazzId: form.clazzId ?? null,
+      cultureClass: form.cultureClass.trim(),
     })
     me.value = data
     userStore.setRealnameMe(data)
@@ -210,7 +213,8 @@ onMounted(async () => {
           <div class="passed-info">
             <div class="info-row"><span class="info-label">真实姓名</span><span class="info-value"><UserName :user-id="me?.userId" :name="me?.realname" fallback="-" plain /></span></div>
             <div class="info-row"><span class="info-label">年级</span><span class="info-value">{{ me?.gradeName || '-' }}</span></div>
-            <div class="info-row"><span class="info-label">班级</span><span class="info-value">{{ me?.clazzName || '未分班' }}</span></div>
+            <div class="info-row"><span class="info-label">奥赛教学班</span><span class="info-value">{{ me?.clazzName || '未分班' }}</span></div>
+            <div class="info-row"><span class="info-label">文化课班级</span><span class="info-value">{{ me?.cultureClass || '-' }}</span></div>
             <div class="info-row"><span class="info-label">通过时间</span><span class="info-value">{{ formatDateTime(me?.reviewAt) }}</span></div>
           </div>
         </template>
@@ -219,7 +223,7 @@ onMounted(async () => {
 
     <!-- 待审核 -->
     <el-card v-else-if="status === 1" shadow="never" class="rn-card">
-      <el-result icon="info" title="审核中" :sub-title="`真实姓名：${me?.realname || '-'} · 年级：${me?.gradeName || '-'} · 班级：${me?.clazzName || '未分班'}`">
+      <el-result icon="info" title="审核中" :sub-title="`真实姓名：${me?.realname || '-'} · 年级：${me?.gradeName || '-'} · 教学班：${me?.clazzName || '未分班'}${me?.cultureClass ? ' · 文化课班级：' + me.cultureClass : ''}`">
         <template #extra>
           <p class="hint">提交时间：{{ formatDateTime(me?.submitAt) }}</p>
           <p class="hint">审核通过前仅可浏览题目、做题与查看公告，请耐心等待。</p>
@@ -273,7 +277,7 @@ onMounted(async () => {
           </el-select>
           <div v-if="!grades.length" class="field-hint">暂无可选年级，请联系管理员配置年级字典。</div>
         </el-form-item>
-        <el-form-item label="班级">
+        <el-form-item label="奥赛教学班">
           <el-select
             v-model="form.clazzId"
             placeholder="请选择班级（可选）"
@@ -286,6 +290,9 @@ onMounted(async () => {
           <div v-if="form.gradeId != null && !filteredClasses.length" class="field-hint">
             该年级下暂无可选班级
           </div>
+        </el-form-item>
+        <el-form-item label="文化课班级">
+          <el-input v-model="form.cultureClass" placeholder="选填，如 高一3班" maxlength="32" show-word-limit />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="submitting" @click="handleSubmit">

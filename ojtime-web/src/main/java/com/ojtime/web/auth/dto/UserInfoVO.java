@@ -44,6 +44,9 @@ public class UserInfoVO {
 
     private String school;
 
+    /** 文化课班级（行政班，自由文本，≤32 字；可空）。 */
+    private String cultureClass;
+
     /** 个性签名（151，≤140 字；可空） */
     private String signature;
 

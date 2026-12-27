@@ -147,7 +147,8 @@ public class AdminUserService {
             String kw = keyword.trim();
             qw.and(w -> {
                 w.apply("lower(username) LIKE lower({0})", "%" + kw + "%")
-                        .or().apply("lower(realname) LIKE lower({0})", "%" + kw + "%");
+                        .or().apply("lower(realname) LIKE lower({0})", "%" + kw + "%")
+                        .or().apply("lower(culture_class) LIKE lower({0})", "%" + kw + "%");
                 // 纯数字时额外按用户 id 精确匹配
                 if (kw.matches("\\d+")) {
                     try {
@@ -287,6 +288,11 @@ public class AdminUserService {
             uw.set(User::getRealname, realname);
             any = true;
         }
+        if (req.getCultureClass() != null) {
+            String cultureClass = AccountValidator.normalizeCultureClass(req.getCultureClass());
+            uw.set(User::getCultureClass, cultureClass);
+            any = true;
+        }
         // 年级（阶段97）：优先 gradeId（字典 id；三态 null=不改 / 0=清空 / >0=设置，须存在且启用），
         // 同步回写年级名文本 users.grade（保持冗余一致，兼容旧读法）；
         // 仅当 gradeId 为 null 时才回退旧文本参数 grade（按启用字典名解析成 id 一并回写）。
@@ -370,9 +376,13 @@ public class AdminUserService {
             clazzService.reassignStudentClazz(id, targetClazzId);
         } else if (!isStaffUser && (gradeChanged || (campusChanged && clearPlacement))) {
             // 阶段98：改年级（且年级确实变化）→ 自动清空该学生的班级（移出所有班）。
-            // 多校区 R7：改校区且选择清空 → 一并清班（班属于原校区）。
+            // 多校区 R7：改校区且选择清空 → 一并清班（班属于原校区），并清空文化课班级。
             // 只对学生生效：教师/管理员（持 teacher/admin 身份）不受影响，其班级请在「年级班级」中管理。
             clazzService.reassignStudentClazz(id, null);
+            if (campusChanged && clearPlacement && req.getCultureClass() == null && user.getCultureClass() != null) {
+                uw.set(User::getCultureClass, null);
+                any = true;
+            }
         }
 
         if (any) {
@@ -607,6 +617,7 @@ public class AdminUserService {
         user.setPermission(0);
         user.setStatus(0);
         // 身份保持：按 username 置 is_owner（LDerzH）/ is_system（admin）
+        user.setCultureClass(AccountValidator.normalizeCultureClass(req.getCultureClass()));
         user.setIsOwner(OwnerRegistry.isOwnerUsername(username));
         user.setIsSystem(OwnerRegistry.isSystemUsername(username));
         try {
@@ -743,6 +754,7 @@ public class AdminUserService {
         vo.setId(u.getId());
         vo.setUsername(u.getUsername());
         vo.setRealname(u.getRealname());
+        vo.setCultureClass(u.getCultureClass());
         vo.setRealnameStatus(u.getRealnameStatus() == null ? 0 : u.getRealnameStatus());
         vo.setGrade(u.getGrade());
         vo.setGradeId(u.getGradeId());
@@ -803,6 +815,7 @@ public class AdminUserService {
         });
         vo.setGrade(u.getGrade());
         vo.setGradeId(u.getGradeId());
+        vo.setCultureClass(u.getCultureClass());
         List<Long> clazzIds = clazzService.memberClazzIds(id);
         if (!clazzIds.isEmpty()) {
             List<Clazz> clazzes = clazzMapper.selectInDisplayOrder(clazzIds);

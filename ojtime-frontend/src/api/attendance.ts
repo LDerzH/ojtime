@@ -28,6 +28,7 @@ export interface AttendanceStudent {
   userId: number
   username: string
   realname: string | null
+  cultureClass?: string | null
   seat: string | null
   signedAt: string | null
   loginAt: string | null

@@ -47,16 +47,16 @@ import java.util.List;
 public final class XlsxSupport {
 
     /** 模板表头（英文列名，与解析口径一致；解析时大小写不敏感、顺序随意）。 */
-    public static final String[] HEADER = {"username", "email", "password", "realname", "grade", "clazz", "campus"};
+    public static final String[] HEADER = {"username", "email", "password", "realname", "grade", "clazz", "campus", "culture_class"};
 
     /** 示例数据：2 行（明确提示需删除后再填真实数据）。 */
     private static final String[][] DEMO_ROWS = {
-            {"zhangsan", "zhangsan@example.com", "", "张三", "高一", "高一A班", "河间校区"},
-            {"lisi", "lisi@example.com", "", "李四", "高一", "高一A班", "河间校区"},
+            {"zhangsan", "zhangsan@example.com", "", "张三", "高一", "高一A班", "河间校区", "高一3班"},
+            {"lisi", "lisi@example.com", "", "李四", "高一", "高一A班", "河间校区", "高一5班"},
     };
 
     /** 列宽（字符数）：用户名 18 / 邮箱 28 / 密码 16 / 姓名 12 / 年级 10 / 班级 14 / 校区 18。 */
-    private static final int[] COL_WIDTHS = {18, 28, 16, 12, 10, 14, 18};
+    private static final int[] COL_WIDTHS = {18, 28, 16, 12, 10, 14, 18, 16};
 
     private XlsxSupport() {
     }
@@ -123,7 +123,8 @@ public final class XlsxSupport {
                     "9. 实名认定：realname 非空且 grade 能匹配到年级字典 → 视为已实名；clazz 能匹配则一并加入该班。",
                     "10. 校区 campus：填写校区名称。校级账号在多校区站点填写年级或班级时，需指定校区。",
                     "11. 请勿修改第 1 行表头的列名，否则无法识别（列顺序随意、大小写不敏感）。",
-                    "12. 填写完成后保存为 .xlsx 直接上传即可；若另存为 CSV 也支持上传。",
+                    "12. 文化课班级 culture_class：可选，自由文本（≤32 字），如 高一3班。",
+                    "13. 填写完成后保存为 .xlsx 直接上传即可；若另存为 CSV 也支持上传。",
             };
             for (int i = 0; i < notes.length; i++) {
                 Row r = s2.createRow(i);

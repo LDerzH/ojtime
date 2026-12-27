@@ -33,6 +33,8 @@ export interface UserInfo {
   gradeId?: number | null
   campusId?: number | null
   school?: string | null
+  /** 文化课班级（行政班，自由文本，≤32 字；可空） */
+  cultureClass?: string | null
   /** 个性签名（151，≤140 字；可空） */
   signature?: string | null
   /** 提交记录公开（172）：true=任何人可看（默认），false=仅本人+教师/管理员 */
@@ -1209,6 +1211,8 @@ export interface ClazzMemberVO {
   userId: number
   username: string
   realname: string
+  /** 文化课班级（行政班，自由文本；可空） */
+  cultureClass?: string | null
   /** 是否为教师/管理员（持身份标识点）；阶段68 起不再用 clazz_member.role */
   teacher: boolean
   joinedAt: string
@@ -2451,6 +2455,8 @@ export interface AdminUserVO {
   username: string
   /** 实名（可空） */
   realname: string | null
+  /** 文化课班级（行政班，自由文本；可空） */
+  cultureClass?: string | null
   /** 年级（可空，如「高一」「2026级」） */
   grade: string | null
   /** 年级 id（阶段49，引用 grade；可空） */
@@ -2494,6 +2500,7 @@ export interface AdminUserDetailVO {
   grade: string | null
   gradeId: number | null
   clazzNames: string[]
+  cultureClass?: string | null
   roles: string[]
   isOwner: boolean
   isSystem: boolean
@@ -2534,6 +2541,8 @@ export interface RenameUsernameRequest {
 /** 更新用户请求体（实名 / 年级 / 状态；阶段96 增加班级 clazzId；阶段97 增加年级 gradeId。不改密码与权限） */
 export interface AdminUserUpdateRequest {
   realname?: string
+  /** 文化课班级（行政班，自由文本，≤32 字；空串=清空） */
+  cultureClass?: string
   /** @deprecated 旧年级名文本（阶段97 起降级为兜底，推荐改用 gradeId） */
   grade?: string
   /**
@@ -2581,6 +2590,8 @@ export interface AdminUserCreateRequest {
   grade?: string
   /** 班级（选填；需匹配已有教学班，匹配不上被忽略） */
   clazz?: string
+  /** 文化课班级（选填，行政班自由文本，≤32 字） */
+  cultureClass?: string
 }
 
 /** 年级字典项（GradeVO，阶段49） */
@@ -2693,6 +2704,7 @@ export interface UserImportRowVO {
   grade: string | null
   /** 班级名（阶段50，可选） */
   clazz?: string | null
+  cultureClass?: string | null
   campus?: string | null
   school: string | null
   /** 明文密码（留空表示将用默认密码） */
@@ -2907,6 +2919,7 @@ export interface UserProfileVO {
   grade: string | null
   /** 个性签名（151，≤140 字；可空，公开展示） */
   school?: string | null
+  cultureClass?: string | null
   signature?: string | null
   /** 提交记录是否公开（172）：true=任何人可看（默认），false=仅本人+教师/管理员 */
   recordsPublic?: boolean | null
@@ -3167,6 +3180,7 @@ export interface RealnameMeVO {
   gradeName: string | null
   clazzId: number | null
   clazzName: string | null
+  cultureClass?: string | null
   submitAt: string | null
   reviewAt: string | null
   reviewBy: number | null
@@ -3189,6 +3203,8 @@ export interface RealnameSubmitRequest {
   gradeId: number
   /** 班级 id（可选；填写后会加入该教学班） */
   clazzId?: number | null
+  /** 文化课班级（可选，行政班自由文本，≤32 字） */
+  cultureClass?: string
 }
 
 /** 待审实名列表项 VO（RealnamePendingItemVO） */
@@ -3200,6 +3216,7 @@ export interface RealnamePendingItemVO {
   gradeName: string | null
   clazzId: number | null
   clazzName: string | null
+  cultureClass?: string | null
   submitAt: string | null
 }
 
@@ -3219,6 +3236,8 @@ export interface RealnameReviewRequest {
   gradeId?: number
   /** 纠正后的班级 id（可选，通过时生效；会加入该教学班） */
   clazzId?: number
+  /** 文化课班级（可选，代实名/通过时生效，≤32 字） */
+  cultureClass?: string
   /** 拒绝理由（拒绝时建议填写） */
   reason?: string
 }

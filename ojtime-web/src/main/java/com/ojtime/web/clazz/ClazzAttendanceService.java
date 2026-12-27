@@ -36,7 +36,7 @@ public class ClazzAttendanceService {
     private static final int MAX_EXPORT_DAYS = 366;
 
     public record Session(long id, OffsetDateTime startedAt, OffsetDateTime deadline, String network) {}
-    public record Student(long userId, String username, String realname, String seat, OffsetDateTime signedAt,
+    public record Student(long userId, String username, String realname, String cultureClass, String seat, OffsetDateTime signedAt,
                           OffsetDateTime loginAt, boolean loginAfterStart,
                           String ip, String status, boolean reportedName, boolean seatConflict, boolean networkMismatch,
                           boolean sharedIp, boolean deviceShared) {}
@@ -188,7 +188,7 @@ public class ClazzAttendanceService {
                 ), ip_counts AS (
                     SELECT session_id, count(DISTINCT ip) AS distinct_ips FROM selected GROUP BY session_id
                 ), signals AS (
-                    SELECT s.*, a.deadline AS session_deadline, host(s.ip) AS address,
+                    SELECT s.*, u.culture_class AS culture_class, a.deadline AS session_deadline, host(s.ip) AS address,
                         COALESCE(s.login_at, u.last_login_at) AS effective_login_at,
                         s.signed_at IS NOT NULL AND s.login_at IS NOT NULL AND s.login_at > a.started_at AS login_after_start,
                         s.seat IS NOT NULL AND count(*) OVER (PARTITION BY s.session_id, s.seat) > 1 AS seat_conflict,
@@ -559,6 +559,7 @@ public class ClazzAttendanceService {
         String reportedName = rs.getString("reported_name");
         return new Student(rs.getLong("user_id"), rs.getString("username"),
                 reportedName == null ? rs.getString("realname") : reportedName,
+                rs.getString("culture_class"),
                 rs.getString("seat"), signed, manager ? time(rs, "effective_login_at") : null,
                 manager && rs.getBoolean("login_after_start"), manager ? rs.getString("address") : null, status,
                 reportedName != null, conflict, mismatch, manager && rs.getBoolean("shared_ip"),

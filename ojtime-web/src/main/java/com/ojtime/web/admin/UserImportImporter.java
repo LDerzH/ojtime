@@ -124,6 +124,7 @@ public class UserImportImporter {
             item.setEmail(emailOf(r));
             item.setGrade(nz(r.grade));
             item.setClazz(nz(r.clazz));
+            item.setCultureClass(nz(r.cultureClass));
             item.setCampus(nz(r.campus));
             item.setSchool(nz(r.school));
             item.setPassword(r.password == null ? "" : r.password);
@@ -250,6 +251,11 @@ public class UserImportImporter {
         if (r.clazz != null && r.clazz.length() > MAX_CLAZZ_LEN) {
             return "班级长度超过 " + MAX_CLAZZ_LEN;
         }
+        try {
+            AccountValidator.normalizeCultureClass(r.cultureClass);
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
+        }
         return null;
     }
 
@@ -348,11 +354,12 @@ public class UserImportImporter {
                     }
                     User created = findUser(username);
                     if (created != null) {
-                        // 校区（多校区改造 R6）：CSV 填了 campus/校区 就落到该校区
-                        if (campusId != null) {
+                        String cultureClass = nz(v.getCultureClass());
+                        if (campusId != null || cultureClass != null) {
                             userMapper.update(null, new LambdaUpdateWrapper<User>()
                                     .eq(User::getId, created.getId())
-                                    .set(User::getCampusId, campusId));
+                                    .set(campusId != null, User::getCampusId, campusId)
+                                    .set(cultureClass != null, User::getCultureClass, cultureClass));
                         }
                         // 统一入口设置实名状态 + grade_id + 班级成员 + 初始角色（不再硬编码挂「学生」）
                         boolean approved = realnameService.assignInitialRealname(

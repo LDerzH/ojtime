@@ -7,7 +7,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules, UploadFile } from 'element-plus'
 import { ArrowLeft, Edit, Lock } from '@element-plus/icons-vue'
-import { changeEmailRequest, updateRecordsPublic, updateShowInRanking, updateSignature, updateSchool } from '@/api/auth'
+import { changeEmailRequest, updateRecordsPublic, updateShowInRanking, updateSignature, updateSchool, updateCultureClass } from '@/api/auth'
 import { clearAvatar, uploadAvatar } from '@/api/file'
 import ChangePasswordDialog from '@/components/ChangePasswordDialog.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
@@ -112,6 +112,25 @@ async function saveSchool() {
     // 请求拦截器负责显示错误。
   } finally {
     schoolSaving.value = false
+  }
+}
+
+const cultureClassDraft = ref('')
+const cultureClassSaving = ref(false)
+watch(() => info.value?.cultureClass, (value) => { cultureClassDraft.value = value ?? '' }, { immediate: true })
+
+async function saveCultureClass() {
+  if (cultureClassSaving.value) return
+  cultureClassSaving.value = true
+  try {
+    const updated = await updateCultureClass(cultureClassDraft.value.trim())
+    if (userStore.userInfo) Object.assign(userStore.userInfo, updated)
+    cultureClassDraft.value = updated.cultureClass ?? ''
+    ElMessage.success('文化课班级已保存')
+  } catch {
+    // 请求拦截器负责显示错误。
+  } finally {
+    cultureClassSaving.value = false
   }
 }
 
@@ -369,6 +388,17 @@ const realnameTagType = computed(() => {
           <el-input v-model="schoolDraft" aria-label="学校" maxlength="128" placeholder="填写学校名称" />
           <el-button size="small" native-type="submit" :loading="schoolSaving"
             :disabled="schoolDraft.trim() === (info?.school ?? '')">保存</el-button>
+        </form>
+      </div>
+
+      <el-divider class="row-divider" />
+
+      <div class="row">
+        <div class="row-label">文化课班级</div>
+        <form class="row-body" @submit.prevent="saveCultureClass">
+          <el-input v-model="cultureClassDraft" aria-label="文化课班级" maxlength="32" placeholder="如 高一3班" />
+          <el-button size="small" native-type="submit" :loading="cultureClassSaving"
+            :disabled="cultureClassDraft.trim() === (info?.cultureClass ?? '')">保存</el-button>
         </form>
       </div>
 

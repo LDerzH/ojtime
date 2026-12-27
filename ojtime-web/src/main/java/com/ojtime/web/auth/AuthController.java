@@ -169,6 +169,13 @@ public class AuthController {
         return ApiResult.ok(authService.updateSchool(request.school()));
     }
 
+    public record CultureClassUpdateRequest(String cultureClass) {}
+
+    @PutMapping("/culture-class")
+    public ApiResult<UserInfoVO> updateCultureClass(@RequestBody CultureClassUpdateRequest request) {
+        return ApiResult.ok(authService.updateCultureClass(request.cultureClass()));
+    }
+
     /**
      * PUT /api/auth/records-public 自助设置「提交记录公开」（172）。
      *

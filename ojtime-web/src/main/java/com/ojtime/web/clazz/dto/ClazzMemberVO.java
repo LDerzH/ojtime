@@ -19,6 +19,9 @@ public class ClazzMemberVO {
 
     private String realname;
 
+    /** 文化课班级（行政班，自由文本；可空）。 */
+    private String cultureClass;
+
     /** 是否为教师/管理员（持身份标识点）；由身份权限点判定，不再读 clazz_member.role。 */
     private boolean teacher;
 

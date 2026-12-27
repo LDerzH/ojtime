@@ -20,6 +20,9 @@ public class RealnameReviewRequest {
     /** 纠正后的班级 id（可选，通过时生效；会加入该教学班） */
     private Long clazzId;
 
+    /** 文化课班级（可选，代实名/通过时生效，≤32 字）。 */
+    private String cultureClass;
+
     /** 拒绝理由（拒绝时建议填写） */
     private String reason;
 }

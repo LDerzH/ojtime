@@ -31,6 +31,9 @@ public class RealnameMeVO {
     private Long clazzId;
     private String clazzName;
 
+    /** 文化课班级（行政班，自由文本；可空）。 */
+    private String cultureClass;
+
     private OffsetDateTime submitAt;
 
     private OffsetDateTime reviewAt;

@@ -30,6 +30,7 @@ public class AdminUserDetailVO {
     private String grade;
     private Long gradeId;
     private List<String> clazzNames = new ArrayList<>();
+    private String cultureClass;
     private List<String> roles = new ArrayList<>();
     private Boolean isOwner;
     private Boolean isSystem;

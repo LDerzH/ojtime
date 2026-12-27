@@ -137,7 +137,7 @@ function handleGradeChange() {
 const editingId = ref<number | null>(null)
 const savingId = ref<number | null>(null)
 const editForm = reactive({
-  realname: '', gradeId: undefined as number | undefined,
+  realname: '', cultureClass: '', gradeId: undefined as number | undefined,
   status: 0, clazzId: undefined as number | undefined,
   // 多校区 R7：校区 + 改校区时是否同时清空年级/班级（默认清空）
   campusId: undefined as number | undefined,
@@ -201,6 +201,7 @@ function gradeNameOf(id?: number | null): string {
 function startEdit(row: AdminUserVO) {
   editingId.value = row.id
   editForm.realname = row.realname ?? ''
+  editForm.cultureClass = row.cultureClass ?? ''
   editForm.gradeId = row.gradeId ?? gradeIdOfName(row.grade)
   editForm.status = row.status
   editForm.clazzId = row.clazzIds && row.clazzIds.length ? row.clazzIds[0] : undefined
@@ -222,6 +223,7 @@ const realnameForm = reactive({
   userId: 0,
   username: '',
   realname: '',
+  cultureClass: '',
   isStaff: false,
   gradeId: undefined as number | undefined,
   clazzId: undefined as number | undefined,
@@ -288,6 +290,7 @@ function openRealnameDialog(row: AdminUserVO) {
   realnameForm.userId = row.id
   realnameForm.username = row.username
   realnameForm.realname = row.realname ?? ''
+  realnameForm.cultureClass = row.cultureClass ?? ''
   realnameForm.isStaff = !!row.isTeacher
   realnameForm.gradeId = row.gradeId ?? gradeIdOfName(row.grade)
   realnameForm.clazzId = row.clazzIds && row.clazzIds.length ? row.clazzIds[0] : undefined
@@ -314,6 +317,7 @@ async function submitRealnameFill() {
   try {
     await fillRealname(realnameForm.userId, {
       realname: realnameForm.realname.trim(),
+      cultureClass: realnameForm.isStaff ? undefined : realnameForm.cultureClass.trim(),
       gradeId: realnameForm.isStaff ? undefined : realnameForm.gradeId,
       clazzId: realnameForm.isStaff ? undefined : realnameForm.clazzId,
     })
@@ -330,6 +334,9 @@ async function saveEdit(row: AdminUserVO) {
   try {
     const payload: AdminUserUpdateRequest = {
       realname: editForm.realname, gradeId: editForm.gradeId, status: editForm.status,
+    }
+    if (!row.isStaff) {
+      payload.cultureClass = editForm.cultureClass.trim()
     }
     // 多校区 R7：改了校区 → 一并提交校区 + 是否同时清空年级/班级
     if (campusDirty.value && editForm.campusId != null) {
@@ -533,7 +540,7 @@ watch(() => route.query, load, { deep: true })
       >
         <el-table-column type="selection" width="46" />
         <!-- @vue-generic {AdminUserVO} -->
-        <el-table-column label="用户名" min-width="120" show-overflow-tooltip>
+        <el-table-column label="用户名" min-width="110" show-overflow-tooltip>
           <template #default="{ row }">
             <UserName :user-id="row.id" :name="row.username" class="oj-num username-cell" plain />
             <el-tag v-if="row.isOwner" size="small" type="danger" effect="plain" class="owner-tag">
@@ -544,7 +551,7 @@ watch(() => route.query, load, { deep: true })
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="实名" min-width="96" show-overflow-tooltip>
+        <el-table-column label="实名" min-width="88" show-overflow-tooltip>
           <template #default="{ row }">
             <el-input v-if="editingId === row.id" v-model="editForm.realname" size="small" placeholder="实名" />
             <template v-else>
@@ -553,7 +560,7 @@ watch(() => route.query, load, { deep: true })
             </template>
           </template>
         </el-table-column>
-        <el-table-column label="校区" min-width="150">
+        <el-table-column v-if="multiCampus" label="校区" min-width="130">
           <template #default="{ row }">
             <template v-if="editingId === row.id && multiCampus">
               <el-select
@@ -573,7 +580,7 @@ watch(() => route.query, load, { deep: true })
             <span v-else class="muted">-</span>
           </template>
         </el-table-column>
-        <el-table-column label="年级" width="100">
+        <el-table-column label="年级" width="86">
           <template #default="{ row }">
             <el-select
               v-if="editingId === row.id" v-model="editForm.gradeId" size="small" placeholder="年级"
@@ -585,7 +592,7 @@ watch(() => route.query, load, { deep: true })
             <span v-else>{{ row.grade || gradeNameOf(row.gradeId) || '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="班级" min-width="100">
+        <el-table-column label="教学班" min-width="96">
           <template #default="{ row }">
             <template v-if="editingId === row.id">
               <el-select
@@ -605,7 +612,19 @@ watch(() => route.query, load, { deep: true })
             </template>
           </template>
         </el-table-column>
-        <el-table-column label="角色" min-width="120" show-overflow-tooltip>
+        <el-table-column label="文化课班级" min-width="104" show-overflow-tooltip>
+          <template #default="{ row }">
+            <template v-if="editingId === row.id">
+              <el-input v-if="!row.isStaff" v-model="editForm.cultureClass" size="small" maxlength="32" placeholder="如 高一3班" />
+              <span v-else class="muted">-</span>
+            </template>
+            <template v-else>
+              <span v-if="row.cultureClass">{{ row.cultureClass }}</span>
+              <span v-else class="muted">-</span>
+            </template>
+          </template>
+        </el-table-column>
+        <el-table-column label="角色" min-width="110" show-overflow-tooltip>
           <template #default="{ row }">
             <span v-if="row.isOwner" class="owner-role-note">
               <el-tooltip content="站点所有者权限恒为全量，不受角色影响、不可修改" placement="top">
@@ -639,11 +658,11 @@ watch(() => route.query, load, { deep: true })
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="创建" width="104">
+        <el-table-column label="创建" width="96">
           <template #default="{ row }">{{ (row.createdAt || '').slice(0, 10) }}</template>
         </el-table-column>
         <!-- @vue-generic {AdminUserVO} -->
-        <el-table-column label="操作" width="210" fixed="right" class-name="row-op-cell">
+        <el-table-column label="操作" width="195" fixed="right" class-name="row-op-cell">
           <template #default="{ row }">
             <template v-if="editingId === row.id">
               <el-button size="small" type="primary" :loading="savingId === row.id" @click="saveEdit(row)">
@@ -737,7 +756,8 @@ watch(() => route.query, load, { deep: true })
             <div class="ud-row"><span class="ud-k">真实姓名</span><span class="ud-v"><UserName :user-id="detail.id" :name="detail.realname" fallback="—" plain /></span></div>
             <div class="ud-row"><span class="ud-k">实名状态</span><span class="ud-v">{{ detail.realnameStatusLabel }}</span></div>
             <div class="ud-row"><span class="ud-k">年级</span><span class="ud-v">{{ detail.grade || '—' }}</span></div>
-            <div class="ud-row"><span class="ud-k">班级</span><span class="ud-v">{{ detail.clazzNames.length ? detail.clazzNames.join('、') : '—' }}</span></div>
+            <div class="ud-row"><span class="ud-k">教学班</span><span class="ud-v">{{ detail.clazzNames.length ? detail.clazzNames.join('、') : '—' }}</span></div>
+            <div class="ud-row"><span class="ud-k">文化课班级</span><span class="ud-v">{{ detail.cultureClass || '—' }}</span></div>
             <div class="ud-row"><span class="ud-k">角色</span><span class="ud-v">
               <template v-if="detail.roles.length"><el-tag v-for="r in detail.roles" :key="r" size="small" effect="plain" style="margin-right:4px">{{ r }}</el-tag></template>
               <span v-else>未分配</span>
@@ -788,12 +808,15 @@ watch(() => route.query, load, { deep: true })
               <el-option v-for="g in gradeDict" :key="g.id" :label="g.name" :value="g.id" />
             </el-select>
           </el-form-item>
-          <el-form-item label="班级">
+          <el-form-item label="教学班">
             <el-select v-model="realnameForm.clazzId" placeholder="可选" filterable clearable style="width: 100%">
               <el-option
                 v-for="c in realnameClazzOptions" :key="c.id" :label="c.name" :value="c.id"
               />
             </el-select>
+          </el-form-item>
+          <el-form-item label="文化课班级">
+            <el-input v-model="realnameForm.cultureClass" placeholder="选填，如 高一3班" maxlength="32" />
           </el-form-item>
         </template>
         <el-alert v-else type="info" :closable="false" show-icon class="rn-staff-tip"

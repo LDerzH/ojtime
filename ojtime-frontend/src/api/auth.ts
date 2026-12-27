@@ -107,6 +107,10 @@ export function updateSchool(school: string) {
   return request.put<unknown, UserInfo>('/auth/school', { school })
 }
 
+export function updateCultureClass(cultureClass: string) {
+  return request.put<unknown, UserInfo>('/auth/culture-class', { cultureClass })
+}
+
 /**
  * 修改「提交记录公开」开关（需登录，172 · PUT /api/auth/records-public）。
  *

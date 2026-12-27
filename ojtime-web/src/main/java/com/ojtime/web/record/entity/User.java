@@ -66,6 +66,10 @@ public class User {
 
     private String school;
 
+    /** 文化课班级（行政班，自由文本，≤32 字；可空） */
+    @TableField("culture_class")
+    private String cultureClass;
+
     /** 个性签名（151，≤140 字；trim 后为空 = 未设置，可空） */
     private String signature;
 

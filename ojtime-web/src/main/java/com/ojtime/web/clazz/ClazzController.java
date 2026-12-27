@@ -136,6 +136,30 @@ public class ClazzController {
         return ApiResult.ok(clazzService.saveSchedules(id, items));
     }
 
+    public record UpdateCultureClassRequest(String cultureClass) {}
+    public record BatchUpdateCultureClassRequest(java.util.List<ClazzService.BatchCultureClassItem> items) {}
+
+    /**
+     * PUT /api/clazz/{id}/members/{userId}/culture-class 修改成员文化课班级（教师/管理员）。
+     */
+    @PutMapping("/{id}/members/{userId}/culture-class")
+    public ApiResult<ClazzService.CultureClassVO> updateMemberCultureClass(
+            @PathVariable Long id,
+            @PathVariable Long userId,
+            @RequestBody(required = false) UpdateCultureClassRequest req) {
+        return ApiResult.ok(clazzService.updateMemberCultureClass(id, userId, req == null ? null : req.cultureClass()));
+    }
+
+    /**
+     * PUT /api/clazz/{id}/members/culture-classes 批量修改本班学生的文化课班级（教师/管理员）。
+     */
+    @PutMapping("/{id}/members/culture-classes")
+    public ApiResult<ClazzService.BatchCultureClassResultVO> batchUpdateMemberCultureClasses(
+            @PathVariable Long id,
+            @RequestBody(required = false) BatchUpdateCultureClassRequest req) {
+        return ApiResult.ok(clazzService.batchUpdateMemberCultureClasses(id, req == null ? null : req.items()));
+    }
+
     /**
      * DELETE /api/clazz/{id}/members/{userId} 移除成员（教师/管理员，或本人退出）。
      */
