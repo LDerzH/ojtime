@@ -23,6 +23,7 @@ import DiscussionEditDialog from '@/components/discussion/DiscussionEditDialog.v
 import ContestSubmissionsDialog from '@/components/contest/ContestSubmissionsDialog.vue'
 import ContestScreenGuard from '@/components/contest/ContestScreenGuard.vue'
 import ContestScreenMonitorPanel from '@/components/contest/ContestScreenMonitorPanel.vue'
+import ContestAnalyticsPanel from '@/components/contest/ContestAnalyticsPanel.vue'
 import RecordDetailDialog from '@/components/contest/RecordDetailDialog.vue'
 import MarkdownView from '@/components/MarkdownView.vue'
 import RLink from '@/components/RLink.vue'
@@ -564,6 +565,18 @@ watchEffect(() => {
                 </template>
               </el-table-column>
             </el-table>
+          </el-tab-pane>
+
+          <el-tab-pane
+            v-if="contest.canViewRanking !== false && (contest.status === 'ended' || isStaff || canManage)"
+            name="analytics"
+            label="成绩分析"
+          >
+            <ContestAnalyticsPanel
+              :contest="contest"
+              :active="activeTab === 'analytics'"
+              :is-staff="isStaff || canManage"
+            />
           </el-tab-pane>
 
           <el-tab-pane v-if="canViewProblems" name="discuss" :label="`讨论（${discussTotal}）`">
