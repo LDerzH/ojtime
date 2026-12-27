@@ -119,7 +119,7 @@ with sync_playwright() as pw:
             expect(page.get_by_role('button',name='保存',exact=True)).to_be_visible()
             page.keyboard.press('Escape')
             page.get_by_role('button',name='清除筛选').click()
-            page.get_by_placeholder('姓名、账号或座位号').fill('林晓')
+            page.get_by_placeholder('姓名、账号、文化课班级或座位号').fill('林晓')
             expect(page.locator('.person')).to_have_count(1)
             page.get_by_role('button',name='请假审核').click()
             expect(page.get_by_text(leave['reason'])).to_be_visible()
