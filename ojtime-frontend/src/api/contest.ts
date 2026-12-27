@@ -147,6 +147,7 @@ export interface ScreenSwitchReportResult { logId: number | null; totalCount: nu
 export interface ScreenSwitchMyStatus { totalCount: number; limit: number }
 export interface ScreenSwitchSummary {
   userId: number; username: string; realname: string; count: number
+  switchCount?: number; pasteCount?: number
   totalDurationMs: number; lastAt: string; flagged: boolean
 }
 export interface ScreenSwitchLogItem {

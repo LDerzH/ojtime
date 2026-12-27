@@ -262,6 +262,7 @@ const progressInfo = computed(() => {
 })
 
 // ---- 实时倒计时 ----
+const clockOffsetMs = ref(0)
 const now = ref(Date.now())
 let clockTimer: number | undefined
 let autoRefreshedEnd = false
@@ -474,6 +475,13 @@ async function loadContest() {
   loadError.value = ''
   try {
     contest.value = await getContest(contestId.value)
+    if (contest.value.serverTime) {
+      const st = new Date(contest.value.serverTime).getTime()
+      if (!Number.isNaN(st)) {
+        clockOffsetMs.value = st - Date.now()
+        now.value = Date.now() + clockOffsetMs.value
+      }
+    }
     if (canViewProblems.value) {
       await loadMySubmissions()
       const qPid = typeof route.query.pid === 'string' ? route.query.pid : ''
@@ -531,7 +539,7 @@ onMounted(() => {
   void loadContest()
   document.addEventListener('fullscreenchange', onFullscreenChange)
   clockTimer = window.setInterval(() => {
-    now.value = Date.now()
+    now.value = Date.now() + clockOffsetMs.value
     if (contest.value?.status === 'running' && remainEndMs.value != null && remainEndMs.value <= 0 && !autoRefreshedEnd) {
       autoRefreshedEnd = true
       void loadContest()

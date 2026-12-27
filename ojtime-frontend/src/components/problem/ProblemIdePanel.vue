@@ -18,7 +18,7 @@ import StatusTag from '@/components/StatusTag.vue'
 import AcCelebrate from '@/components/AcCelebrate.vue'
 import { runCode } from '@/api/problem'
 import { getRecord, submitCode } from '@/api/record'
-import { saveCodeDraft } from '@/api/codeDraft'
+import { getCodeDraft, saveCodeDraft } from '@/api/codeDraft'
 import { useSettingsStore } from '@/stores/settings'
 import { useUserStore } from '@/stores/user'
 import {
@@ -176,9 +176,13 @@ interface IdeDraft {
   language: string
   cppStd?: string
   cppOptimize?: boolean
+  updatedAt?: number
 }
 function draftKey(pid: string | undefined): string | null {
-  return pid ? `oj-ide-draft:${pid}` : null
+  if (!pid) return null
+  const uid = userStore.userInfo?.id ?? 'guest'
+  const cid = props.contestId ?? 0
+  return `oj-ide-draft:${uid}:${cid}:${pid}`
 }
 function loadDraft(pid: string | undefined): IdeDraft | null {
   const k = draftKey(pid)
@@ -206,6 +210,7 @@ function saveDraft() {
       language: language.value,
       cppStd: cppStd.value,
       cppOptimize: cppOptimize.value,
+      updatedAt: Date.now(),
     }
     localStorage.setItem(k, JSON.stringify(d))
   } catch {
@@ -237,6 +242,51 @@ function applyTemplateIfEmpty(lang: string) {
 }
 
 watch([code, language, cppStd, cppOptimize], saveDraft)
+
+// ---- 服务端草稿（201）：防抖自动保存 + 切题/关面板/切后台/刷新时强制存 + 跨设备恢复 ----
+let serverSaveTimer: number | undefined
+let serverDraftSeq = 0
+
+function clearServerSaveTimer() {
+  if (serverSaveTimer !== undefined) {
+    window.clearTimeout(serverSaveTimer)
+    serverSaveTimer = undefined
+  }
+}
+
+function scheduleServerAutoSave() {
+  clearServerSaveTimer()
+  if (!canAutoSave.value || !code.value.trim()) return
+  serverSaveTimer = window.setTimeout(() => {
+    serverSaveTimer = undefined
+    forceSaveDraft()
+  }, 12_000)
+}
+
+watch(code, scheduleServerAutoSave)
+
+async function restoreServerDraft() {
+  if (!canAutoSave.value || !props.problem?.id) return
+  const targetPid = props.problem.id
+  const targetLang = language.value
+  const localSnap = loadDraft(props.problem.pid)
+  const localUpdatedAt = localSnap?.updatedAt ?? 0
+  const localCode = code.value
+  const seq = ++serverDraftSeq
+  try {
+    const server = await getCodeDraft(targetPid, targetLang)
+    if (seq !== serverDraftSeq || props.problem?.id !== targetPid || language.value !== targetLang) return
+    if (!server?.code || !server.code.trim()) return
+    const serverUpdatedAt = server.updatedAt ? new Date(server.updatedAt).getTime() : 0
+    const userHasNotTyped = code.value === localCode
+    if (!userHasNotTyped) return
+    if (!localCode.trim() || (serverUpdatedAt > 0 && serverUpdatedAt > localUpdatedAt)) {
+      code.value = server.code
+    }
+  } catch {
+    // 静默：服务端草稿拉取失败不影响本地编辑
+  }
+}
 
 // ---- 服务端草稿（201）：切题/关面板/切后台/刷新时强制存一次 ----
 /** 强制保存服务端草稿（fire-and-forget） */
@@ -621,9 +671,11 @@ watch(
     if (oldId && oldId !== newId) {
       forceSaveDraftFor(oldId, code.value, language.value)
     }
+    clearServerSaveTimer()
     reset()
     restoreDraft()
     applyTemplateIfEmpty(language.value)
+    void restoreServerDraft()
   },
 )
 
@@ -631,12 +683,14 @@ onMounted(async () => {
   restoreDraft()
   await idePref.ensureLoaded()
   applyTemplateIfEmpty(language.value)
+  void restoreServerDraft()
   window.addEventListener('keydown', onKeydown)
   document.addEventListener('visibilitychange', onVisibilityChange)
   window.addEventListener('beforeunload', forceSaveDraft)
 })
 
 onBeforeUnmount(() => {
+  clearServerSaveTimer()
   stopDrawerDrag()
   stopPolling()
   window.removeEventListener('keydown', onKeydown)

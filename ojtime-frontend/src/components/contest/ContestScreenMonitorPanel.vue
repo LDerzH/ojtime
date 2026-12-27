@@ -78,9 +78,9 @@ const proctorRows = computed<ProctorRow[]>(() => {
   for (const userId of allUserIds) {
     const p = pMap.get(userId)
     const s = summaryMap.get(userId)
-    const pasteCount = pasteCountsByUser.value.get(userId) ?? 0
+    const pasteCount = s?.pasteCount ?? pasteCountsByUser.value.get(userId) ?? 0
     const totalEvents = s?.count ?? 0
-    const switchCount = Math.max(0, totalEvents - pasteCount)
+    const switchCount = s?.switchCount ?? Math.max(0, totalEvents - pasteCount)
     const totalDurationMs = s?.totalDurationMs ?? 0
     const flagged = s?.flagged ?? false
 

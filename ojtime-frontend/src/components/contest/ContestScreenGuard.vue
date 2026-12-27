@@ -42,6 +42,29 @@ let pendingLogId: number | null = null
 let leftAt = 0
 let pendingExitFsLogId: number | null = null
 let exitFsAt = 0
+
+function exitFsStorageKey() {
+  return `ojtime.guard.exitFs.${props.contestId}`
+}
+
+function savePendingExitFs(id: number | null) {
+  pendingExitFsLogId = id
+  try {
+    if (id != null) sessionStorage.setItem(exitFsStorageKey(), String(id))
+    else sessionStorage.removeItem(exitFsStorageKey())
+  } catch {
+    // ignore
+  }
+}
+
+function loadPendingExitFs(): number | null {
+  try {
+    const raw = Number(sessionStorage.getItem(exitFsStorageKey()))
+    return Number.isFinite(raw) && raw > 0 ? raw : null
+  } catch {
+    return null
+  }
+}
 let lastOtherTabVisibleAt = 0
 let lastExitReportAt = 0
 
@@ -98,7 +121,7 @@ async function reportLeave(eventType: 'hidden' | 'blur' | 'exit_fullscreen') {
         problemPid: props.problemPid,
       })
       count.value = res.totalCount
-      pendingExitFsLogId = res.logId
+      savePendingExitFs(res.logId)
       ElMessage.warning(`检测到退出全屏，已记录切屏（累计 ${count.value} 次）`)
     } catch {
       // ignore
@@ -106,7 +129,7 @@ async function reportLeave(eventType: 'hidden' | 'blur' | 'exit_fullscreen') {
     return
   }
   if (pendingLogId != null || pendingExitFsLogId != null) return
-  leftAt = now
+  if (leftAt <= 0 || now - leftAt > 10_000) leftAt = now
   try {
     const res = await reportContestScreenSwitch(props.contestId, {
       eventType,
@@ -120,10 +143,10 @@ async function reportLeave(eventType: 'hidden' | 'blur' | 'exit_fullscreen') {
 }
 
 async function reportFullscreenReturn() {
-  if (pendingExitFsLogId == null || !active.value) return
-  const logId = pendingExitFsLogId
-  const durationMs = Math.max(0, Date.now() - exitFsAt)
-  pendingExitFsLogId = null
+  const logId = pendingExitFsLogId ?? loadPendingExitFs()
+  if (logId == null || !active.value) return
+  const durationMs = exitFsAt > 0 ? Math.max(0, Date.now() - exitFsAt) : 0
+  savePendingExitFs(null)
   try {
     const res = await reportContestScreenSwitch(props.contestId, { logId, durationMs })
     count.value = res.totalCount
@@ -138,6 +161,7 @@ async function reportReturn() {
   if (pendingLogId == null || !active.value) return
   const logId = pendingLogId
   const durationMs = Math.max(0, Date.now() - leftAt)
+  leftAt = 0
   pendingLogId = null
   try {
     const res = await reportContestScreenSwitch(props.contestId, { logId, durationMs })
@@ -156,6 +180,7 @@ function scheduleLeave(eventType: 'hidden' | 'blur') {
     if (!active.value) return
     if (document.visibilityState === 'visible' && document.hasFocus()) return
     if (lastOtherTabVisibleAt >= hiddenAt - 200 && Date.now() - lastOtherTabVisibleAt <= 2000) return
+    leftAt = hiddenAt
     void reportLeave(eventType)
   }, 1500)
 }

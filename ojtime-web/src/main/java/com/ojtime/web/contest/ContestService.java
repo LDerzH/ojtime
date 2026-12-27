@@ -351,6 +351,7 @@ public class ContestService {
         vo.setAllowCopyPaste(contest.getAllowCopyPaste() == null || Boolean.TRUE.equals(contest.getAllowCopyPaste()));
         vo.setAllowedLanguages(contest.getAllowedLanguages());
         vo.setShowRanking(contest.getShowRanking() == null || Boolean.TRUE.equals(contest.getShowRanking()));
+        vo.setServerTime(OffsetDateTime.now());
         vo.setClazzId(contest.getClazzId());
         vo.setClazzName(clazzNameOf(contest.getClazzId()));
         List<Clazz> detailClasses = clazzMapper.selectInDisplayOrder(clazzIdsOf(contest.getId(), contest.getClazzId()));

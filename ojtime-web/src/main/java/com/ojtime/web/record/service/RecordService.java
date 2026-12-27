@@ -706,24 +706,22 @@ public class RecordService {
             }
             vo.getItems().add(item);
         }
-        // 阶段180+：OI 进行中盲测——非 staff 时屏蔽参赛记录的状态/得分
-        maskOiRunningList(vo, privileged);
+        // 阶段180+：OI 进行中盲测 / 赛中隐藏榜单 / 封榜——非 staff 时屏蔽对应提交结果
+        maskOiRunningList(vo, privileged, cu.id());
         return vo;
     }
 
     /**
-     * OI 进行中「盲测」保护（列表）：非 staff 用户查看提交列表时，
-     * <b>逐条按记录自身的 contestId</b> 判定——若该记录属于「OI 赛制且未结束」的比赛，
-     * 则屏蔽其 status/score（前端渲染为「未知」）。
+     * OI 进行中「盲测」保护 & 赛中隐藏榜单/封榜保护（列表）。
      *
-     * <p>按记录自身 contestId 判定而不依赖筛选参数，保证从任意入口
-     * （/records、/records?pid=、/records?cid=）看到的口径一致，不漏屏蔽。</p>
+     * <p>1) OI 赛制进行中：对所有非 staff 用户（含本人）屏蔽 status/score/time/memory；
+     * 2) 赛中隐藏榜单（show_ranking=false）或处于封榜窗口（lockAt <= now < endAt）：
+     *    对非 staff 用户查看<b>他人</b>的比赛提交时屏蔽结果，防止通过 /api/records 绕过榜单限制。</p>
      */
-    private void maskOiRunningList(RecordPageVO vo, boolean privileged) {
+    private void maskOiRunningList(RecordPageVO vo, boolean privileged, Long viewerUserId) {
         if (privileged) {
             return;
         }
-        // 收集本页出现的 contestId
         List<Long> cids = vo.getItems().stream()
                 .map(RecordListItemVO::getContestId)
                 .filter(Objects::nonNull)
@@ -734,25 +732,42 @@ public class RecordService {
         }
         OffsetDateTime now = OffsetDateTime.now();
         Set<Long> blindCids = new HashSet<>();
+        Set<Long> hiddenOtherCids = new HashSet<>();
         for (Long cid : cids) {
             Contest contest = contestService.findByIdOrNull(cid);
-            if (contest == null || !"OI".equalsIgnoreCase(contest.getRule())) {
+            if (contest == null) {
                 continue;
             }
-            // endAt 为空视为未结束（仍进行中）
-            if (contest.getEndAt() == null || now.isBefore(contest.getEndAt())) {
+            boolean started = contest.getBeginAt() == null || !now.isBefore(contest.getBeginAt());
+            boolean notEnded = contest.getEndAt() == null || now.isBefore(contest.getEndAt());
+            if (!notEnded) {
+                continue;
+            }
+            if ("OI".equalsIgnoreCase(contest.getRule())) {
                 blindCids.add(cid);
             }
+            if (started) {
+                boolean hideRanking = Boolean.FALSE.equals(contest.getShowRanking());
+                boolean frozen = contest.getLockAt() != null && !now.isBefore(contest.getLockAt());
+                if (hideRanking || frozen) {
+                    hiddenOtherCids.add(cid);
+                }
+            }
         }
-        if (blindCids.isEmpty()) {
+        if (blindCids.isEmpty() && hiddenOtherCids.isEmpty()) {
             return;
         }
         for (RecordListItemVO item : vo.getItems()) {
-            if (item.getContestId() != null && blindCids.contains(item.getContestId())) {
-                // status 置 null + blind=true：前端渲染为「未知」（区别于「未提交」）
+            Long cid = item.getContestId();
+            if (cid == null) {
+                continue;
+            }
+            boolean maskSelfOrOther = blindCids.contains(cid);
+            boolean maskOther = hiddenOtherCids.contains(cid)
+                    && (viewerUserId == null || !viewerUserId.equals(item.getUserId()));
+            if (maskSelfOrOther || maskOther) {
                 item.setStatus(null);
                 item.setScore(null);
-                // 耗时/内存也属于判题结果（可被推断程序性能），一并屏蔽
                 item.setTimeMs(null);
                 item.setMemoryKb(null);
                 item.setBlind(true);

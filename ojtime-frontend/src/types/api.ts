@@ -700,6 +700,8 @@ export interface ContestDetailVO {
   allowedLanguages?: string | null
   /** 比赛进行中是否开放榜单（默认 true） */
   showRanking?: boolean
+  /** 服务端当前时间（用于消除客户端时钟漂移） */
+  serverTime?: string
   ownerId: number
   ownerUsername: string
   clazzId: number | null

@@ -64,6 +64,9 @@ public class ContestDetailVO {
     /** 比赛进行中是否开放榜单。 */
     private Boolean showRanking;
 
+    /** 服务端当前时间（用于前端校准本地时钟漂移）。 */
+    private OffsetDateTime serverTime;
+
     private Long ownerId;
 
     private String ownerUsername;

@@ -2,8 +2,12 @@ package com.ojtime.web.contest;
 
 import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
+import com.ojtime.web.auth.perm.PermKeys;
+import com.ojtime.web.auth.perm.PermissionService;
+import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.contest.entity.Contest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -35,6 +39,13 @@ public class ContestScreenSwitchService {
     public ReportResult report(Long contestId, ReportRequest req) {
         CurrentUser user = AuthUtils.requireUser();
         Contest contest = contestValidator.requireContest(contestId);
+        if (!contestValidator.isVisibleTo(contest, user)) {
+            throw new ResourceNotFoundException("比赛不存在: id=" + contestId);
+        }
+        boolean staff = PermissionService.viewStaff(user, PermKeys.CONTEST_VIEW_STAFF);
+        if (!staff && !contestValidator.isEligible(contest, user.id())) {
+            throw new AccessDeniedException("非本场比赛参赛选手，无法上报监控事件");
+        }
         String eventType = req == null || req.eventType() == null ? "hidden" : req.eventType().trim();
         if (!VALID_EVENTS.contains(eventType)) {
             eventType = "hidden";
@@ -51,13 +62,13 @@ public class ContestScreenSwitchService {
 
         Long logId = req == null ? null : req.logId();
         if (logId != null && logId > 0) {
-            Integer rawDur = req.durationMs();
-            int durationMs = rawDur == null ? 0 : Math.max(0, Math.min(MAX_DURATION_MS, rawDur));
+            // 仅允许闭合一次，且离屏时长由服务端按 now() - left_at 计算，防止客户端篡改
             jdbc.update("""
                     UPDATE contest_screen_switch_log
-                    SET returned_at = now(), duration_ms = ?
-                    WHERE id = ? AND contest_id = ? AND user_id = ?
-                    """, durationMs, logId, contestId, user.id());
+                    SET returned_at = now(),
+                        duration_ms = LEAST(?, GREATEST(0, (EXTRACT(EPOCH FROM (now() - left_at)) * 1000)::int))
+                    WHERE id = ? AND contest_id = ? AND user_id = ? AND returned_at IS NULL
+                    """, MAX_DURATION_MS, logId, contestId, user.id());
             int total = countUser(contestId, user.id());
             return new ReportResult(logId, total, limit);
         }
@@ -90,6 +101,9 @@ public class ContestScreenSwitchService {
     public MyStatus myStatus(Long contestId) {
         CurrentUser user = AuthUtils.requireUser();
         Contest contest = contestValidator.requireContest(contestId);
+        if (!contestValidator.isVisibleTo(contest, user)) {
+            throw new ResourceNotFoundException("比赛不存在: id=" + contestId);
+        }
         int limit = contest.getScreenSwitchLimit() == null ? 3 : contest.getScreenSwitchLimit();
         return new MyStatus(countUser(contestId, user.id()), limit);
     }
@@ -105,6 +119,8 @@ public class ContestScreenSwitchService {
                        u.username,
                        COALESCE(u.realname, '') AS realname,
                        COUNT(*)::int AS switch_count,
+                       COUNT(*) FILTER (WHERE l.event_type <> 'paste')::int AS switch_only_count,
+                       COUNT(*) FILTER (WHERE l.event_type = 'paste')::int AS paste_count,
                        COALESCE(SUM(COALESCE(l.duration_ms, 0)), 0)::bigint AS total_duration_ms,
                        MAX(l.created_at) AS last_at
                 FROM contest_screen_switch_log l
@@ -120,6 +136,8 @@ public class ContestScreenSwitchService {
                     rs.getString("username"),
                     rs.getString("realname"),
                     count,
+                    rs.getInt("switch_only_count"),
+                    rs.getInt("paste_count"),
                     rs.getLong("total_duration_ms"),
                     rs.getObject("last_at", OffsetDateTime.class),
                     flagged
@@ -200,6 +218,7 @@ public class ContestScreenSwitchService {
     public record ReportResult(Long logId, int totalCount, int limit) {}
     public record MyStatus(int totalCount, int limit) {}
     public record UserSummary(long userId, String username, String realname, int count,
+                              int switchCount, int pasteCount,
                               long totalDurationMs, OffsetDateTime lastAt, boolean flagged) {}
     public record LogItem(long id, long userId, String username, String realname,
                           String problemPid, String eventType, OffsetDateTime leftAt,
