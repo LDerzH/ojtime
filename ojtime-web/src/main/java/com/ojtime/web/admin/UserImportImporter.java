@@ -251,11 +251,10 @@ public class UserImportImporter {
         if (r.clazz != null && r.clazz.length() > MAX_CLAZZ_LEN) {
             return "班级长度超过 " + MAX_CLAZZ_LEN;
         }
-        if (r.cultureClass != null) {
-            String cc = r.cultureClass.strip();
-            if (cc.length() > 32 || cc.codePoints().anyMatch(Character::isISOControl)) {
-                return "文化课班级最多 32 字，且不能包含控制字符";
-            }
+        try {
+            AccountValidator.normalizeCultureClass(r.cultureClass);
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
         }
         return null;
     }

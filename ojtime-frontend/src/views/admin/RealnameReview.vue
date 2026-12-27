@@ -106,6 +106,7 @@ const approving = ref(false)
 const approveTarget = ref<RealnamePendingItemVO | null>(null)
 const approveForm = reactive({
   realname: '',
+  cultureClass: '',
   gradeId: undefined as number | undefined,
   clazzId: undefined as number | undefined,
 })
@@ -113,6 +114,7 @@ const approveForm = reactive({
 function openApprove(row: RealnamePendingItemVO) {
   approveTarget.value = row
   approveForm.realname = row.realname ?? ''
+  approveForm.cultureClass = row.cultureClass ?? ''
   approveForm.gradeId = row.gradeId ?? undefined
   approveForm.clazzId = row.clazzId ?? undefined
   approveVisible.value = true
@@ -129,6 +131,7 @@ async function confirmApprove() {
   try {
     await approveRealname(target.userId, {
       realname: approveForm.realname.trim(),
+      cultureClass: approveForm.cultureClass.trim(),
       gradeId: approveForm.gradeId,
       clazzId: approveForm.clazzId,
     })
@@ -266,7 +269,7 @@ onMounted(() => {
             <div class="filter-bar">
               <el-input
                 v-model="state.kw"
-                placeholder="搜索用户名 / 姓名"
+                placeholder="搜索用户名 / 姓名 / 文化课班级"
                 clearable
                 class="filter-keyword"
                 @keyup.enter="handleSearch"
@@ -287,7 +290,7 @@ onMounted(() => {
             <el-table-column label="年级" min-width="110">
               <template #default="{ row }">{{ row.gradeName || '-' }}</template>
             </el-table-column>
-            <el-table-column label="班级" min-width="140">
+            <el-table-column label="教学班" min-width="140">
               <template #default="{ row }">{{ row.clazzName || '未分班' }}</template>
             </el-table-column>
             <el-table-column label="文化课班级" min-width="120" show-overflow-tooltip>
@@ -406,8 +409,8 @@ onMounted(() => {
             <el-option v-for="g in grades" :key="g.id" :label="g.name" :value="g.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="班级">
-          <el-select v-model="approveForm.clazzId" placeholder="选择班级（可选）" clearable class="w-full">
+        <el-form-item label="教学班">
+          <el-select v-model="approveForm.clazzId" placeholder="选择教学班（可选）" clearable class="w-full">
             <el-option
               v-for="c in classesOfGrade(approveForm.gradeId)"
               :key="c.id"
@@ -415,6 +418,9 @@ onMounted(() => {
               :value="c.id"
             />
           </el-select>
+        </el-form-item>
+        <el-form-item label="文化课班级">
+          <el-input v-model="approveForm.cultureClass" placeholder="如 高一3班（可选）" maxlength="32" />
         </el-form-item>
       </el-form>
       <template #footer>

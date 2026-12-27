@@ -351,12 +351,20 @@ public class GradePromotionService {
         List<Long> gradIds = c.graduateIds;
         if (gradIds != null && !gradIds.isEmpty()) {
             updateUserGrade(gradIds, null, null);
+            List<Long> studentGradIds = new ArrayList<>();
             for (Long uid : gradIds) {
-                // 仅学生毕业清班；教师/管理员（可多班）班级保留（阶段98 口径）。
+                // 仅学生毕业清班与文化课班级；教师/管理员（可多班）班级保留（阶段98 口径）。
                 if (c.staffIds.contains(uid)) {
                     continue;
                 }
                 clazzService.reassignStudentClazz(uid, null);
+                studentGradIds.add(uid);
+            }
+            for (int i = 0; i < studentGradIds.size(); i += BATCH) {
+                List<Long> chunk = studentGradIds.subList(i, Math.min(studentGradIds.size(), i + BATCH));
+                userMapper.update(null, new LambdaUpdateWrapper<User>()
+                        .in(User::getId, chunk)
+                        .set(User::getCultureClass, null));
             }
         }
 

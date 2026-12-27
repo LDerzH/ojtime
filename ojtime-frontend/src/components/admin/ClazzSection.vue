@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import UserName from '@/components/UserName.vue'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { Delete, Edit, Plus, Refresh, Search, User } from '@element-plus/icons-vue'
@@ -16,6 +16,7 @@ import {
   updateClazz,
   updateClazzFeatures,
   updateClazzMemberCultureClass,
+  batchUpdateClazzMemberCultureClasses,
 } from '@/api/clazz'
 import ClazzGroupDialog from './ClazzGroupDialog.vue'
 import { listEnabledGrades } from '@/api/grade'
@@ -282,14 +283,33 @@ const addingMembers = ref(false)
 /** 加教师/管理员（须持身份标识点） */
 const addTeacherIdsText = ref('')
 const addingTeachers = ref(false)
+/** 成员弹窗搜索筛选 */
+const memberSearch = ref('')
+const filteredMembers = computed(() => {
+  const kw = memberSearch.value.trim().toLowerCase()
+  if (!kw) return members.value
+  return members.value.filter((m) =>
+    [m.username, m.realname, m.cultureClass].some((v) => v?.toLowerCase().includes(kw)),
+  )
+})
+
 /** 行内编辑成员文化课班级 */
 const editingCultureUserId = ref<number | null>(null)
 const cultureClassDraft = ref('')
 const savingCultureUserId = ref<number | null>(null)
+const cultureInputRef = ref<{ focus?: () => void } | null>(null)
+
+function focusCultureInput() {
+  void nextTick(() => {
+    cultureInputRef.value?.focus?.()
+  })
+}
 
 function startEditCultureClass(member: ClazzMemberVO) {
+  if (member.teacher) return
   editingCultureUserId.value = member.userId
   cultureClassDraft.value = member.cultureClass ?? ''
+  focusCultureInput()
 }
 
 function cancelEditCultureClass() {
@@ -297,7 +317,7 @@ function cancelEditCultureClass() {
   cultureClassDraft.value = ''
 }
 
-async function saveMemberCultureClass(member: ClazzMemberVO) {
+async function saveMemberCultureClass(member: ClazzMemberVO, advance = false) {
   if (memberClazzId.value == null || savingCultureUserId.value === member.userId) return
   savingCultureUserId.value = member.userId
   try {
@@ -308,11 +328,81 @@ async function saveMemberCultureClass(member: ClazzMemberVO) {
     )
     member.cultureClass = res.cultureClass ?? null
     ElMessage.success('已更新文化课班级')
+    if (advance) {
+      const list = filteredMembers.value
+      const idx = list.findIndex((m) => m.userId === member.userId)
+      const nextStudent = list.slice(idx + 1).find((m) => !m.teacher)
+      if (nextStudent) {
+        startEditCultureClass(nextStudent)
+        return
+      }
+    }
     cancelEditCultureClass()
   } catch {
     // 错误提示由 request 拦截器统一弹出
   } finally {
     savingCultureUserId.value = null
+  }
+}
+
+/** 批量设置文化课班级弹窗 */
+const batchCultureVisible = ref(false)
+const batchCultureText = ref('')
+const batchCultureSaving = ref(false)
+const batchCultureSkipped = ref<string[]>([])
+
+function openBatchCulture() {
+  batchCultureText.value = ''
+  batchCultureSkipped.value = []
+  batchCultureVisible.value = true
+}
+
+async function submitBatchCulture() {
+  if (memberClazzId.value == null || batchCultureSaving.value) return
+  const lines = batchCultureText.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  if (!lines.length) {
+    ElMessage.warning('请粘贴至少一行「用户名/姓名 文化课班级」')
+    return
+  }
+  const items: Array<{ key: string; cultureClass: string }> = []
+  const localSkipped: string[] = []
+  for (const line of lines) {
+    const parts = line.split(/[\t,，]+/).map((p) => p.trim()).filter(Boolean)
+    let key = ''
+    let cultureClass = ''
+    if (parts.length >= 2) {
+      key = parts[0]
+      cultureClass = parts.slice(1).join(' ')
+    } else {
+      const m = line.match(/^(\S+)\s+(.+)$/)
+      if (m) {
+        key = m[1].trim()
+        cultureClass = m[2].trim()
+      } else {
+        localSkipped.push(`${line}：格式无效，请用空格/逗号/Tab 分隔`)
+        continue
+      }
+    }
+    items.push({ key, cultureClass })
+  }
+  if (!items.length) {
+    batchCultureSkipped.value = localSkipped
+    ElMessage.warning('没有可提交的有效行')
+    return
+  }
+  batchCultureSaving.value = true
+  try {
+    const res = await batchUpdateClazzMemberCultureClasses(memberClazzId.value, items)
+    batchCultureSkipped.value = [...localSkipped, ...res.skipped]
+    ElMessage.success(`已更新 ${res.updated} 名学生${batchCultureSkipped.value.length ? `，跳过 ${batchCultureSkipped.value.length} 条` : ''}`)
+    await loadMembers()
+    if (!batchCultureSkipped.value.length) {
+      batchCultureVisible.value = false
+    }
+  } catch {
+    // 错误提示由 request 拦截器统一弹出
+  } finally {
+    batchCultureSaving.value = false
   }
 }
 
@@ -341,6 +431,7 @@ async function openMembers(row: ClazzListItemVO) {
   memberCampusId.value = row.campusId ?? null
   addIdsText.value = ''
   addTeacherIdsText.value = ''
+  memberSearch.value = ''
   cancelEditCultureClass()
   memberDialogVisible.value = true
   await loadMembers()
@@ -573,7 +664,10 @@ onMounted(() => {
     <!-- 成员管理 dialog -->
     <el-dialog v-model="memberDialogVisible" title="成员管理" width="780px" destroy-on-close>
       <div v-if="canManageMembers" class="add-blocks">
-        <el-button :disabled="memberLoading" @click="groupDialogVisible = true">小组管理</el-button>
+        <div class="member-actions">
+          <el-button :disabled="memberLoading" @click="groupDialogVisible = true">小组管理</el-button>
+          <el-button :disabled="memberLoading" type="primary" plain @click="openBatchCulture">批量设置文化课班级</el-button>
+        </div>
         <div class="add-row">
           <el-input
             v-model="addIdsText"
@@ -598,7 +692,15 @@ onMounted(() => {
         </div>
       </div>
 
-      <el-table v-loading="memberLoading" :data="members" size="small" class="member-table">
+      <el-input
+        v-model="memberSearch"
+        :prefix-icon="Search"
+        clearable
+        size="small"
+        placeholder="搜索用户名 / 姓名 / 文化课班级"
+        class="member-search"
+      />
+      <el-table v-loading="memberLoading" :data="filteredMembers" size="small" class="member-table">
         <el-table-column prop="userId" label="ID" width="80" />
         <el-table-column prop="username" label="用户名" min-width="130">
           <template #default="{ row }"><UserName :user-id="row.userId" :name="row.username" fallback="—" plain /></template>
@@ -607,16 +709,18 @@ onMounted(() => {
           <template #default="{ row }"><UserName :user-id="row.userId" :name="row.realname || '-'" plain /></template>
         </el-table-column>
         <!-- @vue-generic {ClazzMemberVO} -->
-        <el-table-column label="文化课班级" min-width="170">
+        <el-table-column label="文化课班级" prop="cultureClass" sortable min-width="170">
           <template #default="{ row }">
-            <template v-if="canManageMembers && editingCultureUserId === row.userId">
+            <span v-if="row.teacher" class="desc">—</span>
+            <template v-else-if="canManageMembers && editingCultureUserId === row.userId">
               <div class="culture-edit">
                 <el-input
+                  ref="cultureInputRef"
                   v-model="cultureClassDraft"
                   size="small"
                   maxlength="32"
-                  placeholder="如 高一3班"
-                  @keyup.enter="saveMemberCultureClass(row)"
+                  placeholder="回车保存下一位"
+                  @keyup.enter="saveMemberCultureClass(row, true)"
                   @keyup.esc="cancelEditCultureClass"
                 />
                 <el-button
@@ -624,7 +728,7 @@ onMounted(() => {
                   type="primary"
                   text
                   :loading="savingCultureUserId === row.userId"
-                  @click="saveMemberCultureClass(row)"
+                  @click="saveMemberCultureClass(row, false)"
                 >
                   保存
                 </el-button>
@@ -673,6 +777,33 @@ onMounted(() => {
 
     <ClazzGroupDialog v-if="groupDialogVisible && memberClazzId != null" :clazz-id="memberClazzId"
       :members="members" @close="groupDialogVisible = false" />
+
+    <el-dialog v-model="batchCultureVisible" title="批量设置文化课班级" width="520px" destroy-on-close>
+      <p class="desc" style="margin: 0 0 8px">
+        每行一条，格式：<code>用户名/姓名 文化课班级</code>（支持空格、逗号或 Tab 分隔；重名学生请用用户名或 ID）。
+      </p>
+      <el-input
+        v-model="batchCultureText"
+        type="textarea"
+        :rows="8"
+        placeholder="zhangsan 高一3班&#10;李四,高一5班"
+      />
+      <el-alert
+        v-if="batchCultureSkipped.length"
+        type="warning"
+        :closable="false"
+        style="margin-top: 10px"
+        :title="`以下 ${batchCultureSkipped.length} 条未更新`"
+      >
+        <ul class="skipped-list">
+          <li v-for="(msg, i) in batchCultureSkipped" :key="i">{{ msg }}</li>
+        </ul>
+      </el-alert>
+      <template #footer>
+        <el-button @click="batchCultureVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="batchCultureSaving" @click="submitBatchCulture">批量保存</el-button>
+      </template>
+    </el-dialog>
 
     <!-- 2026-11-18 plan 未上线，上课勾选弹窗摘除（后端部署齐后恢复）
     <TaughtCheckDialog
@@ -763,6 +894,22 @@ onMounted(() => {
   font-size: 12px;
   color: #909399;
   line-height: 1.5;
+}
+
+.member-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.member-search {
+  margin-bottom: 10px;
+}
+
+.skipped-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
 }
 
 .culture-edit {

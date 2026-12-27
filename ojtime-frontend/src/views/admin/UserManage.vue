@@ -333,7 +333,10 @@ async function saveEdit(row: AdminUserVO) {
   savingId.value = row.id
   try {
     const payload: AdminUserUpdateRequest = {
-      realname: editForm.realname, cultureClass: editForm.cultureClass.trim(), gradeId: editForm.gradeId, status: editForm.status,
+      realname: editForm.realname, gradeId: editForm.gradeId, status: editForm.status,
+    }
+    if (!row.isStaff) {
+      payload.cultureClass = editForm.cultureClass.trim()
     }
     // 多校区 R7：改了校区 → 一并提交校区 + 是否同时清空年级/班级
     if (campusDirty.value && editForm.campusId != null) {
@@ -589,7 +592,7 @@ watch(() => route.query, load, { deep: true })
             <span v-else>{{ row.grade || gradeNameOf(row.gradeId) || '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="班级" min-width="100">
+        <el-table-column label="教学班" min-width="100">
           <template #default="{ row }">
             <template v-if="editingId === row.id">
               <el-select
@@ -611,7 +614,10 @@ watch(() => route.query, load, { deep: true })
         </el-table-column>
         <el-table-column label="文化课班级" min-width="110" show-overflow-tooltip>
           <template #default="{ row }">
-            <el-input v-if="editingId === row.id" v-model="editForm.cultureClass" size="small" maxlength="32" placeholder="如 高一3班" />
+            <template v-if="editingId === row.id">
+              <el-input v-if="!row.isStaff" v-model="editForm.cultureClass" size="small" maxlength="32" placeholder="如 高一3班" />
+              <span v-else class="muted">-</span>
+            </template>
             <template v-else>
               <span v-if="row.cultureClass">{{ row.cultureClass }}</span>
               <span v-else class="muted">-</span>
@@ -750,7 +756,7 @@ watch(() => route.query, load, { deep: true })
             <div class="ud-row"><span class="ud-k">真实姓名</span><span class="ud-v"><UserName :user-id="detail.id" :name="detail.realname" fallback="—" plain /></span></div>
             <div class="ud-row"><span class="ud-k">实名状态</span><span class="ud-v">{{ detail.realnameStatusLabel }}</span></div>
             <div class="ud-row"><span class="ud-k">年级</span><span class="ud-v">{{ detail.grade || '—' }}</span></div>
-            <div class="ud-row"><span class="ud-k">班级</span><span class="ud-v">{{ detail.clazzNames.length ? detail.clazzNames.join('、') : '—' }}</span></div>
+            <div class="ud-row"><span class="ud-k">教学班</span><span class="ud-v">{{ detail.clazzNames.length ? detail.clazzNames.join('、') : '—' }}</span></div>
             <div class="ud-row"><span class="ud-k">文化课班级</span><span class="ud-v">{{ detail.cultureClass || '—' }}</span></div>
             <div class="ud-row"><span class="ud-k">角色</span><span class="ud-v">
               <template v-if="detail.roles.length"><el-tag v-for="r in detail.roles" :key="r" size="small" effect="plain" style="margin-right:4px">{{ r }}</el-tag></template>
@@ -802,7 +808,7 @@ watch(() => route.query, load, { deep: true })
               <el-option v-for="g in gradeDict" :key="g.id" :label="g.name" :value="g.id" />
             </el-select>
           </el-form-item>
-          <el-form-item label="班级">
+          <el-form-item label="教学班">
             <el-select v-model="realnameForm.clazzId" placeholder="可选" filterable clearable style="width: 100%">
               <el-option
                 v-for="c in realnameClazzOptions" :key="c.id" :label="c.name" :value="c.id"

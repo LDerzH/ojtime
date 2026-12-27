@@ -30,6 +30,7 @@ public final class AccountValidator {
 
     public static final int USERNAME_MIN = 3;
     public static final int USERNAME_MAX = 32;
+    public static final int CULTURE_CLASS_MAX = 32;
 
     /**
      * 禁止使用的用户名（145，<b>大小写不敏感</b>）：系统保留名 / 易混淆名。
@@ -105,5 +106,19 @@ public final class AccountValidator {
             throw new IllegalArgumentException("邮箱格式不正确");
         }
         return e.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * 规范化并校验文化课班级（行政班，自由文本，≤32 字，禁止控制字符；空白 → {@code null}）。
+     */
+    public static String normalizeCultureClass(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.strip();
+        if (trimmed.length() > CULTURE_CLASS_MAX || trimmed.codePoints().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("文化课班级最多 " + CULTURE_CLASS_MAX + " 字，且不能包含控制字符");
+        }
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

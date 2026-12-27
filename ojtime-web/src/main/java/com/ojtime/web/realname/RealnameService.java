@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ojtime.web.audit.Audit;
 import com.ojtime.web.moderation.AccountReviewHistory;
 import com.ojtime.web.audit.AuditContext;
+import com.ojtime.web.auth.AccountValidator;
 import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.UnauthorizedException;
@@ -196,7 +197,7 @@ public class RealnameService {
                 .set(User::getRealnameReviewAt, null)
                 .set(User::getRealnameRejectReason, null);
         if (req.getCultureClass() != null) {
-            submitUw.set(User::getCultureClass, normalizeCultureClass(req.getCultureClass()));
+            submitUw.set(User::getCultureClass, AccountValidator.normalizeCultureClass(req.getCultureClass()));
         }
         if (u.getCampusId() == null && userCampusId != null) {
             submitUw.set(User::getCampusId, userCampusId);
@@ -246,7 +247,8 @@ public class RealnameService {
         if (keyword != null && !keyword.isBlank()) {
             String kw = keyword.trim();
             qw.and(w -> w.apply("lower(username) LIKE lower({0})", "%" + kw + "%")
-                    .or().apply("lower(realname) LIKE lower({0})", "%" + kw + "%"));
+                    .or().apply("lower(realname) LIKE lower({0})", "%" + kw + "%")
+                    .or().apply("lower(culture_class) LIKE lower({0})", "%" + kw + "%"));
         }
         qw.orderByAsc(User::getRealnameSubmitAt).orderByAsc(User::getId);
 
@@ -292,6 +294,9 @@ public class RealnameService {
         LambdaUpdateWrapper<User> uw = new LambdaUpdateWrapper<User>().eq(User::getId, userId);
         if (req != null && req.getRealname() != null) {
             uw.set(User::getRealname, normalizeRealname(req.getRealname(), true));
+        }
+        if (req != null && req.getCultureClass() != null) {
+            uw.set(User::getCultureClass, AccountValidator.normalizeCultureClass(req.getCultureClass()));
         }
         Long gradeId = u.getGradeId();
         if (req != null && req.getGradeId() != null) {
@@ -523,7 +528,7 @@ public class RealnameService {
                 .eq(User::getId, userId)
                 .set(u.getCampusId() == null && campusId != null, User::getCampusId, campusId)
                 .set(User::getRealname, realname)
-                .set(req.getCultureClass() != null, User::getCultureClass, normalizeCultureClass(req.getCultureClass()))
+                .set(req.getCultureClass() != null, User::getCultureClass, AccountValidator.normalizeCultureClass(req.getCultureClass()))
                 .set(User::getGradeId, gradeId)
                 .set(User::getRealnameStatus, RealnameStatus.APPROVED)
                 .set(User::getRealnameSubmitAt, OffsetDateTime.now())
@@ -696,15 +701,6 @@ public class RealnameService {
             }
         }
         return null;
-    }
-
-    private static String normalizeCultureClass(String value) {
-        if (value == null) return null;
-        String trimmed = value.strip();
-        if (trimmed.length() > 32 || trimmed.codePoints().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("文化课班级最多 32 字，且不能包含控制字符");
-        }
-        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private Long validateClazz(Long clazzId) {

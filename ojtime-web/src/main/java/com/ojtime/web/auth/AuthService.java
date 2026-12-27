@@ -477,13 +477,10 @@ public class AuthService {
     @Transactional
     public UserInfoVO updateCultureClass(String input) {
         CurrentUser cu = AuthUtils.requireUser();
-        String cc = input == null ? "" : input.strip();
-        if (cc.length() > 32 || cc.codePoints().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("文化课班级最多 32 字，且不能包含控制字符");
-        }
+        String cc = AccountValidator.normalizeCultureClass(input);
         userMapper.update(null, new LambdaUpdateWrapper<User>()
                 .eq(User::getId, cu.id())
-                .set(User::getCultureClass, cc.isEmpty() ? null : cc));
+                .set(User::getCultureClass, cc));
         User fresh = userMapper.selectById(cu.id());
         if (fresh == null) throw new UnauthorizedException("用户不存在");
         return toVO(fresh);

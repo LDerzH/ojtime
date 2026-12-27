@@ -153,7 +153,7 @@ defineExpose({ open })
         </el-select>
         <div class="form-hint">姓名非空且已选年级时，该用户视为「已实名」；年级需先在年级字典中维护</div>
       </el-form-item>
-      <el-form-item label="班级">
+      <el-form-item label="教学班">
         <el-input v-model="form.clazz" placeholder="选填，需与已有教学班名称一致" />
       </el-form-item>
       <el-form-item label="文化课班级">

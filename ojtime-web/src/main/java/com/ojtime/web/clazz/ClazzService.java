@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ojtime.web.audit.Audit;
 import com.ojtime.web.audit.AuditContext;
+import com.ojtime.web.auth.AccountValidator;
 import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
@@ -246,7 +247,7 @@ public class ClazzService {
             mvo.setUsername(u.getUsername());
             // 阶段55：非 staff 查看者看不到他人真名（本人恒可见）
             mvo.setRealname(realnameMasker.mask(u.getRealname(), u.getId(), cu));
-            mvo.setCultureClass(u.getCultureClass());
+            mvo.setCultureClass(privileged || u.getId().equals(cu.id()) ? u.getCultureClass() : null);
             // 阶段68：按身份权限点判定教师/助教，不再读 clazz_member.role
             mvo.setTeacher(staffIds.contains(u.getId()));
             mvo.setJoinedAt(m.getJoinedAt());
@@ -418,6 +419,8 @@ public class ClazzService {
     }
 
     public record CultureClassVO(String cultureClass) {}
+    public record BatchCultureClassItem(Long userId, String key, String cultureClass) {}
+    public record BatchCultureClassResultVO(int updated, List<String> skipped) {}
 
     /** 更新本班成员的文化课班级（教师/管理员可编辑自己班或本校区/全校）。 */
     @Audit(action = "clazz.member.culture_class", targetType = "clazz", idArg = 0)
@@ -433,15 +436,118 @@ public class ClazzService {
         if (cnt == null || cnt == 0) {
             throw new ResourceNotFoundException("该用户不是本班成员");
         }
-        String normalized = rawCultureClass == null ? "" : rawCultureClass.strip();
-        if (normalized.length() > 32 || normalized.codePoints().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("文化课班级最多 32 字，且不能包含控制字符");
+        if (userRoleService.staffUserIds().contains(userId)) {
+            throw new IllegalArgumentException("教师/管理员无需设置文化课班级");
         }
-        String value = normalized.isEmpty() ? null : normalized;
+        String value = AccountValidator.normalizeCultureClass(rawCultureClass);
+        User target = userMapper.selectById(userId);
+        AuditContext.put("targetUserId", userId);
+        AuditContext.put("beforeCultureClass", target == null ? null : target.getCultureClass());
+        AuditContext.put("afterCultureClass", value);
         userMapper.update(null, new LambdaUpdateWrapper<User>()
                 .eq(User::getId, userId)
                 .set(User::getCultureClass, value));
         return new CultureClassVO(value);
+    }
+
+    /** 批量更新本班学生的文化课班级（支持按用户 ID、用户名或唯一真实姓名匹配）。 */
+    @Audit(action = "clazz.member.culture_class.batch", targetType = "clazz", idArg = 0)
+    @Transactional
+    public BatchCultureClassResultVO batchUpdateMemberCultureClasses(Long id, List<BatchCultureClassItem> items) {
+        CurrentUser cu = PermissionService.require(PermKeys.CLAZZ_MEMBER, "无权限管理班级成员");
+        Clazz clazz = requireClazz(id);
+        assertCanWrite(clazz, cu);
+        if (items == null || items.isEmpty()) {
+            return new BatchCultureClassResultVO(0, List.of());
+        }
+        Set<Long> staffIds = userRoleService.staffUserIds();
+        List<ClazzMember> members = clazzMemberMapper.selectList(
+                new LambdaQueryWrapper<ClazzMember>().eq(ClazzMember::getClazzId, id));
+        java.util.Map<Long, User> byId = new java.util.LinkedHashMap<>();
+        java.util.Map<String, User> byUsername = new java.util.HashMap<>();
+        java.util.Map<String, User> byRealname = new java.util.HashMap<>();
+        Set<String> ambiguousRealnames = new java.util.HashSet<>();
+        for (ClazzMember m : members) {
+            if (staffIds.contains(m.getUserId())) {
+                continue;
+            }
+            User u = userMapper.selectById(m.getUserId());
+            if (u == null) {
+                continue;
+            }
+            byId.put(u.getId(), u);
+            if (u.getUsername() != null && !u.getUsername().isBlank()) {
+                byUsername.put(u.getUsername().toLowerCase(java.util.Locale.ROOT), u);
+            }
+            if (u.getRealname() != null && !u.getRealname().isBlank()) {
+                String rn = u.getRealname().strip();
+                if (byRealname.containsKey(rn)) {
+                    ambiguousRealnames.add(rn);
+                } else {
+                    byRealname.put(rn, u);
+                }
+            }
+        }
+        int updated = 0;
+        List<String> skipped = new ArrayList<>();
+        for (BatchCultureClassItem item : items) {
+            if (item == null) continue;
+            String label = item.userId() != null ? String.valueOf(item.userId())
+                    : (item.key() == null ? "" : item.key().strip());
+            String value;
+            try {
+                value = AccountValidator.normalizeCultureClass(item.cultureClass());
+            } catch (IllegalArgumentException e) {
+                skipped.add((label.isEmpty() ? "空行" : label) + "：" + e.getMessage());
+                continue;
+            }
+            User target = null;
+            if (item.userId() != null) {
+                if (staffIds.contains(item.userId())) {
+                    skipped.add(label + "：教师/管理员无需设置文化课班级");
+                    continue;
+                }
+                target = byId.get(item.userId());
+            } else {
+                String key = item.key() == null ? "" : item.key().strip();
+                if (key.isEmpty()) {
+                    skipped.add("缺少用户名或姓名");
+                    continue;
+                }
+                target = byUsername.get(key.toLowerCase(java.util.Locale.ROOT));
+                if (target == null) {
+                    if (ambiguousRealnames.contains(key)) {
+                        skipped.add(key + "：本班存在重名学生，请改用用户名或用户 ID");
+                        continue;
+                    }
+                    target = byRealname.get(key);
+                }
+                if (target == null && key.matches("\\d+")) {
+                    try {
+                        long uid = Long.parseLong(key);
+                        if (staffIds.contains(uid)) {
+                            skipped.add(key + "：教师/管理员无需设置文化课班级");
+                            continue;
+                        }
+                        target = byId.get(uid);
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+            if (target == null) {
+                skipped.add(label + "：未在本班学生中找到");
+                continue;
+            }
+            userMapper.update(null, new LambdaUpdateWrapper<User>()
+                    .eq(User::getId, target.getId())
+                    .set(User::getCultureClass, value));
+            target.setCultureClass(value);
+            updated++;
+        }
+        AuditContext.put("clazzId", id);
+        AuditContext.put("updated", updated);
+        AuditContext.put("skippedCount", skipped.size());
+        return new BatchCultureClassResultVO(updated, skipped);
     }
 
     /** 移除成员（教师/管理员）；学生也可由本人移除（等价退出）。 */

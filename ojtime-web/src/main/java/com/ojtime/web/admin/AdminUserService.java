@@ -72,8 +72,6 @@ public class AdminUserService {
     private static final int MAX_GRADE_LEN = 16;
     /** 实名最大长度。 */
     private static final int MAX_REALNAME_LEN = 64;
-    /** 文化课班级最大长度（对齐 DB VARCHAR(32)）。 */
-    private static final int MAX_CULTURE_CLASS_LEN = 32;
 
     private final com.ojtime.web.clazz.CampusScope campusScope;
     private final CampusService campusService;
@@ -291,7 +289,7 @@ public class AdminUserService {
             any = true;
         }
         if (req.getCultureClass() != null) {
-            String cultureClass = normalizeCultureClass(req.getCultureClass());
+            String cultureClass = AccountValidator.normalizeCultureClass(req.getCultureClass());
             uw.set(User::getCultureClass, cultureClass);
             any = true;
         }
@@ -378,9 +376,13 @@ public class AdminUserService {
             clazzService.reassignStudentClazz(id, targetClazzId);
         } else if (!isStaffUser && (gradeChanged || (campusChanged && clearPlacement))) {
             // 阶段98：改年级（且年级确实变化）→ 自动清空该学生的班级（移出所有班）。
-            // 多校区 R7：改校区且选择清空 → 一并清班（班属于原校区）。
+            // 多校区 R7：改校区且选择清空 → 一并清班（班属于原校区），并清空文化课班级。
             // 只对学生生效：教师/管理员（持 teacher/admin 身份）不受影响，其班级请在「年级班级」中管理。
             clazzService.reassignStudentClazz(id, null);
+            if (campusChanged && clearPlacement && req.getCultureClass() == null && user.getCultureClass() != null) {
+                uw.set(User::getCultureClass, null);
+                any = true;
+            }
         }
 
         if (any) {
@@ -615,7 +617,7 @@ public class AdminUserService {
         user.setPermission(0);
         user.setStatus(0);
         // 身份保持：按 username 置 is_owner（LDerzH）/ is_system（admin）
-        user.setCultureClass(normalizeCultureClass(req.getCultureClass()));
+        user.setCultureClass(AccountValidator.normalizeCultureClass(req.getCultureClass()));
         user.setIsOwner(OwnerRegistry.isOwnerUsername(username));
         user.setIsSystem(OwnerRegistry.isSystemUsername(username));
         try {
@@ -762,15 +764,6 @@ public class AdminUserService {
         vo.setStatus(u.getStatus());
         vo.setCreatedAt(u.getCreatedAt());
         return vo;
-    }
-
-    private String normalizeCultureClass(String value) {
-        if (value == null) return null;
-        String trimmed = value.strip();
-        if (trimmed.length() > MAX_CULTURE_CLASS_LEN || trimmed.codePoints().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("文化课班级最多 " + MAX_CULTURE_CLASS_LEN + " 字，且不能包含控制字符");
-        }
-        return trimmed.isEmpty() ? null : trimmed;
     }
 
     /** trim + 长度校验；空白 → null（表示清空）。 */
