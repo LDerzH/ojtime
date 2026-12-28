@@ -236,7 +236,7 @@ onMounted(() => {
         <div ref="arena" class="arena">
           <article class="panel problem">
             <header class="pane-header"><el-icon><Reading /></el-icon><h2>{{ match.problem.pid }} {{ match.problem.title }}</h2></header>
-            <div class="statement"><MarkdownView :content="match.problem.content" /></div>
+            <div class="statement"><MarkdownView :content="match.problem.content" :anti-ai-hint="match.problem.antiAiHint" /></div>
           </article>
 
           <section class="panel submission">

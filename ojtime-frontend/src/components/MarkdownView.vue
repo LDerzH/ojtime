@@ -8,6 +8,7 @@ import DOMPurify from 'dompurify'
 import 'katex/dist/katex.min.css'
 import { highlightCode } from '@/utils/highlight'
 import { fixCjkEmphasis } from '@/utils/cjkEmphasis'
+import { injectAntiAiHint } from '@/utils/antiAiHint'
 import {
   buildLineNumberedHtml,
   countCodeLines,
@@ -443,6 +444,7 @@ function makeColHead(headEl: HTMLElement | null, fallback: string): HTMLElement 
 
 const props = defineProps<{
   content?: string | null
+  antiAiHint?: string | null
   aiReply?: boolean
   /**
    * 私信消息 id（2026-10-27）。传入时把气泡内的图片地址改写为
@@ -468,7 +470,7 @@ function normalizeAiReply(content: string): string {
 }
 
 const html = computed(() => {
-  const md = props.content ?? ''
+  const md = props.antiAiHint ? injectAntiAiHint(props.content ?? '', props.antiAiHint) : (props.content ?? '')
   if (!md) return ''
   const source = fixCjkEmphasis(props.aiReply ? normalizeAiReply(md) : md)
   const raw = marked.parse(source, { async: false, breaks: !!props.aiReply }) as string
@@ -1099,5 +1101,22 @@ onMounted(process)
 /* 站内附件链接：点击弹窗预览，游标提示可点 */
 .markdown-body a.md-file-link {
   cursor: pointer;
+}
+
+.markdown-body .oj-ai-hint {
+  display: block;
+  margin: 0;
+  padding: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  font-size: 1px;
+  line-height: 1px;
+  color: transparent;
+  opacity: 0.01;
+  user-select: text;
+  -webkit-user-select: text;
+  pointer-events: none;
+  word-break: break-all;
 }
 </style>

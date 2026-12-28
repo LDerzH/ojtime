@@ -335,7 +335,7 @@ onMounted(() => {
         </div>
         <el-divider />
         <div class="problem-content">
-          <MarkdownView :content="readableContent" />
+          <MarkdownView :content="readableContent" :anti-ai-hint="problem.antiAiHint" />
         </div>
       </div>
 

@@ -27,7 +27,7 @@ export interface Match {
   roundSeconds: number
   endsAt: string
   serverTime: string
-  problem: { id: number; pid: string; title: string; content: string }
+  problem: { id: number; pid: string; title: string; content: string; antiAiHint?: string | null }
   attempts: Attempt[]
   outcome: null | {
     rating: { winner: 'A' | 'B' | 'draw' | 'void'; reason: string; deltaA: number | null; deltaB: number | null }

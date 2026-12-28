@@ -2,11 +2,13 @@ package com.ojtime.web.duel;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ojtime.web.antiai.service.AntiAiService;
 import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.record.dto.RecordDetailVO;
 import com.ojtime.web.record.dto.SubmitRequest;
 import com.ojtime.web.record.service.RecordService;
 import com.ojtime.web.setting.SystemSettingService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -29,12 +31,20 @@ public class DuelMatchService {
     private final RecordService records;
     private final ObjectMapper json;
     private final SystemSettingService settings;
+    private final AntiAiService antiAi;
 
     public DuelMatchService(JdbcTemplate jdbc, RecordService records, ObjectMapper json, SystemSettingService settings) {
+        this(jdbc, records, json, settings, null);
+    }
+
+    @Autowired
+    public DuelMatchService(JdbcTemplate jdbc, RecordService records, ObjectMapper json,
+                            SystemSettingService settings, AntiAiService antiAi) {
         this.jdbc = jdbc;
         this.records = records;
         this.json = json;
         this.settings = settings;
+        this.antiAi = antiAi;
     }
 
     public record Match(long id, long a, long b, int difficulty, long problemId,
@@ -43,7 +53,7 @@ public class DuelMatchService {
             return Duration.between(start, end).toNanos() / 1_000_000_000.0;
         }
     }
-    public record Problem(long id, String pid, String title, String content) {}
+    public record Problem(long id, String pid, String title, String content, String antiAiHint) {}
     public record Attempt(long recordId, long userId, String status, int passed, int cases, OffsetDateTime submittedAt) {
         boolean pending() {
             return List.of("WAITING", "COMPILING", "JUDGING").contains(status);
@@ -440,8 +450,10 @@ public class DuelMatchService {
         boolean sideA = match.a() == user;
         long opponentId = sideA ? match.b() : match.a();
         var opponent = jdbc.queryForObject("SELECT username FROM users WHERE id = ?", String.class, opponentId);
+        String antiAiHint = antiAi != null ? antiAi.getHintText(match.problemId()) : null;
         var problem = jdbc.queryForObject("SELECT pid, title, content FROM problem WHERE id = ?",
-                (rs, n) -> new Problem(match.problemId(), rs.getString(1), rs.getString(2), rs.getString(3)), match.problemId());
+                (rs, n) -> new Problem(match.problemId(), rs.getString(1), rs.getString(2), rs.getString(3), antiAiHint),
+                match.problemId());
         var attempts = attempts(match.id()).stream().filter(a -> a.userId() == user).toList().reversed();
         Outcome outcome = null;
         if (match.result() != null) {
