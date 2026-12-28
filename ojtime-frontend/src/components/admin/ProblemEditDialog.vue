@@ -86,6 +86,30 @@ async function onTabChange(name: string | number) {
 
 const DEFAULT_MEMORY_MB = 256
 const DEFAULT_TOTAL_SCORE = 100
+const DEFAULT_NORMAL_PROBLEM_TEMPLATE = `## 题目描述
+
+
+
+## 输入格式
+
+
+
+## 输出格式
+
+
+
+## 样例
+
+\`\`\`input1
+
+\`\`\`
+
+\`\`\`output1
+
+\`\`\`
+
+## 提示与说明
+`
 
 const form = reactive({
   pid: '',
@@ -177,6 +201,7 @@ function openCreate() {
   editingTotalScore.value = null
   activeTab.value = 'basic'
   resetForm()
+  form.content = DEFAULT_NORMAL_PROBLEM_TEMPLATE
   dialogVisible.value = true
 }
 

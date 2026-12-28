@@ -379,7 +379,6 @@ public class ProblemService {
             throw new IllegalArgumentException("title 不能为空");
         }
         ContentLimitService.check(LimitSettings.PROBLEM_TITLE, title);
-        ContentLimitService.check(LimitSettings.PROBLEM_CONTENT, req.getContent());
         if (req.getTimeMs() == null || req.getTimeMs() <= 0) {
             throw new IllegalArgumentException("timeMs 必须 > 0");
         }
@@ -388,6 +387,10 @@ public class ProblemService {
         }
         Integer difficulty = ProblemSupport.normalizeDifficulty(req.getDifficulty());
         String type = ProblemSupport.normalizeType(req.getType());
+        String content = (!"objective".equals(type) && !"answer".equals(type))
+                ? ProblemSampleNormalizer.normalize(req.getContent())
+                : req.getContent();
+        ContentLimitService.check(LimitSettings.PROBLEM_CONTENT, content);
 
         if (pidExists(pid)) {
             throw new IllegalArgumentException("pid 已存在: " + pid);
@@ -401,7 +404,7 @@ public class ProblemService {
         problem.setMemoryKb(req.getMemoryKb());
         problem.setType(type);
         problem.setTotalScore(normalizeTotalScore(req.getTotalScore()));
-        problem.setContent(req.getContent());
+        problem.setContent(content);
         if ("objective".equals(type)) {
             String objAns = ProblemSupport.trim(req.getObjectiveAnswers());
             if (objAns.isEmpty()) {
@@ -460,7 +463,10 @@ public class ProblemService {
             problem.setTotalScore(normalizeTotalScore(req.getTotalScore()));
         }
         if (req.getContent() != null) {
-            problem.setContent(req.getContent());
+            String content = (!"objective".equals(problem.getType()) && !"answer".equals(problem.getType()))
+                    ? ProblemSampleNormalizer.normalize(req.getContent())
+                    : req.getContent();
+            problem.setContent(content);
         }
         ContentLimitService.check(LimitSettings.PROBLEM_TITLE, problem.getTitle());
         ContentLimitService.check(LimitSettings.PROBLEM_CONTENT, problem.getContent());
