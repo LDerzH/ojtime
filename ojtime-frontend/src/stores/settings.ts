@@ -108,6 +108,13 @@ export const useSettingsStore = defineStore('settings', {
       if (isDark) return dark || light || defaultLogoDark
       return light || dark || defaultLogoLight
     },
+    /** 按当前主题解析自定义站点 Logo（均未配置时返回空字符串，供 Favicon 回退默认图标） */
+    resolvedCustomLogo: (state) => (isDark: boolean): string => {
+      const light = (state.settings['site.logoLight'] ?? '').trim()
+      const dark = (state.settings['site.logoDark'] ?? '').trim()
+      if (isDark) return dark || light
+      return light || dark
+    },
     /** 页脚左侧小字说明 */
     footerTagline: (state) =>
       state.settings['footer.tagline'] || DEFAULTS['footer.tagline'],

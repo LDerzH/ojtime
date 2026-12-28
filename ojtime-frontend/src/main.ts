@@ -1,4 +1,4 @@
-import { createApp } from 'vue'
+import { createApp, watch } from 'vue'
 import { createPinia } from 'pinia'
 // Element Plus 按需引入已由 unplugin-vue-components / unplugin-auto-import 处理
 // 这里只引入 locale 和需要修改全局默认 props 的组件
@@ -10,6 +10,7 @@ import App from './App.vue'
 import router from './router'
 import { useThemeStore } from './stores/theme'
 import { useSettingsStore } from './stores/settings'
+import { applyFavicon } from './utils/favicon'
 import './style.css'
 // 自托管等宽编程字体（185）：@font-face 指向站内 /fonts/*.woff2，全局生效
 import './assets/fonts.css'
@@ -26,9 +27,16 @@ const pinia = createPinia()
 app.use(pinia)
 
 // 尽早应用主题 class（store state 初始化即读取 localStorage 并设置 html.dark）
-useThemeStore(pinia)
+const themeStore = useThemeStore(pinia)
+const settingsStore = useSettingsStore(pinia)
+// 同步标签页 Favicon 到当前主题下的自定义站点 Logo（未配置时回退默认图标）
+watch(
+  () => settingsStore.resolvedCustomLogo(themeStore.isDark),
+  (url) => applyFavicon(url),
+  { immediate: true },
+)
 // 尽早拉取系统设置（站点名 / Dashboard 文案），失败静默降级
-useSettingsStore(pinia).load()
+settingsStore.load()
 app.use(router)
 
 // 全局禁用「点击遮罩关闭」弹窗/抽屉（防误触导致编辑内容丢失）
