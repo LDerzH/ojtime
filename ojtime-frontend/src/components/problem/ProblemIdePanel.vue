@@ -320,7 +320,7 @@ const studioStandard = computed<Standard | null>(() => {
   return standard === 'c++14' || standard === 'c++17' || standard === 'c++20' ? standard : null
 })
 const canCheckStudio = computed(() => userStore.isLoggedIn
-  && isProgrammingProblem.value && !props.problem.blind)
+  && isProgrammingProblem.value && (props.contestId != null || !props.problem.blind))
 const studioAvailable = ref(false)
 const studioOpen = ref(false)
 const studioBreakpoints = ref<number[]>([])
