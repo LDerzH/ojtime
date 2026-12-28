@@ -20,7 +20,7 @@ import { activeContestNavKind } from '@/composables/useContestNavKind'
 const route = useRoute()
 const compact = useCompactLayout()
 const router = useRouter()
-const { goBack } = useGoBack(route.meta.kind === 'homework' ? `/homeworks/${route.params.id}` : `/contests/${route.params.id}`)
+const { goBack } = useGoBack(route.meta.kind === 'homework' ? `/homework/${route.params.id}` : `/contests/${route.params.id}`)
 const settingsStore = useSettingsStore()
 
 /** 榜单 AI 分析功能是否开启 */
@@ -39,7 +39,14 @@ const isAcm = () => ranking.value?.kind !== 'homework' && ranking.value?.rule ==
 const isHomework = computed(() => ranking.value?.kind === 'homework')
 
 watch(() => ranking.value?.kind, (kind) => {
-  if (kind) activeContestNavKind.value = kind === 'homework' ? 'homework' : 'contest'
+  if (!kind) return
+  const normalized = kind === 'homework' ? 'homework' : 'contest'
+  activeContestNavKind.value = normalized
+  if (normalized === 'homework' && route.name === 'contest-ranking') {
+    void router.replace({ name: 'homework-ranking', params: { id: route.params.id }, query: route.query, hash: route.hash })
+  } else if (normalized === 'contest' && route.name === 'homework-ranking') {
+    void router.replace({ name: 'contest-ranking', params: { id: route.params.id }, query: route.query, hash: route.hash })
+  }
 }, { immediate: true })
 
 onBeforeUnmount(() => {

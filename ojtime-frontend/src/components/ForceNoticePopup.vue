@@ -31,7 +31,7 @@ const badges = useBadgeStore()
  */
 const currentContestId = computed<number | null>(() => {
   // 仅比赛**详情页**（/contests/:id）弹赛时公告；榜单页、列表页、其他页都不弹
-  if (route.name !== 'contest-detail') return null
+  if (route.name !== 'contest-detail' && route.name !== 'homework-detail') return null
   const raw = route.params.id
   const v = Array.isArray(raw) ? raw[0] : raw
   const n = Number(v)

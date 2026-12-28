@@ -33,8 +33,11 @@ const router = useRouter()
 const userStore = useUserStore()
 
 /** 返回按钮：优先 back，无历史时兜底 */
+const contestKind = ref<'contest' | 'homework'>('contest')
 const backFallback = computed(() =>
-  props.contestId !== undefined ? `/contests/${props.contestId}` : '/problems',
+  props.contestId !== undefined
+    ? `${contestKind.value === 'homework' ? '/homework' : '/contests'}/${props.contestId}`
+    : '/problems',
 )
 const { goBack } = useGoBack(backFallback.value)
 
@@ -59,6 +62,7 @@ watch(
   () => props.contestId,
   async (cid) => {
     if (cid === undefined || cid === null) {
+      contestKind.value = 'contest'
       contestTitle.value = ''
       contestEnded.value = false
       contestAllowLate.value = true
@@ -67,11 +71,13 @@ watch(
     }
     try {
       const c = await getContest(Number(cid))
+      contestKind.value = c.kind === 'homework' ? 'homework' : 'contest'
       contestTitle.value = c.title
       contestEnded.value = c.status === 'ended'
       contestAllowLate.value = c.allowLateSubmit !== false
       contestOiBlind.value = c.rule === 'OI' && !contestEnded.value
     } catch {
+      contestKind.value = 'contest'
       contestTitle.value = ''
       contestEnded.value = false
       contestAllowLate.value = true
@@ -198,22 +204,22 @@ function onEditProblem() {
       <div class="meta-right">
         <RLink
           v-if="contestId !== undefined"
-          :to="`/contests/${contestId}`"
+          :to="contestKind === 'homework' ? `/homework/${contestId}` : `/contests/${contestId}`"
           class="contest-tag"
           target="_blank"
         >
-          <el-tag size="small" type="danger" effect="dark">
-            比赛：{{ contestTitle || `#${contestId}` }}
+          <el-tag size="small" :type="contestKind === 'homework' ? 'warning' : 'danger'" effect="dark">
+            {{ contestKind === 'homework' ? '作业' : '比赛' }}：{{ contestTitle || `#${contestId}` }}
           </el-tag>
         </RLink>
         <span class="meta-text">时间限制：{{ formatTimeMs(problem.timeMs) }}</span>
         <span class="meta-text">内存限制：{{ formatMemoryKb(problem.memoryKb) }}</span>
         <el-tooltip
           v-if="contestId !== undefined && contestEnded && contestAllowLate"
-          content="比赛已结束，仍可提交；补交成绩不计入比赛成绩（榜单显示为「赛内分/赛后分」）"
+          :content="contestKind === 'homework' ? '作业已截止，仍可补交' : '比赛已结束，仍可提交；补交成绩不计入比赛成绩（榜单显示为「赛内分/赛后分」）'"
           placement="bottom"
         >
-          <el-tag size="small" type="info" effect="plain" class="late-submit-tag">赛后补交</el-tag>
+          <el-tag size="small" type="info" effect="plain" class="late-submit-tag">{{ contestKind === 'homework' ? '逾期补交' : '赛后补交' }}</el-tag>
         </el-tooltip>
       </div>
     </div>

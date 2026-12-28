@@ -42,8 +42,8 @@ export const adminNavigation: { label: string; links: AdminLink[] }[] = [
       { label: 'AI 学情助手', to: '/admin/teach-assistant' },
       { label: '校区管理', to: '/admin/campuses', permission: 'campus.manage' },
       { label: '年级与教学班', to: '/admin/grade-clazz' },
-      { label: '作业与比赛', to: '/admin/homeworks', tabs: [
-        { label: '作业管理', to: '/admin/homeworks' },
+      { label: '作业与比赛', to: '/admin/homework', tabs: [
+        { label: '作业管理', to: '/admin/homework' },
         { label: '比赛管理', to: '/admin/contests' },
       ] },
       { label: '题库管理', to: '/admin/problems', tabs: [

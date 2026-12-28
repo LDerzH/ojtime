@@ -108,7 +108,7 @@ function goCreate() {
 }
 
 function itemPath(row: { id: number; kind?: string }) {
-  return row.kind === 'homework' ? `/homeworks/${row.id}` : `/contests/${row.id}`
+  return row.kind === 'homework' ? `/homework/${row.id}` : `/contests/${row.id}`
 }
 
 function goDetail(row: ContestListItemVO) {
@@ -153,7 +153,7 @@ onMounted(() => {
           </el-button>
           <RLink
             v-if="userStore.can('contest.create')"
-            :to="isHomework ? '/admin/homeworks' : '/admin/contests'"
+            :to="isHomework ? '/admin/homework' : '/admin/contests'"
             class="header-nav-btn"
           >
             <el-icon><Setting /></el-icon>
@@ -185,7 +185,7 @@ onMounted(() => {
       <el-table v-loading="loading" :data="items" stripe @row-click="goDetail">
         <el-table-column label="标题" min-width="240">
           <template #default="{ row }">
-            <RLink :to="`${row.kind === 'homework' ? '/homeworks' : '/contests'}/${row.id}`" class="ct-title" stop>
+            <RLink :to="`${row.kind === 'homework' ? '/homework' : '/contests'}/${row.id}`" class="ct-title" stop>
               {{ row.title }}
             </RLink>
           </template>

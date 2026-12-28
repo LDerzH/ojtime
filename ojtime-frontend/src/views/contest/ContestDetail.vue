@@ -36,7 +36,7 @@ import { useGoBack } from '@/composables/useGoBack'
 import { activeContestNavKind } from '@/composables/useContestNavKind'
 
 const route = useRoute()
-const { goBack } = useGoBack(route.meta.kind === 'homework' ? '/homeworks' : '/contests')
+const { goBack } = useGoBack(route.meta.kind === 'homework' ? '/homework' : '/contests')
 const router = useRouter()
 const userStore = useUserStore()
 
@@ -427,7 +427,7 @@ onBeforeUnmount(() => {
   activeContestNavKind.value = null
 })
 
-// 动态页面标题 & 顶部导航归属
+// 动态页面标题 & 顶部导航归属 & 路由规范化
 watchEffect(() => {
   const c = contest.value
   if (c) {
@@ -436,6 +436,11 @@ watchEffect(() => {
     document.title = `${c.title} · ${kind === 'homework' ? '作业' : '比赛'} · OJTime`
     if (activeTab.value === 'monitor' && (kind === 'homework' || c.arenaEnabled !== true)) {
       activeTab.value = 'content'
+    }
+    if (kind === 'homework' && route.name === 'contest-detail') {
+      void router.replace({ name: 'homework-detail', params: { id: route.params.id }, query: route.query, hash: route.hash })
+    } else if (kind === 'contest' && route.name === 'homework-detail') {
+      void router.replace({ name: 'contest-detail', params: { id: route.params.id }, query: route.query, hash: route.hash })
     }
   }
 })
@@ -466,7 +471,7 @@ watchEffect(() => {
             </el-button>
             <el-button v-if="canEditContest" :icon="Edit" @click="goEditContest">{{ isHomework ? '编辑作业' : '编辑比赛' }}</el-button>
             <el-button :icon="List" @click="openSubmissions">提交情况</el-button>
-            <RLink v-if="contest.canViewRanking !== false" :to="isHomework ? `/homeworks/${route.params.id}/ranking` : `/contests/${route.params.id}/ranking`" class="contest-ranking-btn">
+            <RLink v-if="contest.canViewRanking !== false" :to="isHomework ? `/homework/${route.params.id}/ranking` : `/contests/${route.params.id}/ranking`" class="contest-ranking-btn">
               <el-icon><Trophy /></el-icon>
               榜单
             </RLink>

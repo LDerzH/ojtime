@@ -243,7 +243,7 @@ onMounted(async () => {
 
       <el-table v-loading="loading" :data="items" stripe>
         <el-table-column label="标题" min-width="200">
-          <template #default="{ row }"><RLink :to="`/contests/${row.id}`" class="admin-object-link" target="_blank">{{ row.title }}</RLink></template>
+          <template #default="{ row }"><RLink :to="`${row.kind === 'homework' ? '/homework' : '/contests'}/${row.id}`" class="admin-object-link" target="_blank">{{ row.title }}</RLink></template>
         </el-table-column>
         <el-table-column v-if="!isHomework" label="赛制" width="80" align="center">
           <template #default="{ row }">{{ contestRuleLabel(row.rule) }}</template>

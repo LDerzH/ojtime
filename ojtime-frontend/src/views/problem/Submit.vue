@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { getProblemByPid } from '@/api/problem'
+import { getContest } from '@/api/contest'
 import { submitCode, submitContestMode } from '@/api/record'
 import { getCodeDraft, saveCodeDraft } from '@/api/codeDraft'
 import { useSettingsStore } from '@/stores/settings'
@@ -106,6 +107,29 @@ const contestId = computed(() => {
   const cid = route.query.contestId
   return cid ? Number(cid) : undefined
 })
+
+const contestKind = ref<'contest' | 'homework'>('contest')
+const contestTitle = ref('')
+
+watch(
+  contestId,
+  async (cid) => {
+    if (cid === undefined) {
+      contestKind.value = 'contest'
+      contestTitle.value = ''
+      return
+    }
+    try {
+      const c = await getContest(cid)
+      contestKind.value = c.kind === 'homework' ? 'homework' : 'contest'
+      contestTitle.value = c.title
+    } catch {
+      contestKind.value = 'contest'
+      contestTitle.value = ''
+    }
+  },
+  { immediate: true },
+)
 
 const languageOptions = [
   { value: 'cpp', label: 'C++ (cpp)' },
@@ -331,7 +355,7 @@ onMounted(() => {
           <el-tag v-for="t in problem.tags" :key="t" size="small" type="info" effect="plain">{{ t }}</el-tag>
           <span v-if="!isObjective && !isAnswer" class="meta-text">{{ formatTimeMs(problem.timeMs) }}</span>
           <span v-if="!isObjective && !isAnswer" class="meta-text">{{ formatMemoryKb(problem.memoryKb) }}</span>
-          <el-tag v-if="contestId !== undefined" size="small" effect="dark">比赛 #{{ contestId }}</el-tag>
+          <el-tag v-if="contestId !== undefined" size="small" :type="contestKind === 'homework' ? 'warning' : 'danger'" effect="dark">{{ contestKind === 'homework' ? '作业' : '比赛' }}：{{ contestTitle || `#${contestId}` }}</el-tag>
         </div>
         <el-divider />
         <div class="problem-content">

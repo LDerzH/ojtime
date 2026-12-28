@@ -152,7 +152,7 @@ const navItems: NavItem[] = [
   // 2026-12-01 站长要求先不暴露个人训练：入口注释（/journey 路由保留，直连可访问）
   // { path: '/journey', label: '个人训练', loginOnly: true },
   // 2026-11-11 旧训练系统软下线（个性化学习规划替代）：移除「训练」「我的训练」入口，路由同步摘除
-  { path: '/homeworks', label: '作业' },
+  { path: '/homework', label: '作业' },
   { path: '/contests', label: '比赛' },
   { path: '/ranking', label: '排行榜' },
   { path: '/ladder', label: '对战' },
@@ -186,9 +186,9 @@ function isNavActive(path: string) {
   if (path === '/duels') return activePath.value === '/duels' || activePath.value === '/ladder'
   if (path.startsWith('/plan/')) return activePath.value === '/plan'
   if (activePath.value === '/contests' && activeContestNavKind.value === 'homework') {
-    return path === '/homeworks'
+    return path === '/homework'
   }
-  if (activePath.value === '/homeworks' && activeContestNavKind.value === 'contest') {
+  if (activePath.value === '/homework' && activeContestNavKind.value === 'contest') {
     return path === '/contests'
   }
   return activePath.value === path
@@ -229,7 +229,7 @@ const activePath = computed(() => {
 })
 
 watch(() => route.path, () => {
-  if (activePath.value !== '/contests' && activePath.value !== '/homeworks') {
+  if (activePath.value !== '/contests' && activePath.value !== '/homework') {
     activeContestNavKind.value = null
   }
 })
