@@ -90,6 +90,16 @@ watch(() => form.isPublic, (v) => {
   if (v && form.audience !== 'public') form.audience = 'public'
   if (!v && form.audience === 'public') form.audience = 'school'
 })
+// 作业不支持竞赛模式：切换到作业时自动关闭并重置子选项
+watch(() => form.kind, (v) => {
+  if (v === 'homework') {
+    form.arenaEnabled = false
+    form.studioEnabled = false
+    form.screenSwitchMonitor = false
+    form.allowCopyPaste = true
+    form.allowedLanguages = []
+  }
+})
 
 const scopedHomework = computed(() => form.kind === 'homework'
   && (dialogMode.value === 'create' || originalKind.value === 'contest' || originalAudience.value !== null))
@@ -342,7 +352,7 @@ async function openEdit(id: number) {
     form.problemPublic = d.problemPublic
     form.hideProblems = d.hideProblems !== false
     form.allowLateSubmit = d.allowLateSubmit !== false
-    form.arenaEnabled = d.arenaEnabled === true
+    form.arenaEnabled = form.kind !== 'homework' && d.arenaEnabled === true
     form.studioEnabled = d.studioEnabled === true
     form.screenSwitchMonitor = d.screenSwitchMonitor === true
     form.screenSwitchLimit = d.screenSwitchLimit ?? 3
@@ -430,6 +440,7 @@ async function handleSave() {
             freezeEnabled: true,
             lockAt: form.lockAt ? form.lockAt.toISOString() : undefined,
           }
+    const arena = form.kind !== 'homework' && form.arenaEnabled
     const payload = {
       title: form.title,
       content: form.content,
@@ -444,12 +455,12 @@ async function handleSave() {
       problemPublic: form.problemPublic,
       hideProblems: form.hideProblems,
       allowLateSubmit: form.allowLateSubmit,
-      arenaEnabled: form.arenaEnabled,
-      studioEnabled: form.arenaEnabled ? form.studioEnabled : false,
-      screenSwitchMonitor: form.arenaEnabled ? form.screenSwitchMonitor : false,
+      arenaEnabled: arena,
+      studioEnabled: arena ? form.studioEnabled : false,
+      screenSwitchMonitor: arena ? form.screenSwitchMonitor : false,
       screenSwitchLimit: form.screenSwitchLimit,
-      allowCopyPaste: form.arenaEnabled ? form.allowCopyPaste : true,
-      allowedLanguages: form.arenaEnabled ? form.allowedLanguages.join(',') : '',
+      allowCopyPaste: arena ? form.allowCopyPaste : true,
+      allowedLanguages: arena ? form.allowedLanguages.join(',') : '',
       showRanking: form.showRanking,
       ...(scopedHomework.value
         ? {
@@ -627,7 +638,7 @@ defineExpose({ openCreate, openEdit })
           </el-form-item>
         </el-col>
       </el-row>
-      <el-row :gutter="12">
+      <el-row v-if="form.kind !== 'homework'" :gutter="12">
         <el-col :span="24">
           <el-form-item label="竞赛模式">
             <el-switch v-model="form.arenaEnabled" active-text="开启" inactive-text="关闭" />
@@ -635,7 +646,7 @@ defineExpose({ openCreate, openEdit })
           </el-form-item>
         </el-col>
       </el-row>
-      <div v-if="form.arenaEnabled" class="arena-options-box">
+      <div v-if="form.kind !== 'homework' && form.arenaEnabled" class="arena-options-box">
         <el-row :gutter="12">
           <el-col :span="24">
             <el-form-item label="Studio 调试">

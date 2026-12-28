@@ -448,7 +448,7 @@ watchEffect(() => {
           </div>
           <div class="contest-actions">
             <el-button
-              v-if="contest.arenaEnabled === true && canViewProblems && contest.problems.length > 0"
+              v-if="!isHomework && contest.arenaEnabled === true && canViewProblems && contest.problems.length > 0"
               :type="contest.status === 'running' ? 'primary' : 'default'"
               :icon="Monitor"
               @click="router.push(`/contests/${contest.id}/arena`)"

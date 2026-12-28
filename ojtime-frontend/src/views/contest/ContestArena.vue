@@ -44,10 +44,11 @@ function adapterProps() {
     canManage: isStaff.value,
     getContest: async (cid: number) => {
       const data = await getContest(cid)
-      if (data.arenaEnabled !== true) {
-        errorMsg.value = '本场比赛未开启竞赛模式'
+      if (data.kind === 'homework' || data.arenaEnabled !== true) {
+        const msg = data.kind === 'homework' ? '作业不支持竞赛模式' : '本场比赛未开启竞赛模式'
+        errorMsg.value = msg
         void router.replace(`/contests/${cid}`)
-        throw new Error('本场比赛未开启竞赛模式')
+        throw new Error(msg)
       }
       return data
     },

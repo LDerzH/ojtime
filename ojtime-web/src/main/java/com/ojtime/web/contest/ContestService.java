@@ -345,7 +345,7 @@ public class ContestService {
         vo.setHideProblems(contest.getHideProblems());
         // 阶段191：缺省视为允许（与列默认 true 一致）
         vo.setAllowLateSubmit(contest.getAllowLateSubmit() == null || contest.getAllowLateSubmit());
-        vo.setArenaEnabled(Boolean.TRUE.equals(contest.getArenaEnabled()));
+        vo.setArenaEnabled(!"homework".equals(contest.getKind()) && Boolean.TRUE.equals(contest.getArenaEnabled()));
         vo.setStudioEnabled(Boolean.TRUE.equals(contest.getStudioEnabled()));
         vo.setScreenSwitchMonitor(Boolean.TRUE.equals(contest.getScreenSwitchMonitor()));
         vo.setScreenSwitchLimit(contest.getScreenSwitchLimit() == null ? 3 : contest.getScreenSwitchLimit());
@@ -432,7 +432,7 @@ public class ContestService {
         contest.setProblemPublic(Boolean.TRUE.equals(req.getProblemPublic()));
         contest.setHideProblems(req.getHideProblems() == null || req.getHideProblems());
         contest.setAllowLateSubmit(req.getAllowLateSubmit() == null || req.getAllowLateSubmit());
-        boolean arena = Boolean.TRUE.equals(req.getArenaEnabled());
+        boolean arena = !homework && Boolean.TRUE.equals(req.getArenaEnabled());
         contest.setArenaEnabled(arena);
         if (arena) {
             contest.setStudioEnabled(Boolean.TRUE.equals(req.getStudioEnabled()));
@@ -576,6 +576,9 @@ public class ContestService {
         }
         if (req.getAllowedLanguages() != null) {
             contest.setAllowedLanguages(normalizeAllowedLanguages(req.getAllowedLanguages()));
+        }
+        if ("homework".equals(contest.getKind())) {
+            contest.setArenaEnabled(false);
         }
         if (!Boolean.TRUE.equals(contest.getArenaEnabled())) {
             contest.setStudioEnabled(false);
