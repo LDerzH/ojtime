@@ -3,7 +3,7 @@
  * Thin host wrapper for OJTime Contest Arena (/contests/:id/arena).
  * Full Arena workspace UI & risk logic live in private ojtime-studio-engine (packages/contest-sdk).
  */
-import { computed, createApp, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { type App, computed, createApp, defineComponent, h, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ElementPlus from 'element-plus'
 import { getContest, getMyContestSubmissions, reportContestScreenSwitch, sendContestHeartbeat } from '@/api/contest'
@@ -18,6 +18,7 @@ import RecordDetailDialog from '@/components/contest/RecordDetailDialog.vue'
 import type { ProblemVO } from '@/types/api'
 import { useUserStore } from '@/stores/user'
 import { contestRuleLabel, formatMemoryKb, formatTimeMs } from '@/utils/format'
+import { canWriteScoped } from '@/utils/perm'
 import { loadStudioContestSdk, type MountedSdkHandle } from '@/integrations/studioSdkLoader'
 
 const route = useRoute()
@@ -25,7 +26,19 @@ const router = useRouter()
 const userStore = useUserStore()
 
 const contestId = computed(() => Number(route.params.id))
+const contestMeta = ref<{ ownerId?: number | null; campusId?: number | null } | null>(null)
 const isStaff = computed(() => userStore.can('contest.view.staff'))
+const canManage = computed(() => {
+  if (!userStore.isLoggedIn || !contestMeta.value) return false
+  return canWriteScoped(
+    userStore.permissions,
+    contestMeta.value.ownerId,
+    userStore.userInfo?.id,
+    userStore.userInfo?.campusId,
+    contestMeta.value.campusId,
+    { own: 'contest.edit.own', any: 'contest.edit.any', school: 'contest.edit.school' },
+  )
+})
 
 const hostRef = ref<HTMLElement | null>(null)
 const errorMsg = ref('')
@@ -35,15 +48,38 @@ const subDialogRef = ref<InstanceType<typeof ContestSubmissionsDialog> | null>(n
 const detailDialogRef = ref<InstanceType<typeof RecordDetailDialog> | null>(null)
 let handle: MountedSdkHandle | null = null
 
+let guardApp: App | null = null
+let guardEl: HTMLElement | null = null
+let guardUnmountPending = false
+const guardState = reactive({
+  contestId: 0,
+  enabled: false,
+  running: false,
+  limit: 3,
+  problemPid: '',
+  exempt: false,
+  onStatus: (_st: { active: boolean; isFullscreen: boolean; count: number; flagged: boolean }) => {},
+})
+
+function destroyGuard() {
+  guardUnmountPending = false
+  if (guardApp) {
+    guardApp.unmount()
+    guardApp = null
+    guardEl = null
+  }
+}
+
 function adapterProps() {
   return {
     contestId: contestId.value,
     initialPid: typeof route.query.pid === 'string' ? route.query.pid : undefined,
     isLoggedIn: userStore.isLoggedIn,
     isStaff: isStaff.value,
-    canManage: isStaff.value,
+    canManage: canManage.value,
     getContest: async (cid: number) => {
       const data = await getContest(cid)
+      contestMeta.value = { ownerId: data.ownerId, campusId: data.campusId }
       if (data.kind === 'homework' || data.arenaEnabled !== true) {
         const msg = data.kind === 'homework' ? '作业不支持竞赛模式' : '本场比赛未开启竞赛模式'
         errorMsg.value = msg
@@ -76,8 +112,8 @@ function adapterProps() {
     },
     onOpenSubmissions: (cid: number, title: string) => { subDialogRef.value?.open(cid, title) },
     onOpenRecordDetail: (recordId: number) => { detailDialogRef.value?.open(recordId) },
-    onOpenAnnouncements: (_cid: number, canManage: boolean) => {
-      announceCanManage.value = canManage
+    onOpenAnnouncements: (_cid: number, canManageAnn: boolean) => {
+      announceCanManage.value = canManageAnn
       announceOpen.value = true
     },
     mountMarkdown: (el: HTMLElement, opts: { content: string; onRunSample?: (input: string) => void }) => {
@@ -111,6 +147,7 @@ function adapterProps() {
         onPasteBlocked: opts.onPasteBlocked,
       })
       app.use(ElementPlus)
+      app.use(router)
       const vm = app.mount(el) as InstanceType<typeof ProblemIdePanel>
       opts.registerRunSample((input: string) => vm?.runSample?.(input))
       return () => app.unmount()
@@ -127,19 +164,43 @@ function adapterProps() {
         onStatus: (st: { active: boolean; isFullscreen: boolean; count: number; flagged: boolean }) => void
       },
     ) => {
-      const app = createApp(ContestScreenGuard, {
+      Object.assign(guardState, {
         contestId: opts.contestId,
         enabled: opts.enabled,
         running: opts.running,
         limit: opts.limit,
         problemPid: opts.problemPid,
         exempt: opts.exempt,
-        hideBar: true,
         onStatus: opts.onStatus,
       })
-      app.use(ElementPlus)
-      app.mount(el)
-      return () => app.unmount()
+      guardUnmountPending = false
+      if (!guardApp || guardEl !== el) {
+        destroyGuard()
+        const GuardHost = defineComponent({
+          setup() {
+            return () => h(ContestScreenGuard, {
+              contestId: guardState.contestId,
+              enabled: guardState.enabled,
+              running: guardState.running,
+              limit: guardState.limit,
+              problemPid: guardState.problemPid,
+              exempt: guardState.exempt,
+              hideBar: true,
+              onStatus: (st: { active: boolean; isFullscreen: boolean; count: number; flagged: boolean }) => guardState.onStatus(st),
+            })
+          },
+        })
+        guardApp = createApp(GuardHost)
+        guardApp.use(ElementPlus)
+        guardApp.mount(el)
+        guardEl = el
+      }
+      return () => {
+        guardUnmountPending = true
+        queueMicrotask(() => {
+          if (guardUnmountPending) destroyGuard()
+        })
+      }
     },
     formatTimeMs,
     formatMemoryKb,
@@ -158,11 +219,16 @@ onMounted(async () => {
   }
 })
 
-watch([contestId, isStaff, () => userStore.isLoggedIn], () => {
+watch(contestId, () => {
+  contestMeta.value = null
+})
+
+watch([contestId, isStaff, canManage, () => userStore.isLoggedIn], () => {
   handle?.update(adapterProps())
 })
 
 onBeforeUnmount(() => {
+  destroyGuard()
   handle?.unmount()
   handle = null
 })
