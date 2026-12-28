@@ -101,9 +101,7 @@ function adapterProps() {
         registerRunSample: (fn: (input: string) => void) => void
       },
     ) => {
-      const ideRef = ref<InstanceType<typeof ProblemIdePanel> | null>(null)
       const app = createApp(ProblemIdePanel, {
-        ref: ideRef,
         problem: opts.problem,
         contestId: opts.contestId,
         contestArena: true,
@@ -113,8 +111,8 @@ function adapterProps() {
         onPasteBlocked: opts.onPasteBlocked,
       })
       app.use(ElementPlus)
-      app.mount(el)
-      opts.registerRunSample((input: string) => ideRef.value?.runSample(input))
+      const vm = app.mount(el) as InstanceType<typeof ProblemIdePanel>
+      opts.registerRunSample((input: string) => vm?.runSample?.(input))
       return () => app.unmount()
     },
     mountScreenGuard: (
