@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Search, Refresh, Setting, Plus } from '@element-plus/icons-vue'
 import { listContestBanners, listContests } from '@/api/contest'
@@ -19,6 +19,11 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
+const pageKind = computed<'homework' | 'contest'>(() =>
+  route.meta.kind === 'homework' ? 'homework' : 'contest',
+)
+const isHomework = computed(() => pageKind.value === 'homework')
+
 const loading = ref(false)
 const items = ref<ContestListItemVO[]>([])
 const total = ref(0)
@@ -26,6 +31,10 @@ const total = ref(0)
 const contestBanners = ref<ContestBannerVO[]>([])
 
 async function loadBanners() {
+  if (isHomework.value) {
+    contestBanners.value = []
+    return
+  }
   try {
     contestBanners.value = await listContestBanners()
   } catch {
@@ -34,14 +43,13 @@ async function loadBanners() {
   }
 }
 
-// URL 短名：page, size, status(状态), kw(关键字), kind(类型:contest/homework/all)
+// URL 短名：page, size, status(状态), kw(关键字)
 const { state, reset: resetQuery } = useListQuery({
   defaults: {
     page: 1,
     size: 20,
     status: '' as string,
     kw: '',
-    kind: 'all' as 'all' | 'contest' | 'homework',
   },
   debounceKeys: ['kw'],
 })
@@ -65,10 +73,6 @@ function contestStatusText(status: string): string {
   return status
 }
 
-function kindText(kind: string): string {
-  return kind === 'homework' ? '作业' : '比赛'
-}
-
 async function load() {
   loading.value = true
   try {
@@ -76,7 +80,7 @@ async function load() {
       page: state.page,
       size: state.size,
       status: state.status || undefined,
-      kind: state.kind === 'all' ? undefined : state.kind,
+      kind: pageKind.value,
       keyword: state.kw || undefined,
     })
     items.value = data.items
@@ -100,27 +104,40 @@ function handleReset() {
 const contestDialogRef = ref<InstanceType<typeof ContestEditDialog> | null>(null)
 
 function goCreate() {
-  contestDialogRef.value?.openCreate()
+  contestDialogRef.value?.openCreate(pageKind.value)
 }
 
 function goDetail(row: ContestListItemVO) {
   router.push(`/contests/${row.id}`)
 }
 
-watch(() => route.query, load, { deep: true })
+watch(pageKind, () => {
+  state.page = 1
+  load()
+  if (isHomework.value) {
+    contestBanners.value = []
+  } else {
+    loadBanners()
+  }
+})
+
+watch(() => route.query, (q, prev) => {
+  if (q === prev) return
+  load()
+}, { deep: true })
 
 onMounted(() => {
   load()
-  loadBanners()
+  if (!isHomework.value) loadBanners()
 })
 </script>
 
 <template>
   <div class="contest-list">
     <div class="page-head">
-      <div class="oj-eyebrow">contest.live</div>
+      <div class="oj-eyebrow">{{ isHomework ? 'homework.tasks' : 'contest.live' }}</div>
       <div class="head-row">
-        <h1 class="page-title">比赛</h1>
+        <h1 class="page-title">{{ isHomework ? '作业' : '比赛' }}</h1>
         <div class="head-actions">
           <el-button
             v-if="userStore.can('contest.create')"
@@ -128,30 +145,25 @@ onMounted(() => {
             :icon="Plus"
             @click="goCreate"
           >
-            创建比赛
+            {{ isHomework ? '布置作业' : '创建比赛' }}
           </el-button>
           <RLink
             v-if="userStore.can('contest.create')"
-            to="/admin/contests"
+            :to="isHomework ? '/admin/homeworks' : '/admin/contests'"
             class="header-nav-btn"
           >
             <el-icon><Setting /></el-icon>
-            比赛管理
+            {{ isHomework ? '作业管理' : '比赛管理' }}
           </RLink>
         </div>
       </div>
     </div>
 
     <!-- 比赛横幅轮播：未开始 / 进行中（无比赛时自动隐藏） -->
-    <ContestBannerCarousel :banners="contestBanners" />
+    <ContestBannerCarousel v-if="!isHomework" :banners="contestBanners" />
 
     <el-card shadow="never">
       <div class="filter-bar">
-        <el-radio-group v-model="state.kind" class="kind-tabs">
-          <el-radio-button value="all">全部</el-radio-button>
-          <el-radio-button value="contest">比赛</el-radio-button>
-          <el-radio-button value="homework">作业</el-radio-button>
-        </el-radio-group>
         <el-input
           v-model="state.kw"
           placeholder="搜索标题"
@@ -174,15 +186,8 @@ onMounted(() => {
             </RLink>
           </template>
         </el-table-column>
-        <el-table-column label="类型" width="90" align="center">
-          <template #default="{ row }">
-            <el-tag size="small" :type="row.kind === 'homework' ? 'warning' : 'primary'" effect="plain">
-              {{ kindText(row.kind) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="赛制" width="90" align="center">
-          <template #default="{ row }">{{ row.kind === 'homework' ? '—' : contestRuleLabel(row.rule) }}</template>
+        <el-table-column v-if="!isHomework" label="赛制" width="90" align="center">
+          <template #default="{ row }">{{ contestRuleLabel(row.rule) }}</template>
         </el-table-column>
         <el-table-column label="开始时间" width="160">
           <template #default="{ row }">{{ formatDateTime(row.beginAt) }}</template>

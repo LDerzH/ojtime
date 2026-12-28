@@ -151,6 +151,7 @@ const navItems: NavItem[] = [
   // 2026-12-01 站长要求先不暴露个人训练：入口注释（/journey 路由保留，直连可访问）
   // { path: '/journey', label: '个人训练', loginOnly: true },
   // 2026-11-11 旧训练系统软下线（个性化学习规划替代）：移除「训练」「我的训练」入口，路由同步摘除
+  { path: '/homeworks', label: '作业' },
   { path: '/contests', label: '比赛' },
   { path: '/ranking', label: '排行榜' },
   { path: '/ladder', label: '对战' },

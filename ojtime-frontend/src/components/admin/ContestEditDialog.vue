@@ -32,6 +32,7 @@ interface ContestProblemDraft {
 const dialogVisible = ref(false)
 const dialogMode = ref<'create' | 'edit'>('create')
 const editingId = ref<number | null>(null)
+const defaultKind = ref<'contest' | 'homework' | ''>('')
 const saving = ref(false)
 const formRef = ref<FormInstance>()
 
@@ -121,9 +122,11 @@ const rules: FormRules = {
 // 字数限制（阶段143）
 const titleMax = computed(() => limitOf('limit.contest.title'))
 
-// 草稿：区分创建/编辑模式
+// 草稿：区分创建/编辑模式（及作业/比赛）
 const draftKey = computed(() =>
-  dialogMode.value === 'create' ? 'contest-create' : `contest-edit-${editingId.value ?? 'new'}`,
+  dialogMode.value === 'create'
+    ? (defaultKind.value ? `contest-create-${defaultKind.value}` : 'contest-create')
+    : `contest-edit-${editingId.value ?? 'new'}`,
 )
 
 const { clearDraft } = useDialogDraft({
@@ -299,10 +302,12 @@ function resetForm() {
   formRef.value?.clearValidate()
 }
 
-function openCreate() {
+function openCreate(kind?: 'contest' | 'homework') {
   dialogMode.value = 'create'
   editingId.value = null
+  defaultKind.value = kind ?? ''
   resetForm()
+  if (kind) form.kind = kind
   dialogVisible.value = true
   loadClazzOptions()
 }
@@ -310,6 +315,7 @@ function openCreate() {
 async function openEdit(id: number) {
   dialogMode.value = 'edit'
   editingId.value = id
+  defaultKind.value = ''
   resetForm()
   dialogVisible.value = true
   loadClazzOptions()
@@ -484,7 +490,7 @@ defineExpose({ openCreate, openEdit })
   <!-- 新建 / 编辑 dialog -->
   <el-dialog
     v-model="dialogVisible"
-    :title="dialogMode === 'create' ? '新建比赛/作业' : '编辑比赛/作业'"
+    :title="form.kind === 'homework' ? (dialogMode === 'create' ? '布置作业' : '编辑作业') : form.kind === 'contest' ? (dialogMode === 'create' ? '新建比赛' : '编辑比赛') : (dialogMode === 'create' ? '新建比赛/作业' : '编辑比赛/作业')"
     width="820px"
     destroy-on-close
   >

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import RLink from '@/components/RLink.vue'
 import UserName from '@/components/UserName.vue'
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -27,6 +27,11 @@ import { useListQuery } from '@/composables/useListQuery'
 
 const route = useRoute()
 const userStore = useUserStore()
+
+const pageKind = computed<'homework' | 'contest'>(() =>
+  route.meta.kind === 'homework' ? 'homework' : 'contest',
+)
+const isHomework = computed(() => pageKind.value === 'homework')
 
 // 行操作按钮显隐（与后端一致：contest.delete 需再经 assertCanWrite；多校区 R8 按本校区判定）
 const canCreateRow = () => userStore.can('contest.create')
@@ -78,10 +83,6 @@ function statusText(status: string) {
   return status
 }
 
-function kindText(kind: string) {
-  return kind === 'homework' ? '作业' : '比赛'
-}
-
 async function load() {
   loading.value = true
   try {
@@ -90,6 +91,7 @@ async function load() {
       size: state.size,
       keyword: state.kw || undefined,
       status: state.status || undefined,
+      kind: pageKind.value,
     })
     items.value = data.items
     total.value = data.total
@@ -116,7 +118,7 @@ function handleReset() {
 const editDialogRef = ref<InstanceType<typeof ContestEditDialog> | null>(null)
 
 function openCreate() {
-  editDialogRef.value?.openCreate()
+  editDialogRef.value?.openCreate(pageKind.value)
 }
 
 function openEdit(row: ContestListItemVO) {
@@ -194,7 +196,15 @@ async function doAddParticipants() {
   }
 }
 
-watch(() => route.query, load, { deep: true })
+watch(pageKind, () => {
+  state.page = 1
+  load()
+})
+
+watch(() => route.query, (q, prev) => {
+  if (q === prev) return
+  load()
+}, { deep: true })
 
 onMounted(async () => {
   load()
@@ -228,21 +238,14 @@ onMounted(async () => {
           <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
           <el-button :icon="Refresh" @click="handleReset">重置</el-button>
         </div>
-        <el-button v-if="canCreateRow()" type="primary" :icon="Plus" @click="openCreate">新建比赛</el-button>
+        <el-button v-if="canCreateRow()" type="primary" :icon="Plus" @click="openCreate">{{ isHomework ? '布置作业' : '新建比赛' }}</el-button>
       </div>
 
       <el-table v-loading="loading" :data="items" stripe>
         <el-table-column label="标题" min-width="200">
           <template #default="{ row }"><RLink :to="`/contests/${row.id}`" class="admin-object-link" target="_blank">{{ row.title }}</RLink></template>
         </el-table-column>
-        <el-table-column label="类型" width="80" align="center">
-          <template #default="{ row }">
-            <el-tag size="small" :type="row.kind === 'homework' ? 'warning' : 'primary'" effect="plain">
-              {{ kindText(row.kind) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="赛制" width="80" align="center">
+        <el-table-column v-if="!isHomework" label="赛制" width="80" align="center">
           <template #default="{ row }">{{ contestRuleLabel(row.rule) }}</template>
         </el-table-column>
         <el-table-column label="开始" width="150">

@@ -146,10 +146,16 @@ const routes: RouteRecordRaw[] = [
       },
       // ---- 比赛/作业 ----
       {
+        path: 'homeworks',
+        name: 'homework-list',
+        component: () => import('@/views/contest/ContestList.vue'),
+        meta: { title: '作业', kind: 'homework' },
+      },
+      {
         path: 'contests',
         name: 'contest-list',
         component: () => import('@/views/contest/ContestList.vue'),
-        meta: { title: '比赛' },
+        meta: { title: '比赛', kind: 'contest' },
       },
       {
         path: 'contests/:id/ranking',
@@ -373,10 +379,16 @@ const routes: RouteRecordRaw[] = [
       },
       { path: 'admin/problem-360/:id', redirect: '/admin/problems' },
       {
+        path: 'admin/homeworks',
+        name: 'admin-homeworks',
+        component: () => import('@/views/admin/ContestManage.vue'),
+        meta: { title: '作业管理', perm: 'contest.create', kind: 'homework' },
+      },
+      {
         path: 'admin/contests',
         name: 'admin-contests',
         component: () => import('@/views/admin/ContestManage.vue'),
-        meta: { title: '比赛管理', perm: 'contest.create' },
+        meta: { title: '比赛管理', perm: 'contest.create', kind: 'contest' },
       },
       {
         path: 'admin/clazz',
