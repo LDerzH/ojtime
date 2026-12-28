@@ -90,7 +90,7 @@ watch(() => form.isPublic, (v) => {
   if (v && form.audience !== 'public') form.audience = 'public'
   if (!v && form.audience === 'public') form.audience = 'school'
 })
-// 作业不支持竞赛模式：切换到作业时自动关闭并重置子选项
+// 作业不支持竞赛模式、封榜和横幅：切换到作业时自动关闭并重置
 watch(() => form.kind, (v) => {
   if (v === 'homework') {
     form.arenaEnabled = false
@@ -98,10 +98,16 @@ watch(() => form.kind, (v) => {
     form.screenSwitchMonitor = false
     form.allowCopyPaste = true
     form.allowedLanguages = []
+    form.freezeEnabled = false
+    form.lockAt = null
+    form.bannerUrl = ''
+    form.homeBannerUrl = ''
   }
 })
 
-const scopedHomework = computed(() => form.kind === 'homework'
+const isHomework = computed(() => form.kind === 'homework')
+const showKindSelect = computed(() => dialogMode.value === 'create' && !defaultKind.value)
+const scopedHomework = computed(() => isHomework.value
   && (dialogMode.value === 'create' || originalKind.value === 'contest' || originalAudience.value !== null))
 const selectableStudents = computed(() => [...new Map(
   [...form.students, ...studentOptions.value].map(student => [student.id, student]),
@@ -152,6 +158,9 @@ const { clearDraft } = useDialogDraft({
       if (typeof v === 'string') {
         ;(form as any)[f] = new Date(v)
       }
+    }
+    if (dialogMode.value === 'create' && defaultKind.value) {
+      form.kind = defaultKind.value
     }
     // problems 数组里的字段都是简单类型，无需特殊处理
   },
@@ -432,7 +441,7 @@ async function handleSave() {
       displayOrder: i + 1,
     }))
     // 封榜配置：关闭 → freezeEnabled:false（后端清空）；绝对 → lockAt；相对 → lockMinutesBeforeEnd
-    const freezePayload = !form.freezeEnabled
+    const freezePayload = (isHomework.value || !form.freezeEnabled)
       ? { freezeEnabled: false }
       : form.freezeMode === 'relative'
         ? { freezeEnabled: true, lockMinutesBeforeEnd: form.lockMinutesBeforeEnd }
@@ -471,10 +480,10 @@ async function handleSave() {
               : {}),
           }
         : { clazzIds: form.isPublic ? undefined : form.clazzIds }),
-      // 横幅图片：空串 → 后端置 null（回默认样式）
-      bannerUrl: form.bannerUrl.trim(),
-      // 首页轮播专用横幅：空串 → 后端置 null（首页改用上面那张）
-      homeBannerUrl: form.homeBannerUrl.trim(),
+      // 横幅图片：作业无横幅；空串 → 后端置 null（回默认样式）
+      bannerUrl: isHomework.value ? '' : form.bannerUrl.trim(),
+      // 首页轮播专用横幅：作业无横幅；空串 → 后端置 null（首页改用上面那张）
+      homeBannerUrl: isHomework.value ? '' : form.homeBannerUrl.trim(),
       problems,
     }
     if (dialogMode.value === 'create') {
@@ -507,16 +516,16 @@ defineExpose({ openCreate, openEdit })
   >
     <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
       <el-form-item label="标题" prop="title">
-        <el-input v-model="form.title" placeholder="比赛/作业标题" :maxlength="titleMax" show-word-limit />
+        <el-input v-model="form.title" :placeholder="isHomework ? '作业标题' : '比赛标题'" :maxlength="titleMax" show-word-limit />
       </el-form-item>
-      <el-form-item label="比赛说明">
+      <el-form-item :label="isHomework ? '作业说明' : '比赛说明'">
         <MarkdownEditor
           v-model="form.content"
-          placeholder="比赛说明 / 详情（支持 Markdown）：赛制、注意事项、时间安排等"
+          :placeholder="isHomework ? '作业说明 / 要求（支持 Markdown）' : '比赛说明 / 详情（支持 Markdown）：赛制、注意事项、时间安排等'"
           :rows="8"
         />
       </el-form-item>
-      <el-form-item label="类型" prop="kind" required>
+      <el-form-item v-if="showKindSelect" label="类型" prop="kind" required>
         <el-select
           v-model="form.kind"
           :disabled="originalAudience !== null"
@@ -559,7 +568,7 @@ defineExpose({ openCreate, openEdit })
           format="YYYY-MM-DD HH:mm"
         />
       </el-form-item>
-      <el-form-item label="封榜">
+      <el-form-item v-if="!isHomework" label="封榜">
         <div class="freeze-row">
           <el-switch v-model="form.freezeEnabled" />
           <template v-if="form.freezeEnabled">
@@ -616,9 +625,9 @@ defineExpose({ openCreate, openEdit })
       </el-row>
       <el-row :gutter="12">
         <el-col :span="16">
-          <el-form-item label="比赛中隐藏题目">
+          <el-form-item :label="isHomework ? '作业期间隐藏题目' : '比赛中隐藏题目'">
             <el-switch v-model="form.hideProblems" active-text="隐藏" inactive-text="显示" />
-            <span class="hint-inline">开启后该比赛的题在比赛期间对学生从题库中隐藏（仍可从比赛页进入）</span>
+            <span class="hint-inline">{{ isHomework ? '开启后该作业的题在作业期间对学生从题库中隐藏（仍可从作业页进入）' : '开启后该比赛的题在比赛期间对学生从题库中隐藏（仍可从比赛页进入）' }}</span>
           </el-form-item>
         </el-col>
       </el-row>
@@ -626,7 +635,8 @@ defineExpose({ openCreate, openEdit })
         <el-col :span="16">
           <el-form-item label="结束后允许补交">
             <el-switch v-model="form.allowLateSubmit" active-text="允许" inactive-text="禁止" />
-            <span class="hint-inline">开启后比赛结束后学生仍可提交（已报名 / 参赛班成员），但补交成绩<b>不计入比赛成绩</b>，仅在排名里显示为「赛内分/赛后分」；关闭则结束后直接拒绝提交</span>
+            <span v-if="isHomework" class="hint-inline">开启后截止时间之后学生仍可补交；关闭则截止后直接拒绝提交</span>
+            <span v-else class="hint-inline">开启后比赛结束后学生仍可提交（已报名 / 参赛班成员），但补交成绩<b>不计入比赛成绩</b>，仅在排名里显示为「赛内分/赛后分」；关闭则结束后直接拒绝提交</span>
           </el-form-item>
         </el-col>
       </el-row>
@@ -734,7 +744,7 @@ defineExpose({ openCreate, openEdit })
         </div>
       </el-form-item>
 
-      <el-form-item label="横幅图片">
+      <el-form-item v-if="!isHomework" label="横幅图片">
         <div class="banner-field">
           <el-input
             v-model="form.bannerUrl"
@@ -762,7 +772,7 @@ defineExpose({ openCreate, openEdit })
         </div>
       </el-form-item>
 
-      <el-form-item label="首页横幅">
+      <el-form-item v-if="!isHomework" label="首页横幅">
         <div class="banner-field">
           <el-input
             v-model="form.homeBannerUrl"
