@@ -90,6 +90,8 @@ public class SecurityConfig {
                                 "/api/auth/email/change-verify").permitAll()
                         // 系统设置公开读（站点名 / Dashboard 文案，登录页与首页无需登录即可读取）
                         .requestMatchers(HttpMethod.GET, "/api/settings").permitAll()
+                        // Studio Contest SDK 静态资源只读代理（仅白名单 contest-sdk.js / contest-sdk.css）
+                        .requestMatchers(HttpMethod.GET, "/api/studio/sdk/*").permitAll()
                         // 站内信内部回复接口（站长从 QQ 回复；body secret 鉴权）
                         .requestMatchers(HttpMethod.POST, "/api/internal/pm-reply").permitAll()
                         // 站内信内部发附件（站长从 QQ 发图/文件；form secret 鉴权）

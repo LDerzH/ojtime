@@ -45,6 +45,10 @@ public class StudioService {
     private static final Duration TICKET_TTL = Duration.ofMinutes(2);
     private static final Duration SESSION_TTL = Duration.ofMinutes(14);
     private static final Set<String> ACTIONS = Set.of("next", "step", "finish", "continue", "pause", "stop", "breakpoints", "watches");
+    private static final Map<String, String> SDK_ASSETS = Map.of(
+            "contest-sdk.js", "text/javascript; charset=utf-8",
+            "contest-sdk.css", "text/css; charset=utf-8"
+    );
     private static final String ISSUER = "ojtime-studio";
 
     private final AtomicInteger activeRelays = new AtomicInteger(0);
@@ -157,6 +161,31 @@ public class StudioService {
 
     public boolean isValidAction(String action) {
         return ACTIONS.contains(action);
+    }
+
+    public ResponseEntity<byte[]> proxySdkAsset(String asset) {
+        String contentType = SDK_ASSETS.get(asset);
+        if (contentType == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (!enabled || workerOriginUri == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        try {
+            HttpRequest request = HttpRequest.newBuilder(workerOriginUri.resolve("/sdk/" + asset))
+                    .timeout(Duration.ofSeconds(5))
+                    .GET()
+                    .build();
+            HttpResponse<byte[]> response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() == 200) {
+                return ResponseEntity.ok()
+                        .cacheControl(CacheControl.noCache())
+                        .header("Content-Type", contentType)
+                        .body(response.body());
+            }
+            if (response.statusCode() == 404) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        } catch (IOException e) {
+            log.warn("Studio SDK asset fetch failed: asset={}, err={}", asset, e.toString());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     }
 
     public static long contextId(Long contestId) {
