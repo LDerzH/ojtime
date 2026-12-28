@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import UserName from '@/components/UserName.vue'
-import { computed, onMounted, ref, watch, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, Edit, Lock, Trophy, List, Monitor } from '@element-plus/icons-vue'
@@ -33,9 +33,10 @@ import { formatDateTime, contestRuleLabel } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
 import { canWriteScoped } from '@/utils/perm'
 import { useGoBack } from '@/composables/useGoBack'
+import { activeContestNavKind } from '@/composables/useContestNavKind'
 
 const route = useRoute()
-const { goBack } = useGoBack('/contests')
+const { goBack } = useGoBack(route.meta.kind === 'homework' ? '/homeworks' : '/contests')
 const router = useRouter()
 const userStore = useUserStore()
 
@@ -422,12 +423,20 @@ watch(activeTab, (t) => {
 })
 
 onMounted(load)
+onBeforeUnmount(() => {
+  activeContestNavKind.value = null
+})
 
-// 动态页面标题
+// 动态页面标题 & 顶部导航归属
 watchEffect(() => {
   const c = contest.value
   if (c) {
-    document.title = `${c.title} · 比赛 · OJTime`
+    const kind = c.kind === 'homework' ? 'homework' : 'contest'
+    activeContestNavKind.value = kind
+    document.title = `${c.title} · ${kind === 'homework' ? '作业' : '比赛'} · OJTime`
+    if (activeTab.value === 'monitor' && (kind === 'homework' || c.arenaEnabled !== true)) {
+      activeTab.value = 'content'
+    }
   }
 })
 </script>
@@ -455,9 +464,9 @@ watchEffect(() => {
             >
               {{ contest.status === 'running' ? '进入竞赛模式' : '竞赛工作区' }}
             </el-button>
-            <el-button v-if="canEditContest" :icon="Edit" @click="goEditContest">编辑比赛</el-button>
+            <el-button v-if="canEditContest" :icon="Edit" @click="goEditContest">{{ isHomework ? '编辑作业' : '编辑比赛' }}</el-button>
             <el-button :icon="List" @click="openSubmissions">提交情况</el-button>
-            <RLink v-if="contest.canViewRanking !== false" :to="`/contests/${route.params.id}/ranking`" class="contest-ranking-btn">
+            <RLink v-if="contest.canViewRanking !== false" :to="isHomework ? `/homeworks/${route.params.id}/ranking` : `/contests/${route.params.id}/ranking`" class="contest-ranking-btn">
               <el-icon><Trophy /></el-icon>
               榜单
             </RLink>
@@ -677,7 +686,7 @@ watchEffect(() => {
             <p v-if="!manageLoading && participants.length === 0" class="manage-empty">暂无参赛人。</p>
           </el-tab-pane>
 
-          <el-tab-pane v-if="canManage" name="monitor" label="监考中心">
+          <el-tab-pane v-if="canManage && !isHomework && contest.arenaEnabled === true" name="monitor" label="监考中心">
             <ContestScreenMonitorPanel
               :contest-id="contest.id"
               :contest-title="contest.title"
@@ -694,7 +703,7 @@ watchEffect(() => {
     <ContestScreenGuard
       v-if="contest"
       :contest-id="contest.id"
-      :enabled="contest.screenSwitchMonitor === true"
+      :enabled="!isHomework && contest.arenaEnabled === true && contest.screenSwitchMonitor === true"
       :running="contest.status === 'running'"
       :limit="contest.screenSwitchLimit ?? 3"
       :exempt="isStaff || canManage"

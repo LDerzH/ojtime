@@ -152,6 +152,18 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '作业', kind: 'homework' },
       },
       {
+        path: 'homeworks/:id/ranking',
+        name: 'homework-ranking',
+        component: () => import('@/views/contest/ContestRanking.vue'),
+        meta: { title: '作业榜单', kind: 'homework' },
+      },
+      {
+        path: 'homeworks/:id',
+        name: 'homework-detail',
+        component: () => import('@/views/contest/ContestDetail.vue'),
+        meta: { title: '作业详情', kind: 'homework' },
+      },
+      {
         path: 'contests',
         name: 'contest-list',
         component: () => import('@/views/contest/ContestList.vue'),

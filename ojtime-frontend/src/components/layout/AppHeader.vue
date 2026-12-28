@@ -34,6 +34,7 @@ import { getMyLeaderStatus, getMyLedClazzGroups } from '@/api/clazz'
 import type { LedClazzGroup } from '@/api/clazz'
 import { subscribeLive } from '@/composables/liveUpdates'
 import { formatUnread, usePmUnread } from '@/composables/usePmUnread'
+import { activeContestNavKind } from '@/composables/useContestNavKind'
 
 const ClazzLedGroupsDialog = defineAsyncComponent(() => import('@/components/ClazzLedGroupsDialog.vue'))
 const LeaveCenterDialog = defineAsyncComponent(() => import('@/components/LeaveCenterDialog.vue'))
@@ -184,6 +185,12 @@ const visibleNavItems = computed(() =>
 function isNavActive(path: string) {
   if (path === '/duels') return activePath.value === '/duels' || activePath.value === '/ladder'
   if (path.startsWith('/plan/')) return activePath.value === '/plan'
+  if (activePath.value === '/contests' && activeContestNavKind.value === 'homework') {
+    return path === '/homeworks'
+  }
+  if (activePath.value === '/homeworks' && activeContestNavKind.value === 'contest') {
+    return path === '/contests'
+  }
   return activePath.value === path
 }
 
@@ -219,6 +226,12 @@ const inAdmin = computed(() => route.path.split('/')[1] === 'admin')
 const activePath = computed(() => {
   const seg = route.path.split('/')[1] ?? ''
   return `/${seg}`
+})
+
+watch(() => route.path, () => {
+  if (activePath.value !== '/contests' && activePath.value !== '/homeworks') {
+    activeContestNavKind.value = null
+  }
 })
 
 const displayName = computed(

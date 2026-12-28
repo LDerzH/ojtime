@@ -4,7 +4,7 @@ import { useCompactLayout } from '@/composables/useCompactLayout'
 import UserName from '@/components/UserName.vue'
 import ContestSubmissionsDialog from '@/components/contest/ContestSubmissionsDialog.vue'
 import { ElMessage } from 'element-plus'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { isAxiosError } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Download, Refresh, Timer, Loading, Setting } from '@element-plus/icons-vue'
@@ -15,11 +15,12 @@ import { rankDisplayName, formatDateTime, contestRuleLabel } from '@/utils/forma
 import RLink from '@/components/RLink.vue'
 import { useGoBack } from '@/composables/useGoBack'
 import { useSettingsStore } from '@/stores/settings'
+import { activeContestNavKind } from '@/composables/useContestNavKind'
 
 const route = useRoute()
 const compact = useCompactLayout()
 const router = useRouter()
-const { goBack } = useGoBack(`/contests/${route.params.id}`)
+const { goBack } = useGoBack(route.meta.kind === 'homework' ? `/homeworks/${route.params.id}` : `/contests/${route.params.id}`)
 const settingsStore = useSettingsStore()
 
 /** 榜单 AI 分析功能是否开启 */
@@ -36,6 +37,14 @@ const selectedProblemId = ref<number | null>(null)
 const isAcm = () => ranking.value?.kind !== 'homework' && ranking.value?.rule === 'ACM'
 /** 是否作业（作业榜单不展示赛制/罚时/封榜） */
 const isHomework = computed(() => ranking.value?.kind === 'homework')
+
+watch(() => ranking.value?.kind, (kind) => {
+  if (kind) activeContestNavKind.value = kind === 'homework' ? 'homework' : 'contest'
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+  activeContestNavKind.value = null
+})
 
 const showTeachers = ref(false)
 // 校区（多校区改造 R5）：不选 = 总榜；选了 = 校区榜（后端按 users.campus_id 过滤）

@@ -107,8 +107,12 @@ function goCreate() {
   contestDialogRef.value?.openCreate(pageKind.value)
 }
 
+function itemPath(row: { id: number; kind?: string }) {
+  return row.kind === 'homework' ? `/homeworks/${row.id}` : `/contests/${row.id}`
+}
+
 function goDetail(row: ContestListItemVO) {
-  router.push(`/contests/${row.id}`)
+  router.push(itemPath(row))
 }
 
 watch(pageKind, () => {
@@ -181,7 +185,7 @@ onMounted(() => {
       <el-table v-loading="loading" :data="items" stripe @row-click="goDetail">
         <el-table-column label="标题" min-width="240">
           <template #default="{ row }">
-            <RLink :to="`/contests/${row.id}`" class="ct-title" stop>
+            <RLink :to="`${row.kind === 'homework' ? '/homeworks' : '/contests'}/${row.id}`" class="ct-title" stop>
               {{ row.title }}
             </RLink>
           </template>
