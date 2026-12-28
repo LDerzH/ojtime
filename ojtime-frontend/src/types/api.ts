@@ -690,6 +690,8 @@ export interface ContestDetailVO {
   hideProblems?: boolean
   /** 比赛结束后允许补交（阶段191，默认 true；补交不计入比赛成绩） */
   allowLateSubmit?: boolean
+  /** 是否开启竞赛模式（默认 false） */
+  arenaEnabled?: boolean
   /** 比赛/作业内是否允许在线 Studio C++ 断点调试（默认 false） */
   studioEnabled?: boolean
   /** 是否开启防切屏全屏监控（默认 false） */
@@ -1128,6 +1130,8 @@ export interface ContestCreateRequest {
   hideProblems?: boolean
   /** 比赛结束后允许补交（阶段191）；默认 true */
   allowLateSubmit?: boolean
+  /** 是否开启竞赛模式（默认 false） */
+  arenaEnabled?: boolean
   /** 比赛/作业内是否允许在线 Studio C++ 断点调试（默认 false） */
   studioEnabled?: boolean
   /** 是否开启防切屏全屏监控（默认 false） */
@@ -1174,6 +1178,8 @@ export interface ContestUpdateRequest {
   hideProblems?: boolean
   /** 比赛结束后允许补交（阶段191）；不传则不修改 */
   allowLateSubmit?: boolean
+  /** 是否开启竞赛模式；不传则不修改 */
+  arenaEnabled?: boolean
   /** 比赛/作业内是否允许在线 Studio C++ 断点调试；不传则不修改 */
   studioEnabled?: boolean
   /** 是否开启防切屏全屏监控；不传则不修改 */

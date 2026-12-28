@@ -42,7 +42,15 @@ function adapterProps() {
     isLoggedIn: userStore.isLoggedIn,
     isStaff: isStaff.value,
     canManage: isStaff.value,
-    getContest: (cid: number) => getContest(cid),
+    getContest: async (cid: number) => {
+      const data = await getContest(cid)
+      if (data.arenaEnabled !== true) {
+        errorMsg.value = '本场比赛未开启竞赛模式'
+        void router.replace(`/contests/${cid}`)
+        throw new Error('本场比赛未开启竞赛模式')
+      }
+      return data
+    },
     getProblemByPid: (pid: string, cid: number) => getProblemByPid(pid, cid),
     listProblemAttachments: (problemId: number) => listProblemAttachments(problemId),
     getMySubmissions: (cid: number) => getMyContestSubmissions(cid),

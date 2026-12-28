@@ -174,9 +174,9 @@ async function handleRegister() {
   }
 }
 
-/** 题目链接目标：进行中的比赛直达 Contest Arena 沉浸式工作区，其余保持普通题目页 */
+/** 题目链接目标：开启竞赛模式且进行中的比赛直达 Contest Arena 沉浸式工作区，其余保持普通题目页 */
 function problemLinkTo(pid: string) {
-  if (contest.value?.status === 'running' && !isHomework.value) {
+  if (contest.value?.arenaEnabled === true && contest.value?.status === 'running' && !isHomework.value) {
     return { path: `/contests/${contest.value.id}/arena`, query: { pid } }
   }
   return { path: `/problems/${pid}`, query: contestId.value !== undefined ? { contestId: contestId.value } : {} }
@@ -448,7 +448,7 @@ watchEffect(() => {
           </div>
           <div class="contest-actions">
             <el-button
-              v-if="canViewProblems && contest.problems.length > 0"
+              v-if="contest.arenaEnabled === true && canViewProblems && contest.problems.length > 0"
               :type="contest.status === 'running' ? 'primary' : 'default'"
               :icon="Monitor"
               @click="router.push(`/contests/${contest.id}/arena`)"

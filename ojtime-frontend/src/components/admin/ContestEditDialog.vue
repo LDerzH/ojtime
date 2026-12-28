@@ -65,6 +65,7 @@ const form = reactive({
   problemPublic: false,
   hideProblems: true,
   allowLateSubmit: true,
+  arenaEnabled: false,
   studioEnabled: false,
   screenSwitchMonitor: false,
   screenSwitchLimit: 3,
@@ -286,6 +287,7 @@ function resetForm() {
   form.problemPublic = false
   form.hideProblems = true
   form.allowLateSubmit = true
+  form.arenaEnabled = false
   form.studioEnabled = false
   form.screenSwitchMonitor = false
   form.screenSwitchLimit = 3
@@ -334,6 +336,7 @@ async function openEdit(id: number) {
     form.problemPublic = d.problemPublic
     form.hideProblems = d.hideProblems !== false
     form.allowLateSubmit = d.allowLateSubmit !== false
+    form.arenaEnabled = d.arenaEnabled === true
     form.studioEnabled = d.studioEnabled === true
     form.screenSwitchMonitor = d.screenSwitchMonitor === true
     form.screenSwitchLimit = d.screenSwitchLimit ?? 3
@@ -435,11 +438,12 @@ async function handleSave() {
       problemPublic: form.problemPublic,
       hideProblems: form.hideProblems,
       allowLateSubmit: form.allowLateSubmit,
-      studioEnabled: form.studioEnabled,
-      screenSwitchMonitor: form.screenSwitchMonitor,
+      arenaEnabled: form.arenaEnabled,
+      studioEnabled: form.arenaEnabled ? form.studioEnabled : false,
+      screenSwitchMonitor: form.arenaEnabled ? form.screenSwitchMonitor : false,
       screenSwitchLimit: form.screenSwitchLimit,
-      allowCopyPaste: form.allowCopyPaste,
-      allowedLanguages: form.allowedLanguages.join(','),
+      allowCopyPaste: form.arenaEnabled ? form.allowCopyPaste : true,
+      allowedLanguages: form.arenaEnabled ? form.allowedLanguages.join(',') : '',
       showRanking: form.showRanking,
       ...(scopedHomework.value
         ? {
@@ -609,38 +613,8 @@ defineExpose({ openCreate, openEdit })
           </el-form-item>
         </el-col>
       </el-row>
-      <el-row :gutter="12">
-        <el-col :span="16">
-          <el-form-item label="Studio 调试">
-            <el-switch v-model="form.studioEnabled" active-text="开启" inactive-text="关闭" />
-            <span class="hint-inline">开启后，学生可在比赛/作业页面内使用在线 C++ 断点调试，减少切屏</span>
-          </el-form-item>
-        </el-col>
-      </el-row>
-      <el-row :gutter="12">
-        <el-col :span="16">
-          <el-form-item label="防切屏监控">
-            <el-switch v-model="form.screenSwitchMonitor" active-text="开启" inactive-text="关闭" />
-            <span class="hint-inline">开启后学生需点击进入全屏作答，退出全屏或离开页面将记入监考日志（建议同时开启 Studio 调试）</span>
-          </el-form-item>
-        </el-col>
-      </el-row>
-      <el-row v-if="form.screenSwitchMonitor" :gutter="12">
+      <el-row v-if="!scopedHomework" :gutter="12">
         <el-col :span="12">
-          <el-form-item label="异常标红阈值">
-            <el-input-number v-model="form.screenSwitchLimit" :min="0" :max="100" :step="1" />
-            <span class="hint-inline">次（0 表示仅记录不标红）</span>
-          </el-form-item>
-        </el-col>
-      </el-row>
-      <el-row :gutter="12">
-        <el-col :span="12">
-          <el-form-item label="允许复制粘贴">
-            <el-switch v-model="form.allowCopyPaste" active-text="允许" inactive-text="禁止" />
-            <span class="hint-inline">禁止后赛中粘贴代码将被拦截并记入监考日志</span>
-          </el-form-item>
-        </el-col>
-        <el-col v-if="!scopedHomework" :span="12">
           <el-form-item label="赛中开放榜单">
             <el-switch v-model="form.showRanking" active-text="开放" inactive-text="隐藏" />
             <span class="hint-inline">隐藏后学生赛中不可查看榜单</span>
@@ -649,16 +623,58 @@ defineExpose({ openCreate, openEdit })
       </el-row>
       <el-row :gutter="12">
         <el-col :span="24">
-          <el-form-item label="限制编程语言">
-            <el-checkbox-group v-model="form.allowedLanguages">
-              <el-checkbox value="cpp">C++</el-checkbox>
-              <el-checkbox value="python">Python</el-checkbox>
-              <el-checkbox value="java">Java</el-checkbox>
-            </el-checkbox-group>
-            <span class="hint-inline">不勾选表示不限制语言</span>
+          <el-form-item label="竞赛模式">
+            <el-switch v-model="form.arenaEnabled" active-text="开启" inactive-text="关闭" />
+            <span class="hint-inline">开启后显示「进入竞赛模式」入口，并可配置 Studio 调试、防切屏监控、禁止复制粘贴、限制编程语言等选项</span>
           </el-form-item>
         </el-col>
       </el-row>
+      <div v-if="form.arenaEnabled" class="arena-options-box">
+        <el-row :gutter="12">
+          <el-col :span="24">
+            <el-form-item label="Studio 调试">
+              <el-switch v-model="form.studioEnabled" active-text="开启" inactive-text="关闭" />
+              <span class="hint-inline">开启后，学生可在比赛/作业页面内使用在线 C++ 断点调试，减少切屏</span>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="12">
+          <el-col :span="24">
+            <el-form-item label="防切屏监控">
+              <el-switch v-model="form.screenSwitchMonitor" active-text="开启" inactive-text="关闭" />
+              <span class="hint-inline">开启后学生需点击进入全屏作答，退出全屏或离开页面将记入监考日志（建议同时开启 Studio 调试）</span>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row v-if="form.screenSwitchMonitor" :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="异常标红阈值">
+              <el-input-number v-model="form.screenSwitchLimit" :min="0" :max="100" :step="1" />
+              <span class="hint-inline">次（0 表示仅记录不标红）</span>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="12">
+          <el-col :span="24">
+            <el-form-item label="允许复制粘贴">
+              <el-switch v-model="form.allowCopyPaste" active-text="允许" inactive-text="禁止" />
+              <span class="hint-inline">禁止后赛中粘贴代码将被拦截并记入监考日志</span>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="12">
+          <el-col :span="24">
+            <el-form-item label="限制编程语言">
+              <el-checkbox-group v-model="form.allowedLanguages">
+                <el-checkbox value="cpp">C++</el-checkbox>
+                <el-checkbox value="python">Python</el-checkbox>
+                <el-checkbox value="java">Java</el-checkbox>
+              </el-checkbox-group>
+              <span class="hint-inline">不勾选表示不限制语言</span>
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </div>
       <el-form-item v-if="scopedHomework" label="作业布置方式" required>
         <el-radio-group v-model="form.homeworkAudience" :disabled="originalAudience !== null">
           <el-radio-button value="class">按班级</el-radio-button>
@@ -859,6 +875,14 @@ defineExpose({ openCreate, openEdit })
   margin-left: 10px;
   font-size: 12.5px;
   color: var(--oj-text-muted, #909399);
+}
+
+.arena-options-box {
+  margin: -4px 0 14px 12px;
+  padding: 12px 14px 2px;
+  border-left: 3px solid var(--el-color-primary);
+  border-radius: 0 6px 6px 0;
+  background: var(--el-fill-color-lighter);
 }
 
 .problem-picker {

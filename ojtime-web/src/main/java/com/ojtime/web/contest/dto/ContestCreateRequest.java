@@ -71,6 +71,9 @@ public class ContestCreateRequest {
     /** 比赛结束后允许补交（阶段191）：默认 true；补交成绩不计入比赛成绩。 */
     private Boolean allowLateSubmit = true;
 
+    /** 是否开启竞赛模式（Arena 工作区及监考/调试子选项总开关，默认 false）。 */
+    private Boolean arenaEnabled = false;
+
     /** 比赛/作业内是否允许在线 Studio C++ 断点调试（默认 false）。 */
     private Boolean studioEnabled = false;
 

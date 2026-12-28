@@ -345,6 +345,7 @@ public class ContestService {
         vo.setHideProblems(contest.getHideProblems());
         // 阶段191：缺省视为允许（与列默认 true 一致）
         vo.setAllowLateSubmit(contest.getAllowLateSubmit() == null || contest.getAllowLateSubmit());
+        vo.setArenaEnabled(Boolean.TRUE.equals(contest.getArenaEnabled()));
         vo.setStudioEnabled(Boolean.TRUE.equals(contest.getStudioEnabled()));
         vo.setScreenSwitchMonitor(Boolean.TRUE.equals(contest.getScreenSwitchMonitor()));
         vo.setScreenSwitchLimit(contest.getScreenSwitchLimit() == null ? 3 : contest.getScreenSwitchLimit());
@@ -431,12 +432,22 @@ public class ContestService {
         contest.setProblemPublic(Boolean.TRUE.equals(req.getProblemPublic()));
         contest.setHideProblems(req.getHideProblems() == null || req.getHideProblems());
         contest.setAllowLateSubmit(req.getAllowLateSubmit() == null || req.getAllowLateSubmit());
-        contest.setStudioEnabled(Boolean.TRUE.equals(req.getStudioEnabled()));
-        contest.setScreenSwitchMonitor(Boolean.TRUE.equals(req.getScreenSwitchMonitor()));
-        int ssl = req.getScreenSwitchLimit() == null ? 3 : Math.max(0, Math.min(100, req.getScreenSwitchLimit()));
-        contest.setScreenSwitchLimit(ssl);
-        contest.setAllowCopyPaste(req.getAllowCopyPaste() == null || Boolean.TRUE.equals(req.getAllowCopyPaste()));
-        contest.setAllowedLanguages(normalizeAllowedLanguages(req.getAllowedLanguages()));
+        boolean arena = Boolean.TRUE.equals(req.getArenaEnabled());
+        contest.setArenaEnabled(arena);
+        if (arena) {
+            contest.setStudioEnabled(Boolean.TRUE.equals(req.getStudioEnabled()));
+            contest.setScreenSwitchMonitor(Boolean.TRUE.equals(req.getScreenSwitchMonitor()));
+            int ssl = req.getScreenSwitchLimit() == null ? 3 : Math.max(0, Math.min(100, req.getScreenSwitchLimit()));
+            contest.setScreenSwitchLimit(ssl);
+            contest.setAllowCopyPaste(req.getAllowCopyPaste() == null || Boolean.TRUE.equals(req.getAllowCopyPaste()));
+            contest.setAllowedLanguages(normalizeAllowedLanguages(req.getAllowedLanguages()));
+        } else {
+            contest.setStudioEnabled(false);
+            contest.setScreenSwitchMonitor(false);
+            contest.setScreenSwitchLimit(3);
+            contest.setAllowCopyPaste(true);
+            contest.setAllowedLanguages(null);
+        }
         contest.setShowRanking(req.getShowRanking() == null || Boolean.TRUE.equals(req.getShowRanking()));
         contest.setClazzId(homework ? null : req.getClazzId());
         // 天梯：缺省计入；显式 false 才排除；作业（homework）恒不计入天梯
@@ -548,6 +559,9 @@ public class ContestService {
             contest.setIsPublic(false);
             contest.setAllowRegister(false);
         }
+        if (req.getArenaEnabled() != null) {
+            contest.setArenaEnabled(req.getArenaEnabled());
+        }
         if (req.getStudioEnabled() != null) {
             contest.setStudioEnabled(req.getStudioEnabled());
         }
@@ -562,6 +576,12 @@ public class ContestService {
         }
         if (req.getAllowedLanguages() != null) {
             contest.setAllowedLanguages(normalizeAllowedLanguages(req.getAllowedLanguages()));
+        }
+        if (!Boolean.TRUE.equals(contest.getArenaEnabled())) {
+            contest.setStudioEnabled(false);
+            contest.setScreenSwitchMonitor(false);
+            contest.setAllowCopyPaste(true);
+            contest.setAllowedLanguages(null);
         }
         if (req.getShowRanking() != null) {
             contest.setShowRanking(req.getShowRanking());

@@ -81,6 +81,10 @@ public class Contest {
      */
     private Boolean allowLateSubmit;
 
+    /** 是否开启竞赛模式（Arena 沉浸式工作区及监考/调试子选项的总开关，默认 false）。 */
+    @TableField("arena_enabled")
+    private Boolean arenaEnabled;
+
     /** 比赛/作业内是否允许在线 Studio C++ 断点调试（默认 false，防切屏场景按场开启）。 */
     @TableField("studio_enabled")
     private Boolean studioEnabled;
