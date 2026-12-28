@@ -15,6 +15,7 @@ import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -30,6 +31,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
@@ -64,19 +67,22 @@ public class StudioService {
     private final URI worker;
     private final String workerToken;
     private final String workerNamespace;
+    private final Path sdkDir;
     private final SecretKey ticketKey = Jwts.SIG.HS256.key().build();
     private final JwtParser tickets = Jwts.parser().verifyWith(ticketKey).requireIssuer(ISSUER).build();
     private final HttpClient http = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(1)).followRedirects(HttpClient.Redirect.NEVER).build();
 
+    @Autowired
     public StudioService(JdbcTemplate jdbc, ObjectMapper json,
             SystemSettingService settingService,
             ContestValidator contestValidator,
             @Value("${ojtime.studio.practice-enabled:false}") boolean enabled,
             @Value("${ojtime.studio.worker-origin:}") String workerOrigin,
             @Value("${ojtime.studio.worker-token:}") String workerToken,
-            @Value("${ojtime.studio.worker-namespace:ojtime-practice}") String workerNamespace) {
+            @Value("${ojtime.studio.worker-namespace:ojtime-practice}") String workerNamespace,
+            @Value("${ojtime.studio.sdk-dir:}") String sdkDir) {
         this.jdbc = jdbc;
         this.json = json;
         this.settingService = settingService;
@@ -84,6 +90,7 @@ public class StudioService {
         this.enabled = enabled;
         this.workerToken = workerToken;
         this.workerNamespace = workerNamespace;
+        this.sdkDir = (sdkDir == null || sdkDir.isBlank()) ? null : Path.of(sdkDir.trim()).toAbsolutePath().normalize();
         URI origin = enabled ? URI.create(workerOrigin) : null;
         if (enabled && (!validOrigin(origin) || !workerToken.matches("[A-Za-z0-9_-]{32,160}")
                 || !workerNamespace.matches("[A-Za-z0-9_.-]{1,40}"))) {
@@ -91,6 +98,16 @@ public class StudioService {
         }
         this.workerOriginUri = origin;
         this.worker = enabled ? origin.resolve("/internal/v1/dispatch") : null;
+    }
+
+    public StudioService(JdbcTemplate jdbc, ObjectMapper json,
+            SystemSettingService settingService,
+            ContestValidator contestValidator,
+            boolean enabled,
+            String workerOrigin,
+            String workerToken,
+            String workerNamespace) {
+        this(jdbc, json, settingService, contestValidator, enabled, workerOrigin, workerToken, workerNamespace, "");
     }
 
     private static boolean validOrigin(URI uri) {
@@ -166,10 +183,24 @@ public class StudioService {
     public ResponseEntity<byte[]> proxySdkAsset(String asset) {
         String contentType = SDK_ASSETS.get(asset);
         if (contentType == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (sdkDir != null) {
+            Path local = sdkDir.resolve(asset).normalize();
+            if (local.startsWith(sdkDir) && Files.isRegularFile(local) && Files.isReadable(local)) {
+                try {
+                    return ResponseEntity.ok()
+                            .cacheControl(CacheControl.noCache())
+                            .header("Content-Type", contentType)
+                            .body(Files.readAllBytes(local));
+                } catch (IOException e) {
+                    log.warn("Studio SDK local asset read failed: asset={}, err={}", asset, e.toString());
+                }
+            }
+        }
         if (!enabled || workerOriginUri == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         try {
             HttpRequest request = HttpRequest.newBuilder(workerOriginUri.resolve("/sdk/" + asset))
                     .timeout(Duration.ofSeconds(5))
+                    .header("Authorization", "Bearer " + workerToken)
                     .GET()
                     .build();
             HttpResponse<byte[]> response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
