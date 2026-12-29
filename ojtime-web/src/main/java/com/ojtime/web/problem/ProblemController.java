@@ -203,7 +203,7 @@ public class ProblemController {
     @GetMapping("/{id}/data/download")
     public void downloadData(@PathVariable Long id,
                              HttpServletResponse response) throws IOException {
-        problemService.requireDataReadable(id);
+        problemService.requireDataDownloadable(id);
         problemDataService.downloadZip(id, response);
     }
 
@@ -216,7 +216,7 @@ public class ProblemController {
     public void downloadDataFile(@PathVariable Long id,
                                  @RequestParam("name") String name,
                                  HttpServletResponse response) throws IOException {
-        problemService.requireDataReadable(id);
+        problemService.requireDataDownloadable(id);
         problemDataService.downloadFile(id, name, response);
     }
 
@@ -413,5 +413,13 @@ public class ProblemController {
     public ResponseEntity<byte[]> downloadAttachment(@PathVariable Long id, @PathVariable Long aid) {
         ProblemAttachmentService.AttachmentDownload d = problemAttachmentService.download(id, aid);
         return MyFileController.binaryResponse(d.filename(), d.bytes(), d.mime());
+    }
+
+    /**
+     * GET /api/problems/{id}/attachments/{aid}/text 在线读取文本附件（供 Arena 只读 down/ 目录免切屏预览）。
+     */
+    @GetMapping("/{id}/attachments/{aid}/text")
+    public ApiResult<ProblemAttachmentService.AttachmentText> readAttachmentText(@PathVariable Long id, @PathVariable Long aid) {
+        return ApiResult.ok(problemAttachmentService.readText(id, aid));
     }
 }

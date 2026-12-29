@@ -6,7 +6,9 @@ import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.PermissionService;
+import com.ojtime.web.clazz.CampusScope;
 import com.ojtime.web.common.ResourceNotFoundException;
+import org.springframework.security.access.AccessDeniedException;
 import com.ojtime.web.myfile.service.UserFileValidator;
 import com.ojtime.web.problem.dto.ProblemAttachmentVO;
 import com.ojtime.web.problem.entity.Problem;
@@ -53,13 +55,16 @@ public class ProblemAttachmentService {
     private final ProblemAttachmentMapper mapper;
     private final ProblemAttachmentStorageService storage;
     private final ProblemService problemService;
+    private final CampusScope campusScope;
 
     public ProblemAttachmentService(ProblemAttachmentMapper mapper,
                                     ProblemAttachmentStorageService storage,
-                                    ProblemService problemService) {
+                                    ProblemService problemService,
+                                    CampusScope campusScope) {
         this.mapper = mapper;
         this.storage = storage;
         this.problemService = problemService;
+        this.campusScope = campusScope;
     }
 
     // ------------------------------------------------------------------
@@ -134,6 +139,9 @@ public class ProblemAttachmentService {
     /** 题目附件列表（公开；非公开题仅员工可读）。 */
     public List<ProblemAttachmentVO> list(Long problemId) {
         Problem problem = problemService.requireViewable(problemId);
+        if (!campusScope.withinCampus(AuthUtils.currentUser(), problem.getCampusId(), PermKeys.PROBLEM_VIEW_SCHOOL)) {
+            return List.of();
+        }
         // 非员工：只看「被题面引用」的附件；未被引用的（如自动挂的标程/题解）仅员工可见。
         boolean staff = PermissionService.viewStaff(AuthUtils.currentUser(), PermKeys.PROBLEM_VIEW_STAFF);
         List<ProblemAttachment> rows = mapper.selectList(new LambdaQueryWrapper<ProblemAttachment>()
@@ -208,8 +216,31 @@ public class ProblemAttachmentService {
         if (!staff && !isReferenced(problem, row)) {
             throw new ResourceNotFoundException("附件不存在");
         }
+        if (!campusScope.withinCampus(AuthUtils.currentUser(), problem.getCampusId(), PermKeys.PROBLEM_VIEW_SCHOOL)) {
+            throw new AccessDeniedException("无权下载其他校区的题目附件");
+        }
         byte[] bytes = storage.load(row.getStoragePath());
         return new AttachmentDownload(row.getFilename(), bytes, row.getMime());
+    }
+
+    /** 文本附件在线预览结果（免下载，供考场 Arena 只读 down/ 目录使用）。 */
+    public record AttachmentText(String filename, String content, boolean truncated) {
+    }
+
+    private static final int MAX_PREVIEW_TEXT_BYTES = 256 * 1024;
+    private static final Set<String> PREVIEW_TEXT_EXTS = Set.of("in", "out", "ans", "txt", "md", "cpp", "cc", "cxx", "h", "hpp");
+
+    /** 读取文本附件内容（上限 256 KiB UTF-8），复用 download 可见性规则。 */
+    public AttachmentText readText(Long problemId, Long attachmentId) {
+        AttachmentDownload d = download(problemId, attachmentId);
+        String ext = UserFileValidator.extOf(d.filename()).toLowerCase(java.util.Locale.ROOT);
+        if (!PREVIEW_TEXT_EXTS.contains(ext)) {
+            throw new IllegalArgumentException("仅支持在线预览文本附件（.in/.out/.ans/.txt/.md/.cpp/.h）");
+        }
+        byte[] raw = d.bytes();
+        boolean truncated = raw.length > MAX_PREVIEW_TEXT_BYTES;
+        byte[] slice = truncated ? java.util.Arrays.copyOf(raw, MAX_PREVIEW_TEXT_BYTES) : raw;
+        return new AttachmentText(d.filename(), new String(slice, java.nio.charset.StandardCharsets.UTF_8), truncated);
     }
 
     // ------------------------------------------------------------------

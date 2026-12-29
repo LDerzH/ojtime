@@ -137,6 +137,27 @@ export function canEditProblemData(
 }
 
 /**
+ * 测试数据可下载判定（与后端 `ProblemService.requireDataDownloadable` 一致）：
+ * 1) 员工（`problem.view.staff`）：仅允许站长（`isOwner`）、校级（`problem.view.school`）或同校区；
+ * 2) 其余角色：回退到 `canEditProblemData`（如学生本校区数据协作 `problem.data.campus`）。
+ */
+export function canDownloadProblemData(
+  perms: readonly string[] | undefined | null,
+  ownerId: number | null | undefined,
+  myId: number | undefined,
+  myCampusId: number | null | undefined,
+  problemCampusId: number | null | undefined,
+  isOwner = false,
+): boolean {
+  const list = perms ?? []
+  if (list.includes('problem.view.staff')) {
+    if (isOwner || list.includes('problem.view.school')) return true
+    return myCampusId != null && problemCampusId != null && myCampusId === problemCampusId
+  }
+  return canEditProblemData(list, ownerId, myId, myCampusId, problemCampusId)
+}
+
+/**
  * 删除题目判定（复刻 `ProblemService.delete`）：
  * - 持有 `problem.delete` → 再按 owner 判定（有 `problem.edit.any` 可删任意，否则仅自己的）；
  * - 仅持有 `problem.delete.own` → 仅自己的。

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.ojtime.web.antiai.service.AntiAiService;
 import com.ojtime.web.auth.CurrentUser;
+import com.ojtime.web.auth.perm.OwnerRegistry;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.auth.perm.RealnameMasker;
 import com.ojtime.web.judge.ObjectiveSupport;
@@ -102,6 +103,14 @@ class ProblemCampusWriteGateTest {
         when(campusScope.withinCampus(any(CurrentUser.class), any(), any())).thenAnswer(inv -> {
             CurrentUser cu = inv.getArgument(0);
             Long target = inv.getArgument(1);
+            String schoolPermKey = inv.getArgument(2);
+            if (cu != null && (OwnerRegistry.isOwnerUsername(cu.username())
+                    || OwnerRegistry.isSystemUsername(cu.username()))) {
+                return true;
+            }
+            if (schoolPermKey != null && cu != null && cu.hasPermission(schoolPermKey)) {
+                return true;
+            }
             Long own = campusScope.campusIdOf(cu);
             return own != null && own.equals(target);
         });
@@ -209,5 +218,45 @@ class ProblemCampusWriteGateTest {
 
         assertThrows(AccessDeniedException.class,
                 () -> service.requireWritable(PROBLEM_ID, PermKeys.PROBLEM_EDIT_OWN));
+    }
+
+    // ------------------------------------------------------------------
+    // 测试数据下载按校区隔离（仅禁止跨校区下载，跨校区查看/预览保留）
+    // ------------------------------------------------------------------
+
+    @Test
+    void 本校区普通教师_可查看并下载测试数据() {
+        login("teacher_a", Set.of(PermKeys.PROBLEM_VIEW_STAFF));
+
+        service.requireDataReadable(PROBLEM_ID);
+        service.requireDataDownloadable(PROBLEM_ID);
+    }
+
+    @Test
+    void 跨校区普通教师_可查看预览但禁止下载测试数据() {
+        login("teacher_b", Set.of(PermKeys.PROBLEM_VIEW_STAFF));
+        when(campusScope.campusIdOf(any(CurrentUser.class))).thenReturn(CAMPUS_B);
+
+        service.requireDataReadable(PROBLEM_ID);
+        assertThrows(AccessDeniedException.class,
+                () -> service.requireDataDownloadable(PROBLEM_ID));
+    }
+
+    @Test
+    void 校级管理员_可跨校区下载测试数据() {
+        login("school_admin", Set.of(PermKeys.PROBLEM_VIEW_STAFF, PermKeys.PROBLEM_VIEW_SCHOOL));
+        when(campusScope.campusIdOf(any(CurrentUser.class))).thenReturn(CAMPUS_B);
+
+        service.requireDataDownloadable(PROBLEM_ID);
+    }
+
+    @Test
+    void 学生数据协作_下载测试数据同样按校区隔离() {
+        login("stu_data", Set.of(PermKeys.PROBLEM_DATA_CAMPUS));
+        service.requireDataDownloadable(PROBLEM_ID);
+
+        when(campusScope.campusIdOf(any(CurrentUser.class))).thenReturn(CAMPUS_B);
+        assertThrows(AccessDeniedException.class,
+                () -> service.requireDataDownloadable(PROBLEM_ID));
     }
 }

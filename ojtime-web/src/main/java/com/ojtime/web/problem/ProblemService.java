@@ -613,6 +613,28 @@ public class ProblemService {
         requireWritable(id, PermKeys.PROBLEM_DATA);
     }
 
+    /**
+     * 校验当前用户可下载某题测试数据（zip 或单文件）：
+     * <ul>
+     *   <li>员工（{@code problem.view.staff}）：仅允许本校区或持 {@code problem.view.school}（站长/系统号恒放行）；</li>
+     *   <li>其余角色：走 {@link #requireWritable(Long, String)}（如学生本校区数据协作 {@code problem.data.campus}）。</li>
+     * </ul>
+     */
+    public void requireDataDownloadable(Long id) {
+        CurrentUser cu = AuthUtils.requireUser();
+        if (PermissionService.has(cu, PermKeys.PROBLEM_VIEW_STAFF)) {
+            Problem problem = problemMapper.selectById(id);
+            if (problem == null || Boolean.TRUE.equals(problem.getDeleted())) {
+                throw new ResourceNotFoundException("题目不存在: id=" + id);
+            }
+            if (!campusScope.withinCampus(cu, problem.getCampusId(), PermKeys.PROBLEM_VIEW_SCHOOL)) {
+                throw new AccessDeniedException("无权下载其他校区的测试数据");
+            }
+            return;
+        }
+        requireWritable(id, PermKeys.PROBLEM_DATA);
+    }
+
     /** 校验当前用户可查看题目员工信息（测试数据/checker 状态），否则 403。 */
     public void requireStaff() {
         PermissionService.require(PermKeys.PROBLEM_VIEW_STAFF, "仅教师或管理员可执行该操作");

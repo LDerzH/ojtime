@@ -16,7 +16,7 @@ import {
 import type { ProblemDataVO, SubtaskVO } from '@/types/api'
 import { useUserStore } from '@/stores/user'
 import { formatDateTime } from '@/utils/format'
-import { canEditProblemData } from '@/utils/perm'
+import { canDownloadProblemData, canEditProblemData } from '@/utils/perm'
 import ProblemDataFileDialog from '@/components/admin/ProblemDataFileDialog.vue'
 
 /** open() 的入参：题目 id + 判定「是否可编辑数据」所需信息 + 总分 */
@@ -232,6 +232,18 @@ const canEditData = computed(() =>
     userStore.userInfo?.id,
     userStore.userInfo?.campusId,
     dataCampusId.value,
+  ),
+)
+
+/** 是否可下载测试数据：员工限本校区或校级（problem.view.school）/站长；其余同可编辑判定 */
+const canDownloadData = computed(() =>
+  canDownloadProblemData(
+    userStore.permissions,
+    dataOwnerId.value,
+    userStore.userInfo?.id,
+    userStore.userInfo?.campusId,
+    dataCampusId.value,
+    userStore.userInfo?.isOwner === true,
   ),
 )
 
@@ -474,6 +486,7 @@ defineExpose({ open })
           <el-descriptions-item label="更新时间">{{ formatDateTime(dataInfo.createdAt) }}</el-descriptions-item>
         </el-descriptions>
         <el-button
+          v-if="canDownloadData"
           type="success"
           :icon="Download"
           :loading="downloadingAll"
@@ -494,6 +507,7 @@ defineExpose({ open })
                   {{ row.inFile.name }}
                 </el-link>
                 <el-button
+                  v-if="canDownloadData"
                   link
                   type="primary"
                   size="small"
@@ -516,6 +530,7 @@ defineExpose({ open })
                   {{ row.outFile.name }}
                 </el-link>
                 <el-button
+                  v-if="canDownloadData"
                   link
                   type="success"
                   size="small"
@@ -561,6 +576,7 @@ defineExpose({ open })
               {{ f.name }} ({{ formatBytes(f.size) }})
             </el-link>
             <el-button
+              v-if="canDownloadData"
               link
               type="info"
               size="small"
@@ -713,6 +729,7 @@ defineExpose({ open })
     ref="fileDialogRef"
     :problem-id="dataProblemId"
     :can-edit="canEditData"
+    :can-download="canDownloadData"
     @saved="onFileSaved"
   />
 

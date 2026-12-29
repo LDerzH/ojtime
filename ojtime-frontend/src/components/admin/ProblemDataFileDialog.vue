@@ -10,12 +10,17 @@ const LARGE_FILE_BYTES = 256 * 1024
 /** 行号显示阈值：超过则不显示行号，避免逐行拼字符串卡死（5000 行） */
 const MAX_LINES_FOR_GUTTER = 5000
 
-const props = defineProps<{
-  /** 当前题目 id（打开时必填） */
-  problemId: number | null
-  /** 是否可编辑（决定标题、只读、是否显示保存按钮） */
-  canEdit: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    /** 当前题目 id（打开时必填） */
+    problemId: number | null
+    /** 是否可编辑（决定标题、只读、是否显示保存按钮） */
+    canEdit: boolean
+    /** 是否可下载（跨校区普通教师仅允许在线预览，禁止下载） */
+    canDownload?: boolean
+  }>(),
+  { canDownload: true },
+)
 
 const emit = defineEmits<{
   (e: 'saved'): void
@@ -210,6 +215,7 @@ defineExpose({ open })
           已截断，仅显示前 512KB
         </el-tag>
         <el-button
+          v-if="canDownload"
           link
           type="primary"
           size="small"
@@ -225,12 +231,19 @@ defineExpose({ open })
         <div class="lfh-text">
           <div class="lfh-title">文件较大（{{ formatBytes(fileInfo!.size) }}）</div>
           <div class="lfh-desc">
-            在线预览可能卡顿，建议下载到本地打开。
+            <template v-if="canDownload">在线预览可能卡顿，建议下载到本地打开。</template>
+            <template v-else>在线预览可能卡顿；当前账号无权下载其他校区的测试数据。</template>
             <span v-if="fileInfo?.truncated">当前仅截断展示前 512KB。</span>
           </div>
         </div>
         <div class="lfh-actions">
-          <el-button type="primary" :icon="Download" :loading="downloading" @click="doDownloadFile">
+          <el-button
+            v-if="canDownload"
+            type="primary"
+            :icon="Download"
+            :loading="downloading"
+            @click="doDownloadFile"
+          >
             下载此文件
           </el-button>
           <el-button :loading="contentLoading" @click="doForcePreview">
