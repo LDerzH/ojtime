@@ -34,7 +34,7 @@ function moveProvider(i: number, delta: number) {
 
   <el-form-item label="开启 AI 答疑">
     <el-switch v-model="aiEnabled" />
-    <span class="switch-hint">开启后，登录用户可在导航「AI 答疑」提问</span>
+    <span class="switch-hint">班级需在班级管理开启 AI 答疑，并指定使用哪位教师的个人模型配置。</span>
   </el-form-item>
 
   <el-form-item label="榜单 AI 分析">
@@ -42,7 +42,7 @@ function moveProvider(i: number, delta: number) {
     <span class="switch-hint">开启后，教师可在比赛/作业榜单页使用 AI 分析功能</span>
   </el-form-item>
 
-  <el-form-item label="AI 大模型">
+  <el-form-item label="站点共享模型">
     <div class="provider-list">
       <div v-for="(p, i) in aiProviders" :key="i" class="provider-row">
         <span class="pv-idx">{{ i + 1 }}</span>

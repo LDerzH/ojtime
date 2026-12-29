@@ -3,12 +3,13 @@ package com.ojtime.web.duel;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ojtime.web.antiai.service.AntiAiService;
+import com.ojtime.web.clazz.ClazzFeatureService;
 import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.record.dto.RecordDetailVO;
 import com.ojtime.web.record.dto.SubmitRequest;
 import com.ojtime.web.record.service.RecordService;
+import com.ojtime.web.role.RoleService;
 import com.ojtime.web.setting.SystemSettingService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -32,19 +34,19 @@ public class DuelMatchService {
     private final ObjectMapper json;
     private final SystemSettingService settings;
     private final AntiAiService antiAi;
+    private final ClazzFeatureService clazzFeatures;
+    private final RoleService roles;
 
-    public DuelMatchService(JdbcTemplate jdbc, RecordService records, ObjectMapper json, SystemSettingService settings) {
-        this(jdbc, records, json, settings, null);
-    }
-
-    @Autowired
     public DuelMatchService(JdbcTemplate jdbc, RecordService records, ObjectMapper json,
-                            SystemSettingService settings, AntiAiService antiAi) {
+                            SystemSettingService settings, AntiAiService antiAi,
+                            ClazzFeatureService clazzFeatures, RoleService roles) {
         this.jdbc = jdbc;
         this.records = records;
         this.json = json;
         this.settings = settings;
         this.antiAi = antiAi;
+        this.clazzFeatures = clazzFeatures;
+        this.roles = roles;
     }
 
     public record Match(long id, long a, long b, int difficulty, long problemId,
@@ -62,9 +64,10 @@ public class DuelMatchService {
     public record Performance(boolean accepted, int passed, int cases, double seconds) {}
     public record Outcome(DuelRules.Result rating, Performance a, Performance b) {}
     private record MatchProblem(long id, int difficulty) {}
-    public record State(boolean enabled, boolean queued, MatchView match, List<Integer> roundMinutes, long waitSeconds) {
+    public record State(boolean enabled, boolean queued, MatchView match, List<Integer> roundMinutes,
+                        long waitSeconds, boolean classRestricted) {
         State(boolean enabled, boolean queued, MatchView match) {
-            this(enabled, queued, match, DuelRules.ROUND_MINUTES, 0);
+            this(enabled, queued, match, DuelRules.ROUND_MINUTES, 0, false);
         }
     }
     public record MatchView(long id, int difficulty, String side, long opponentId, String opponent,
@@ -81,7 +84,12 @@ public class DuelMatchService {
         jdbc.execute(SystemSettingService.DUEL_MATCHMAKING_LOCK);
         if (!settings.isDuelEnabled()) throw new AccessDeniedException("双人对战暂未开放");
         Match current = latest(user);
-        if (current != null && current.result() == null) return view(user, current, true);
+        Set<Long> staffIds = roles.staffUserIds();
+        boolean enabled = classAllowsDuel(user, staffIds);
+        if (current != null && current.result() == null) {
+            return enabled ? view(user, current, true) : unavailable(user, current, true);
+        }
+        if (!enabled) throw new AccessDeniedException("当前班级未开启双人对战");
         if (Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT contest_mode FROM users WHERE id = ?", Boolean.class, user))) {
             throw new IllegalArgumentException("备赛模式暂不可参加排位对战");
@@ -94,10 +102,14 @@ public class DuelMatchService {
                 INSERT INTO duel_queue_page (user_id, ticket) VALUES (?, ?)
                 ON CONFLICT (user_id, ticket) DO UPDATE SET paused = false, heartbeat_at = now()
                 """, user, ticket == null ? LEGACY_PAGE : ticket);
-        return state(user, null, ticket);
+        return matchmakingState(user, null, ticket, staffIds);
     }
 
-    private State tryMatch(long user, long waitingSeconds) {
+    private boolean classAllowsDuel(long user, Set<Long> staffIds) {
+        return clazzFeatures.enabledFor(user, staffIds.contains(user), ClazzFeatureService.FEATURE_DUEL);
+    }
+
+    private State tryMatch(long user, long waitingSeconds, Set<Long> staffIds) {
         int ownRating = rating(user);
         List<Long> peers = jdbc.queryForList("""
                 SELECT q.user_id
@@ -108,11 +120,10 @@ public class DuelMatchService {
                        OR abs(coalesce(r.rating, ?) - ?) <= 100
                           + 100 * floor(greatest(?, extract(epoch FROM now() - q.queued_at)) / 15))
                 ORDER BY abs(coalesce(r.rating, ?) - ?), q.queued_at, q.user_id
-                LIMIT 1 FOR UPDATE OF q
                 """.formatted(LIVE_PAGE), Long.class, user, waitingSeconds, DuelRules.INITIAL_RATING,
                 ownRating, waitingSeconds, DuelRules.INITIAL_RATING, ownRating);
-        if (peers.isEmpty()) return null;
-        long peer = peers.getFirst();
+        Long peer = peers.stream().filter(id -> classAllowsDuel(id, staffIds)).findFirst().orElse(null);
+        if (peer == null) return null;
         int floor = DuelRules.preferredDifficultyFloor(((long) ownRating + rating(peer)) / 2);
         MatchProblem problem = pickProblem(floor, user, peer);
         jdbc.update("""
@@ -155,14 +166,24 @@ public class DuelMatchService {
 
     @Transactional
     public State state(long user, Long matchId, UUID ticket) {
-        if (!settings.isDuelEnabled()) {
-            Match match = latest(user);
-            if (match != null && (match.result() == null || Objects.equals(match.id(), matchId))) {
-                return view(user, match, false);
-            }
-            return new State(false, false, null);
-        }
         jdbc.execute(SystemSettingService.DUEL_MATCHMAKING_LOCK);
+        Set<Long> staffIds = roles.staffUserIds();
+        boolean siteEnabled = settings.isDuelEnabled();
+        if (!siteEnabled || !classAllowsDuel(user, staffIds)) {
+            jdbc.update("DELETE FROM duel_queue WHERE user_id = ?", user);
+            Match match = latest(user);
+            if (match != null && match.result() != null && !Objects.equals(match.id(), matchId)) match = null;
+            return unavailable(user, match, siteEnabled);
+        }
+        return matchmakingState(user, matchId, ticket, staffIds);
+    }
+
+    private State unavailable(long user, Match match, boolean classRestricted) {
+        State state = view(user, match, false);
+        return new State(false, false, state.match(), state.roundMinutes(), 0, classRestricted);
+    }
+
+    private State matchmakingState(long user, Long matchId, UUID ticket, Set<Long> staffIds) {
         UUID page = ticket == null ? LEGACY_PAGE : ticket;
         var queued = jdbc.queryForList("""
                 SELECT floor(extract(epoch FROM now() - q.queued_at))::bigint
@@ -178,10 +199,10 @@ public class DuelMatchService {
                 jdbc.update("UPDATE duel_queue SET heartbeat_at = now() WHERE user_id = ?", user);
                 if (!Boolean.TRUE.equals(jdbc.queryForObject(
                         "SELECT contest_mode FROM users WHERE id = ?", Boolean.class, user))) {
-                    State paired = tryMatch(user, queued.getFirst());
+                    State paired = tryMatch(user, queued.getFirst(), staffIds);
                     if (paired != null) return paired;
                 }
-                return new State(true, true, null, DuelRules.ROUND_MINUTES, queued.getFirst());
+                return new State(true, true, null, DuelRules.ROUND_MINUTES, queued.getFirst(), false);
             }
         }
         Match match = latest(user);
@@ -296,7 +317,7 @@ public class DuelMatchService {
 
     @Transactional
     public State resume(long user, UUID previous, UUID ticket) {
-        jdbc.queryForList("SELECT user_id FROM duel_queue WHERE user_id = ? FOR UPDATE", user);
+        jdbc.execute(SystemSettingService.DUEL_MATCHMAKING_LOCK);
         jdbc.update("""
                 INSERT INTO duel_queue_page (user_id, ticket)
                 SELECT user_id, ? FROM duel_queue_page

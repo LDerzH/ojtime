@@ -176,7 +176,7 @@ const visibleNavItems = computed(() =>
       (item.path !== '/specialty-training' || !userStore.isTeacherIdentity || userStore.can('training.create')),
   ).map(item => {
     if (item.path !== '/ladder') return item
-    return userStore.isLoggedIn && settingsStore.duelEnabled
+    return userStore.isLoggedIn && settingsStore.duelEnabled && featuresStore.isEnabled('duel')
       ? { ...item, path: '/duels' }
       : { ...item, label: '天梯' }
   }),

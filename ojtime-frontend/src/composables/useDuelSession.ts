@@ -37,6 +37,7 @@ export interface Match {
 }
 interface State {
   enabled: boolean
+  classRestricted?: boolean
   queued: boolean
   waitSeconds: number
   roundMinutes: number[]
@@ -224,7 +225,7 @@ export function provideDuelSession() {
     }
     const previous = state.value
     state.value = next.match?.outcome && route.name !== 'duels' ? { ...next, match: null } : next
-    settingsStore.setDuelAvailability(next.enabled)
+    settingsStore.setDuelAvailability(next.enabled || next.classRestricted === true)
     if (next.match && !next.match.outcome && previous &&
         previous.match?.id !== next.match.id) {
       announceMatch(next.match)

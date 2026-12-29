@@ -7,6 +7,8 @@ import com.ojtime.web.ai.dto.AiConversationListVO;
 import com.ojtime.web.ai.dto.AiHistoryPageVO;
 import com.ojtime.web.ai.dto.AiStatusVO;
 import com.ojtime.web.auth.CurrentUser;
+import com.ojtime.web.auth.perm.PermKeys;
+import com.ojtime.web.auth.perm.PermissionService;
 import com.ojtime.web.common.ApiResult;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,10 +55,11 @@ public class AiController {
      */
     @PostMapping("/credit/exchange")
     public ApiResult<Map<String, Object>> exchangeCredit(@RequestBody CreditExchangeRequest req) {
-        CurrentUser cu = com.ojtime.web.auth.AuthUtils.requireUser();
+        CurrentUser cu = PermissionService.require(PermKeys.AI_USE, "请登录后使用 AI 答疑");
         if (req == null || req.count() == null) {
             throw new IllegalArgumentException("请填写兑换次数");
         }
+        aiService.requireProviders(cu);
         int remain = creditExchangeService.exchange(cu.id(), req.count());
         Map<String, Object> data = new java.util.LinkedHashMap<>();
         data.put("creditRemain", remain);

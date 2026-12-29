@@ -720,15 +720,63 @@ public class ClazzService {
         return clazzFeatureService.clazzFeatures(id);
     }
 
-    /**
-     * 设置某班的功能开关（需班级写权限：班主任或管理员）。
-     */
     @Audit(action = "clazz.features.update", targetType = "clazz", idArg = 0)
     @Transactional
     public Map<String, Boolean> updateFeatures(Long id, Map<String, Boolean> values) {
+        Clazz clazz = requireFeatureWrite(id);
+        if (values != null && values.entrySet().stream().anyMatch(entry ->
+                entry.getKey() != null && ClazzFeatureService.FEATURE_AI.equals(entry.getKey().trim())
+                        && Boolean.TRUE.equals(entry.getValue()))) {
+            validateAnswerTeacher(clazz, clazz.getAiTeacherId(), true);
+        }
+        return saveFeatures(id, values);
+    }
+
+    public record FeatureSettings(Map<String, Boolean> features, Long aiTeacherId) {}
+
+    public FeatureSettings getFeatureSettings(Long id) {
+        Clazz clazz = requireFeatureWrite(id);
+        return new FeatureSettings(clazzFeatureService.clazzFeatures(id), clazz.getAiTeacherId());
+    }
+
+    /** 在同一事务中设置开关和答疑教师。 */
+    @Audit(action = "clazz.features.update", targetType = "clazz", idArg = 0)
+    @Transactional
+    public FeatureSettings updateFeatureSettings(Long id, FeatureSettings settings) {
+        Clazz clazz = requireFeatureWrite(id);
+        Map<String, Boolean> values = saveFeatures(id, settings.features());
+        Long teacherId = settings.aiTeacherId();
+        validateAnswerTeacher(clazz, teacherId, Boolean.TRUE.equals(values.get(ClazzFeatureService.FEATURE_AI)));
+        if (!java.util.Objects.equals(teacherId, clazz.getAiTeacherId())) {
+            clazzMapper.update(null, new LambdaUpdateWrapper<Clazz>().eq(Clazz::getId, id)
+                    .set(Clazz::getAiTeacherId, teacherId));
+        }
+        AuditContext.put("aiTeacherId", teacherId);
+        return new FeatureSettings(values, teacherId);
+    }
+
+    private Clazz requireFeatureWrite(Long id) {
         CurrentUser cu = PermissionService.require(PermKeys.CLAZZ_MEMBER, "仅教师或管理员可执行该操作");
         Clazz clazz = requireClazz(id);
         assertCanWrite(clazz, cu);
+        return clazz;
+    }
+
+    private void validateAnswerTeacher(Clazz clazz, Long teacherId, boolean enabled) {
+        if (teacherId == null) {
+            if (enabled) throw new IllegalArgumentException("开启 AI 答疑时请选择答疑教师");
+            return;
+        }
+        User teacher = userMapper.selectById(teacherId);
+        boolean owner = teacherId.equals(clazz.getOwnerId());
+        if (teacher == null || !userRoleService.staffUserIds().contains(teacherId)
+                || (!owner && (!java.util.Objects.equals(clazz.getCampusId(), teacher.getCampusId())
+                    || !isMember(clazz.getId(), teacherId)))) {
+            throw new IllegalArgumentException("请选择班主任或本班任课教师作为答疑教师");
+        }
+    }
+
+    private Map<String, Boolean> saveFeatures(Long id, Map<String, Boolean> values) {
         AuditContext.put("clazzId", id);
         AuditContext.put("features", values);
         return clazzFeatureService.updateClazzFeatures(id, values);

@@ -111,7 +111,7 @@ async function scrollToBottom() {
 
 async function doSend() {
   if (!available.value) {
-    ElMessage.warning('管理员未开启 AI 答疑')
+    ElMessage.warning('当前无法使用 AI 答疑')
     return
   }
   const content = input.value.trim()
@@ -383,13 +383,18 @@ defineExpose({ loadStatus, clearChat, newConversation, openHistory, loadConversa
       type="warning"
       :closable="false"
       show-icon
-      title="管理员未开启 AI 答疑"
+      title="当前无法使用 AI 答疑"
     >
       <template #default>
-        <span v-if="!status.enabled">管理员未开启 AI 答疑。</span>
-        <span v-else>AI 答疑尚未配置完成，请联系管理员。</span>
+        <span v-if="!status.enabled">站点或当前班级未开启 AI 答疑。</span>
+        <span v-else-if="status.clazzName">班级尚未配置可用的模型，请联系老师。</span>
+        <span v-else>请在「我的 AI 配置」中添加可用的模型。</span>
       </template>
     </el-alert>
+
+    <div v-if="status?.clazzName && available" class="ai-context">
+      使用「{{ status.clazzName }}」答疑教师配置的模型
+    </div>
 
     <!-- 题目上下文提示 -->
     <div v-if="problemId" class="ai-context">
@@ -471,7 +476,7 @@ defineExpose({ loadStatus, clearChat, newConversation, openHistory, loadConversa
         :show-word-limit="!compact"
         :disabled="!available || sending"
         :placeholder="
-          available ? '输入你的问题，Enter 发送，Shift+Enter 换行' : '管理员未开启 AI 答疑'
+          available ? '输入你的问题，Enter 发送，Shift+Enter 换行' : '当前无法使用 AI 答疑'
         "
         @keydown.enter.exact.prevent="doSend"
       />

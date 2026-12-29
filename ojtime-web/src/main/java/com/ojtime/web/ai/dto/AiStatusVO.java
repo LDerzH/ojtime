@@ -12,6 +12,9 @@ public class AiStatusVO {
     /** 管理员是否开启 AI 答疑 */
     private boolean enabled;
 
+    /** 学生答疑所使用的班级配置。 */
+    private String clazzName;
+
     /** 是否至少有一个「启用且完整」的服务商 */
     private boolean configured;
 

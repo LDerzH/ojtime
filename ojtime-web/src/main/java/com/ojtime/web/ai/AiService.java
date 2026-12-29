@@ -13,6 +13,10 @@ import com.ojtime.web.ai.dto.AiHistoryPageVO;
 import com.ojtime.web.ai.dto.AiMessageVO;
 import com.ojtime.web.ai.dto.AiProvider;
 import com.ojtime.web.ai.dto.AiStatusVO;
+import com.ojtime.web.ai.teacher.TeacherAiConfigService;
+import com.ojtime.web.auth.perm.RolePermissions;
+import com.ojtime.web.clazz.ClazzFeatureService;
+import com.ojtime.web.clazz.entity.Clazz;
 import com.ojtime.web.ai.dto.ChatMessage;
 import com.ojtime.web.ai.entity.AiConversation;
 import com.ojtime.web.ai.entity.AiMessage;
@@ -34,6 +38,7 @@ import com.ojtime.web.setting.SystemSettingService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
@@ -97,6 +102,8 @@ public class AiService {
     private final AiCreditExchangeService creditExchangeService;
     private final AiCreditBalanceMapper creditMapper;
     private final AiContestGuard contestGuard;
+    private final ClazzFeatureService clazzFeatures;
+    private final TeacherAiConfigService teacherConfigs;
 
     /** 单次上游调用的输出上限（阶段214）：推理模型的思考也占 token，给足 4096 才够正文。 */
     private static final int UPSTREAM_MAX_TOKENS = 4096;
@@ -108,7 +115,9 @@ public class AiService {
                      ObjectMapper objectMapper,
                      AiCreditExchangeService creditExchangeService,
                      AiCreditBalanceMapper creditMapper,
-                     AiContestGuard contestGuard) {
+                     AiContestGuard contestGuard,
+                     ClazzFeatureService clazzFeatures,
+                     TeacherAiConfigService teacherConfigs) {
         this.aiMessageMapper = aiMessageMapper;
         this.aiConversationMapper = aiConversationMapper;
         this.problemMapper = problemMapper;
@@ -117,6 +126,8 @@ public class AiService {
         this.creditExchangeService = creditExchangeService;
         this.creditMapper = creditMapper;
         this.contestGuard = contestGuard;
+        this.clazzFeatures = clazzFeatures;
+        this.teacherConfigs = teacherConfigs;
     }
 
     // ------------------------------------------------------------------
@@ -126,8 +137,8 @@ public class AiService {
     /** AI 答疑状态（登录即可读）。 */
     public AiStatusVO status() {
         CurrentUser cu = AuthUtils.requireUser();
-        boolean enabled = settingService.isAiEnabled();
-        List<AiProvider> usable = usableProviders();
+        AnswerSource source = settingService.isAiEnabled() ? answerSource(cu) : null;
+        List<AiProvider> usable = source == null ? List.of() : teacherConfigs.resolveOwnProviders(source.teacherId());
         int limit = settingService.getAiDailyLimit();
         long used = aiMessageMapper.countTodayUserMessages(cu.id());
         long dayRemain = Math.max(0, (long) limit - used);
@@ -137,7 +148,8 @@ public class AiService {
         for (AiProvider p : usable) {
             names.add(p.getName());
         }
-        AiStatusVO vo = new AiStatusVO(enabled, !usable.isEmpty(), remain, limit, names);
+        AiStatusVO vo = new AiStatusVO(source != null, !usable.isEmpty(), remain, limit, names);
+        if (source != null) vo.setClazzName(source.clazzName());
         vo.setDayRemain(dayRemain);
         vo.setCreditRemain(creditRemain);
         return vo;
@@ -151,13 +163,7 @@ public class AiService {
     public AiChatReplyVO chat(AiChatRequest req) {
         CurrentUser cu = PermissionService.require(PermKeys.AI_USE, "请登录后使用 AI 答疑");
 
-        if (!settingService.isAiEnabled()) {
-            throw new ServiceUnavailableException("管理员未开启 AI 答疑");
-        }
-        List<AiProvider> providers = usableProviders();
-        if (providers.isEmpty()) {
-            throw new ServiceUnavailableException("AI 答疑尚未配置可用的大模型，请联系管理员");
-        }
+        List<AiProvider> providers = requireProviders(cu);
 
         List<ChatMessage> clean = normalizeMessages(req);
         if (clean.isEmpty()) {
@@ -252,13 +258,7 @@ public class AiService {
         // 注意：本方法在异步线程里执行，SecurityContext（ThreadLocal）已不可用，
         // 所以 cu 必须由调用方在请求线程里取好传进来。
 
-        if (!settingService.isAiEnabled()) {
-            throw new ServiceUnavailableException("管理员未开启 AI 答疑");
-        }
-        List<AiProvider> providers = usableProviders();
-        if (providers.isEmpty()) {
-            throw new ServiceUnavailableException("AI 答疑尚未配置可用的大模型，请联系管理员");
-        }
+        List<AiProvider> providers = requireProviders(cu);
 
         List<ChatMessage> clean = normalizeMessages(req);
         if (clean.isEmpty()) {
@@ -732,15 +732,29 @@ public class AiService {
     // 内部
     // ------------------------------------------------------------------
 
-    /** 启用且完整的 provider（保持配置顺序 = 优先级）。 */
-    private List<AiProvider> usableProviders() {
-        List<AiProvider> out = new ArrayList<>();
-        for (AiProvider p : settingService.getAiProviders()) {
-            if (p != null && p.usable()) {
-                out.add(p);
-            }
+    private record AnswerSource(Long teacherId, String clazzName) {}
+
+    private AnswerSource answerSource(CurrentUser user) {
+        if (RolePermissions.canSeeRealname(user.permissions())) return new AnswerSource(user.id(), null);
+        Clazz clazz = clazzFeatures.answerClass(user.id());
+        return clazz == null ? null : new AnswerSource(clazz.getAiTeacherId(), clazz.getName());
+    }
+
+    List<AiProvider> requireProviders(CurrentUser user) {
+        if (!settingService.isAiEnabled()) {
+            throw new ServiceUnavailableException("站点暂未开放 AI 答疑");
         }
-        return out;
+        AnswerSource source = answerSource(user);
+        if (source == null) {
+            throw new AccessDeniedException("当前班级未开启 AI 答疑，请联系班主任");
+        }
+        List<AiProvider> providers = teacherConfigs.resolveOwnProviders(source.teacherId());
+        if (providers.isEmpty()) {
+            throw new ServiceUnavailableException(source.clazzName() == null
+                    ? "请在我的 AI 配置中添加可用的大模型"
+                    : "班级尚未配置可用的 AI 模型，请联系老师");
+        }
+        return providers;
     }
 
     private List<ChatMessage> normalizeMessages(AiChatRequest req) {

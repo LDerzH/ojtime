@@ -10,11 +10,11 @@ import {
   createClazz,
   deleteClazz,
   getClazz,
-  getClazzFeatures,
+  getClazzFeatureSettings,
   listClazz,
   removeClazzMember,
   updateClazz,
-  updateClazzFeatures,
+  updateClazzFeatureSettings,
   updateClazzMemberCultureClass,
   batchUpdateClazzMemberCultureClasses,
 } from '@/api/clazz'
@@ -123,8 +123,16 @@ const editCampusId = ref<number | null>(null)
 const saving = ref(false)
 const formRef = ref<FormInstance>()
 
-/** 班级功能开关：商城（阶段68） */
-const featureShop = ref(true)
+const featureOptions = [
+  { key: 'shop', label: '商城 / 兑换' },
+  { key: 'ai', label: 'AI 答疑' },
+  { key: 'studioPractice', label: '练习区 Studio' },
+  { key: 'duel', label: '双人对战' },
+] as const
+const classFeatures = ref<Record<string, boolean> | null>(null)
+const aiTeacherId = ref<number | null>(null)
+const aiTeachers = ref<{ id: number; label: string }[]>([])
+let featureLoadId = 0
 const savingFeatures = ref(false)
 
 const form = reactive({
@@ -156,7 +164,10 @@ function resetForm() {
   form.name = ''
   form.description = ''
   form.gradeId = undefined
-  featureShop.value = true
+  classFeatures.value = null
+  aiTeacherId.value = null
+  aiTeachers.value = []
+  featureLoadId++
   formRef.value?.clearValidate()
 }
 
@@ -179,21 +190,30 @@ async function openEdit(row: ClazzListItemVO) {
   form.description = row.description
   form.gradeId = row.gradeId ?? undefined
   dialogVisible.value = true
+  const loadId = featureLoadId
   try {
-    const d = await getClazz(row.id)
-    if (editingId.value !== d.id) return
+    const [d, settings] = await Promise.all([
+      getClazz(row.id),
+      userStore.can('clazz.member') && canEditCurrent.value
+        ? getClazzFeatureSettings(row.id).catch(() => null)
+        : null,
+    ])
+    if (loadId !== featureLoadId) return
     form.description = d.description ?? ''
     form.gradeId = d.gradeId ?? undefined
+    if (settings) {
+      classFeatures.value = settings.features
+      aiTeachers.value = d.members.filter(m => m.teacher).map(m => ({
+        id: m.userId, label: m.realname || m.username,
+      }))
+      if (d.ownerId && d.ownerUsername && !aiTeachers.value.some(t => t.id === d.ownerId)) {
+        aiTeachers.value.push({ id: d.ownerId, label: `${d.ownerUsername}（班主任）` })
+      }
+      aiTeacherId.value = aiTeachers.value.some(t => t.id === settings.aiTeacherId)
+        ? settings.aiTeacherId ?? null : null
+    }
   } catch {
-    // 忽略
-  }
-  // 功能开关（阶段68）：仅教师/管理员可读
-  try {
-    const f = await getClazzFeatures(row.id)
-    if (editingId.value !== row.id) return
-    featureShop.value = f.shop !== false
-  } catch {
-    // 忽略（无权限或未取到）
+    // 错误提示由 request 拦截器统一弹出
   }
 }
 
@@ -232,11 +252,22 @@ async function handleSave() {
 
 /** 保存班级功能开关（班主任/管理员） */
 async function handleSaveFeatures() {
-  if (editingId.value == null) return
+  const id = editingId.value
+  const loadId = featureLoadId
+  const current = classFeatures.value
+  if (id == null || !current || savingFeatures.value) return
+  if (current.ai && aiTeacherId.value == null) {
+    ElMessage.warning('请选择答疑教师')
+    return
+  }
   savingFeatures.value = true
   try {
-    const f = await updateClazzFeatures(editingId.value, { shop: featureShop.value })
-    featureShop.value = f.shop !== false
+    const values = Object.fromEntries(featureOptions.map(({ key }) => [key, current[key]]))
+    const updated = await updateClazzFeatureSettings(id, { features: values, aiTeacherId: aiTeacherId.value })
+    if (loadId === featureLoadId) {
+      classFeatures.value = updated.features
+      aiTeacherId.value = updated.aiTeacherId
+    }
     ElMessage.success('功能开关已保存')
   } catch {
     // 错误提示由 request 拦截器统一弹出
@@ -641,21 +672,33 @@ onMounted(() => {
           </el-select>
         </el-form-item>
       </el-form>
-      <div v-if="dialogMode === 'edit'" class="feature-box">
+      <div v-if="classFeatures" class="feature-box">
         <div class="feature-title">功能开关</div>
-        <div class="feature-row">
-          <span class="feature-label">商城 / 兑换</span>
-          <el-switch v-model="featureShop" :disabled="!canEditCurrent" />
-          <el-button
-            size="small"
-            :loading="savingFeatures"
-            :disabled="!canEditCurrent"
-            @click="handleSaveFeatures"
-          >
-            保存开关
-          </el-button>
+        <div v-for="option in featureOptions" :key="option.key" class="feature-row">
+          <span class="feature-label">{{ option.label }}</span>
+          <el-switch
+            v-model="classFeatures[option.key]"
+            :aria-label="option.label"
+            :disabled="savingFeatures"
+          />
         </div>
-        <div class="feature-hint">关闭后，本班学生将看不到商城入口（/shop 路由也被挡回）；教师/管理员不受影响。</div>
+        <div v-if="classFeatures.ai" class="feature-row">
+          <label class="feature-label" for="clazz-ai-teacher">答疑教师</label>
+          <el-select
+            id="clazz-ai-teacher"
+            v-model="aiTeacherId"
+            placeholder="选择本班教师"
+            :disabled="savingFeatures"
+          >
+            <el-option v-for="teacher in aiTeachers" :key="teacher.id" :value="teacher.id" :label="teacher.label" />
+          </el-select>
+        </div>
+        <p class="feature-hint">
+          AI 答疑使用所选教师在「我的 AI 配置」里填写的模型。关闭双人对战后，学生仍可完成已开始的对局。
+        </p>
+        <el-button size="small" :loading="savingFeatures" @click="handleSaveFeatures">
+          保存开关
+        </el-button>
       </div>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>

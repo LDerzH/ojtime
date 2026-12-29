@@ -117,6 +117,17 @@ public class ClazzController {
         return ApiResult.ok(clazzService.updateFeatures(id, values));
     }
 
+    @GetMapping("/{id}/feature-settings")
+    public ApiResult<ClazzService.FeatureSettings> featureSettings(@PathVariable Long id) {
+        return ApiResult.ok(clazzService.getFeatureSettings(id));
+    }
+
+    @PutMapping("/{id}/feature-settings")
+    public ApiResult<ClazzService.FeatureSettings> updateFeatureSettings(
+            @PathVariable Long id, @RequestBody ClazzService.FeatureSettings settings) {
+        return ApiResult.ok(clazzService.updateFeatureSettings(id, settings));
+    }
+
     /**
      * GET /api/clazz/{id}/schedules 读取班级上课时间。
      */

@@ -2,6 +2,7 @@ package com.ojtime.web.studio;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ojtime.web.auth.CurrentUser;
+import com.ojtime.web.clazz.ClazzFeatureService;
 import com.ojtime.web.contest.ContestValidator;
 import com.ojtime.web.setting.SystemSettingService;
 import com.sun.net.httpserver.HttpServer;
@@ -38,6 +39,7 @@ class StudioServiceTest {
 
     private static final String TOKEN = "0123456789abcdef0123456789abcdef0123456789abcdef";
     private HttpServer server;
+    private final ClazzFeatureService clazzFeatures = mock(ClazzFeatureService.class);
 
     @AfterEach
     void tearDown() {
@@ -55,8 +57,10 @@ class StudioServiceTest {
     }
 
     private StudioService createService(boolean enabled, String origin, JdbcTemplate jdbc, SystemSettingService settings) {
-        return new StudioService(jdbc, new ObjectMapper(), settings, mock(ContestValidator.class),
-                enabled, origin, TOKEN, "ojtime-test");
+        when(clazzFeatures.enabledFor(any(CurrentUser.class), eq(ClazzFeatureService.FEATURE_STUDIO_PRACTICE)))
+                .thenReturn(true);
+        return new StudioService(jdbc, new ObjectMapper(), settings, mock(ContestValidator.class), clazzFeatures,
+                enabled, origin, TOKEN, "ojtime-test", "");
     }
 
     @Test
@@ -123,6 +127,25 @@ class StudioServiceTest {
         assertEquals(HttpStatus.TOO_MANY_REQUESTS,
                 assertThrows(ResponseStatusException.class,
                         () -> svc.authorizeForSessionOp("P1001", null, ticket.token())).getStatusCode());
+    }
+
+    @Test
+    void classClosureRevokesPracticeAvailabilityAndAnIssuedTicket() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        SystemSettingService settings = mock(SystemSettingService.class);
+        when(settings.isStudioPracticeEnabled()).thenReturn(true);
+        when(settings.getStudioRateLimitPerMin()).thenReturn(10);
+        when(jdbc.queryForObject(any(String.class), eq(Boolean.class), eq("P1001"), eq(7L))).thenReturn(true);
+        StudioService svc = createService(true, "http://127.0.0.1:18048", jdbc, settings);
+        login(7L);
+        var ticket = svc.issueTicket("P1001", null);
+
+        when(clazzFeatures.enabledFor(any(CurrentUser.class), eq(ClazzFeatureService.FEATURE_STUDIO_PRACTICE)))
+                .thenReturn(false);
+        assertFalse(svc.availability("P1001", null).enabled());
+        assertThrows(ResponseStatusException.class, () -> svc.issueTicket("P1001", null));
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
+                () -> svc.authorizeForSessionOp("P1001", null, ticket.token())).getStatusCode());
     }
 
     @Test

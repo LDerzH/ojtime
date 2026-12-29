@@ -2323,6 +2323,7 @@ export interface ChatMessage {
 
 /** AI 答疑状态（AiStatusVO） */
 export interface AiStatusVO {
+  clazzName?: string | null
   /** 管理员是否开启 */
   enabled: boolean
   /** 是否至少有一个启用的完整 provider */

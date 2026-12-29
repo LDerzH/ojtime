@@ -7,7 +7,7 @@ import { useUserStore } from '@/stores/user'
  *
  * - 登录后由路由守卫调用 {@link load} 拉取（幂等：同一登录态只拉一次，force 可强制刷新）。
  * - 教师/管理员后端恒返回全部可用；学生按所在班级并集。
- * - 目前仅 shop（商城/兑换）；哇点中心（/coin）、AI 兑换次数等入口也按 shop 开关联动（153）。
+ * - 哇点中心和 AI 兑换次数随 shop 开关联动。
  *
  * 关键（153 修复）：已拿到的 features 会持久化到 localStorage，启动时用缓存初始化；
  * 已登录但请求失败 / 401 / 403 时，**保留上一次已知值**，绝不静默降级成「全部可用」，
@@ -17,6 +17,9 @@ import { useUserStore } from '@/stores/user'
 /** 默认值（后端不可用 / 未登录时兜底：默认可用） */
 const DEFAULTS: Record<string, boolean> = {
   shop: true,
+  ai: false,
+  studioPractice: true,
+  duel: true,
 }
 
 /** localStorage 缓存键 */

@@ -4,7 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Goods, MagicStick, Refresh, Setting } from '@element-plus/icons-vue'
 import { exchangeGoods, listGoods, listMyCoupons, listOrders, cancelOrder, submitCustomStyle } from '@/api/shop'
 import { getCoinMe } from '@/api/coin'
-import { exchangeAiCredit } from '@/api/ai'
+import { exchangeAiCredit, getAiStatus } from '@/api/ai'
 import type { CustomBadgeStyle, GoodsVO, MyCouponVO, OrderVO } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
@@ -15,6 +15,7 @@ import RLink from '@/components/RLink.vue'
 
 const userStore = useUserStore()
 const featuresStore = useFeaturesStore()
+const aiCreditAvailable = ref(false)
 
 const goods = ref<GoodsVO[]>([])
 const loading = ref(false)
@@ -241,6 +242,9 @@ function grantTagType(s: string | null): 'warning' | 'success' | 'danger' | 'inf
 }
 
 onMounted(() => {
+  void getAiStatus().then((status) => {
+    aiCreditAvailable.value = status.enabled && status.configured && userStore.can('ai.use')
+  }).catch(() => { aiCreditAvailable.value = false })
   loadCoupons()
   loadGoods()
   loadBalance()
@@ -266,7 +270,7 @@ onMounted(() => {
     <!-- 商品网格 -->
     <div v-loading="loading" class="goods-grid">
       <!-- AI 次数兑换（特殊商品，与哇点 1:1） -->
-      <div v-if="featuresStore.shopEnabled" class="goods-card ai-credit-card">
+      <div v-if="featuresStore.shopEnabled && aiCreditAvailable" class="goods-card ai-credit-card">
         <div class="goods-pic goods-pic-ai">
           <el-icon><MagicStick /></el-icon>
         </div>

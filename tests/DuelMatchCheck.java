@@ -1,5 +1,7 @@
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ojtime.web.auth.CurrentUser;
+import com.ojtime.web.clazz.ClazzFeatureService;
+import com.ojtime.web.role.RoleService;
 import com.ojtime.web.auth.perm.PermKeys;
 import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.setting.AiProviderSettings;
@@ -24,12 +26,16 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -90,7 +96,13 @@ class DuelMatchCheck {
         });
         var settings = new SystemSettingService(settingMapper, mock(AiProviderSettings.class),
                 mock(MailSettings.class), mock(AlertSettings.class), db, mock(RolePermissionResolver.class));
-        var duel = new DuelMatchService(db, records, new ObjectMapper(), settings);
+        var restricted = new HashSet<Long>();
+        var classFeatures = mock(ClazzFeatureService.class);
+        when(classFeatures.enabledFor(anyLong(), anyBoolean(), eq(ClazzFeatureService.FEATURE_DUEL)))
+                .thenAnswer(call -> !restricted.contains(call.<Long>getArgument(0)));
+        var roles = mock(RoleService.class);
+        when(roles.staffUserIds()).thenReturn(Set.of());
+        var duel = new DuelMatchService(db, records, new ObjectMapper(), settings, null, classFeatures, roles);
         var source = new DuelMatchService.Code("cpp", "example");
         var first = java.util.UUID.randomUUID();
         var refreshed = java.util.UUID.randomUUID();
@@ -116,6 +128,19 @@ class DuelMatchCheck {
         check(!duel.state(1, null, first).queued(), "expired tab cannot rejoin by polling");
         check(tx.execute(status -> duel.join(2)).queued(), "lost connection cannot match");
         duel.leave(2, null);
+        check(tx.execute(status -> duel.join(1)).queued(), "first student enters the queue");
+        restricted.add(1L);
+        check(tx.execute(status -> duel.join(2)).queued(), "an already queued student cannot match after closure");
+        var blocked = tx.execute(status -> duel.state(1, null));
+        check(blocked.classRestricted() && !blocked.enabled() && !blocked.queued(), "closed class exits the queue");
+        try {
+            tx.execute(status -> duel.join(1));
+            throw new AssertionError("class restriction did not block a new match");
+        } catch (AccessDeniedException expected) {
+            check(duel.history(1, Long.MAX_VALUE).isEmpty(), "history remains accessible");
+        }
+        duel.leave(2, null);
+        restricted.clear();
         check(tx.execute(status -> duel.join(1)).queued(), "legacy queue");
         db.update("UPDATE duel_queue SET queued_at = now() - interval '40 seconds'");
         check(duel.state(1, null).waitSeconds() >= 40, "heartbeat retains queue age");
@@ -129,6 +154,9 @@ class DuelMatchCheck {
         } catch (ResourceNotFoundException expected) {
             check(duel.state(3, null).match() == null, "outsider must not see the match");
         }
+        restricted.add(1L);
+        check(duel.state(1, id).classRestricted() && duel.state(1, id).match().id() == id,
+                "closing the class preserves a live match");
         var unfinished = new DuelMatchService.Draft("python", "print(42)", 0);
         check(duel.saveDraft(1, id, unfinished) == 1, "save unfinished code");
         check(duel.saveDraft(1, id, unfinished) == 0, "reject stale tab");
@@ -185,6 +213,7 @@ class DuelMatchCheck {
         check(adminLadder.matches(2L, 1).total() == 1 && adminLadder.matches(3L, 1).total() == 0,
                 "match filtering includes either side");
         SecurityContextHolder.clearContext();
+        restricted.clear();
 
         tx.execute(status -> duel.join(1));
         long second = tx.execute(status -> duel.join(2)).match().id();

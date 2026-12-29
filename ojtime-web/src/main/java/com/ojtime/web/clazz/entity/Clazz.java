@@ -1,6 +1,8 @@
 package com.ojtime.web.clazz.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -22,6 +24,9 @@ public class Clazz {
 
     /** 创建者（教师） */
     private Long ownerId;
+
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Long aiTeacherId;
 
     /** 所属年级 id（阶段49；引用 grade，可空）。班级升级为「教学班」。 */
     private Long gradeId;

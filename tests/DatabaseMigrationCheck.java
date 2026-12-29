@@ -1,3 +1,7 @@
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.ojtime.web.clazz.ClazzFeatureService;
+import com.ojtime.web.clazz.mapper.ClazzFeatureMapper;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -83,6 +87,8 @@ class DatabaseMigrationCheck {
             throw new AssertionError("Migration changed visibility of an existing assignment");
         }
 
+        checkClassFeatures(fresh);
+
         JdbcTemplate unrelated = database("oj_unrelated");
         unrelated.execute("CREATE TABLE other (id integer)");
         try {
@@ -94,5 +100,62 @@ class DatabaseMigrationCheck {
             }
         }
         System.out.println("Verified fresh schema, repeat migration, legacy settings and incompatible schema rejection");
+    }
+
+    private static void checkClassFeatures(JdbcTemplate db) throws Exception {
+        long campus = db.queryForObject("SELECT min(id) FROM campus", Long.class);
+        long owner = classroomUser(db, campus, "feature_owner");
+        long teacher = classroomUser(db, campus, "feature_teacher");
+        long student = classroomUser(db, campus, "feature_student");
+        long clazz = db.queryForObject("""
+                INSERT INTO clazz(name, owner_id, campus_id) VALUES ('Feature fixture', ?, ?) RETURNING id
+                """, Long.class, owner, campus);
+        db.update("INSERT INTO clazz_member(clazz_id,user_id) VALUES (?,?),(?,?)", clazz, student, clazz, teacher);
+        db.update("""
+                INSERT INTO user_role(user_id,role_id)
+                SELECT ?, id FROM role WHERE jsonb_exists(permissions::jsonb, 'identity.teacher') ORDER BY id LIMIT 1
+                """, teacher);
+        db.update("UPDATE clazz SET ai_teacher_id=? WHERE id=?", teacher, clazz);
+
+        MybatisConfiguration config = new MybatisConfiguration();
+        config.setMapUnderscoreToCamelCase(true);
+        config.addMapper(ClazzFeatureMapper.class);
+        var bean = new MybatisSqlSessionFactoryBean();
+        bean.setDataSource(db.getDataSource());
+        bean.setConfiguration(config);
+        try (var session = bean.getObject().openSession(true)) {
+            var mapper = session.getMapper(ClazzFeatureMapper.class);
+            var features = new ClazzFeatureService(mapper, db);
+            if (features.answerClass(student) != null
+                    || !features.enabledFor(student, false, ClazzFeatureService.FEATURE_STUDIO_PRACTICE)) {
+                throw new AssertionError("Class feature defaults changed");
+            }
+            mapper.upsert(clazz, ClazzFeatureService.FEATURE_AI, true);
+            mapper.upsert(clazz, ClazzFeatureService.FEATURE_STUDIO_PRACTICE, false);
+            mapper.upsert(clazz, ClazzFeatureService.FEATURE_DUEL, false);
+            if (!Long.valueOf(teacher).equals(features.answerClass(student).getAiTeacherId())
+                    || features.enabledFor(student, false, ClazzFeatureService.FEATURE_STUDIO_PRACTICE)
+                    || features.enabledFor(student, false, ClazzFeatureService.FEATURE_DUEL)
+                    || !features.enabledFor(owner, true, ClazzFeatureService.FEATURE_DUEL)) {
+                throw new AssertionError("Class feature enforcement or teacher selection failed");
+            }
+            db.update("DELETE FROM clazz_member WHERE clazz_id=? AND user_id=?", clazz, teacher);
+            session.clearCache();
+            if (features.answerClass(student).getAiTeacherId() != null) {
+                throw new AssertionError("A teacher removed from class still supplies AI");
+            }
+            db.update("UPDATE clazz SET deleted=true WHERE id=?", clazz);
+            session.clearCache();
+            if (features.answerClass(student) != null
+                    || !features.enabledFor(student, false, ClazzFeatureService.FEATURE_DUEL)) {
+                throw new AssertionError("A deleted class still affects the student");
+            }
+        }
+    }
+
+    private static long classroomUser(JdbcTemplate db, long campus, String username) {
+        return db.queryForObject("""
+                INSERT INTO users(username,password_hash,campus_id) VALUES (?,'disabled',?) RETURNING id
+                """, Long.class, username, campus);
     }
 }

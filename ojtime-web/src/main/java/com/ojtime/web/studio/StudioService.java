@@ -7,6 +7,7 @@ import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.common.ResourceNotFoundException;
 import com.ojtime.web.contest.ContestValidator;
+import com.ojtime.web.clazz.ClazzFeatureService;
 import com.ojtime.web.contest.entity.Contest;
 import com.ojtime.web.setting.SystemSettingService;
 import io.jsonwebtoken.Claims;
@@ -62,6 +63,7 @@ public class StudioService {
     private final ObjectMapper json;
     private final SystemSettingService settingService;
     private final ContestValidator contestValidator;
+    private final ClazzFeatureService clazzFeatures;
     private final boolean enabled;
     private final URI workerOriginUri;
     private final URI worker;
@@ -78,6 +80,7 @@ public class StudioService {
     public StudioService(JdbcTemplate jdbc, ObjectMapper json,
             SystemSettingService settingService,
             ContestValidator contestValidator,
+            ClazzFeatureService clazzFeatures,
             @Value("${ojtime.studio.practice-enabled:false}") boolean enabled,
             @Value("${ojtime.studio.worker-origin:}") String workerOrigin,
             @Value("${ojtime.studio.worker-token:}") String workerToken,
@@ -87,6 +90,7 @@ public class StudioService {
         this.json = json;
         this.settingService = settingService;
         this.contestValidator = contestValidator;
+        this.clazzFeatures = clazzFeatures;
         this.enabled = enabled;
         this.workerToken = workerToken;
         this.workerNamespace = workerNamespace;
@@ -98,16 +102,6 @@ public class StudioService {
         }
         this.workerOriginUri = origin;
         this.worker = enabled ? origin.resolve("/internal/v1/dispatch") : null;
-    }
-
-    public StudioService(JdbcTemplate jdbc, ObjectMapper json,
-            SystemSettingService settingService,
-            ContestValidator contestValidator,
-            boolean enabled,
-            String workerOrigin,
-            String workerToken,
-            String workerNamespace) {
-        this(jdbc, json, settingService, contestValidator, enabled, workerOrigin, workerToken, workerNamespace, "");
     }
 
     private static boolean validOrigin(URI uri) {
@@ -160,15 +154,14 @@ public class StudioService {
     }
 
     /**
-     * 高频会话操作（events / get / control）走短效 ticket 校验 + 内存开关校验，
-     * 避免轮询期间重复执行多表 EXISTS SQL。ticket 仅 2 分钟有效，续签时仍会重查 DB。
+     * 高频操作验证短效 ticket，并检查当前班级开关。题目与比赛的完整权限在续签时重查。
      */
     public CurrentUser authorizeForSessionOp(String pid, Long contestId, String ticket) {
         CurrentUser user = AuthUtils.requireUser();
         verify(ticket, user.id(), pid, contextId(contestId), "access", HttpStatus.FORBIDDEN);
         boolean switchOn = enabled && (contestId != null
                 ? (contestId > 0 && settingService.isStudioContestEnabled())
-                : settingService.isStudioPracticeEnabled());
+                : practiceEnabledFor(user));
         if (!switchOn) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
@@ -223,6 +216,11 @@ public class StudioService {
         return contestId == null ? 0L : contestId;
     }
 
+    private boolean practiceEnabledFor(CurrentUser user) {
+        return settingService.isStudioPracticeEnabled()
+                && clazzFeatures.enabledFor(user, ClazzFeatureService.FEATURE_STUDIO_PRACTICE);
+    }
+
     public boolean allowed(CurrentUser user, String pid, Long contestId) {
         if (!enabled || user == null || pid.length() > 16) return false;
         if (contestId != null) {
@@ -249,7 +247,7 @@ public class StudioService {
                     )
                     """, Boolean.class, user.id(), contestId, pid, allowContestMode));
         }
-        if (!settingService.isStudioPracticeEnabled()) return false;
+        if (!practiceEnabledFor(user)) return false;
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (
                     SELECT 1 FROM problem p, users u

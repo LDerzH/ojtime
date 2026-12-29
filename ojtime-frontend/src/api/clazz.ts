@@ -56,14 +56,17 @@ export function addClazzTeachers(id: number, userIds: number[]) {
   return request.post<unknown, ClazzDetailVO>(`/clazz/${id}/teachers`, { userIds })
 }
 
-/** 读取班级功能开关（教师/管理员） */
-export function getClazzFeatures(id: number) {
-  return request.get<unknown, Record<string, boolean>>(`/clazz/${id}/features`)
+interface ClassFeatureSettings {
+  features: Record<string, boolean>
+  aiTeacherId: number | null
 }
 
-/** 设置班级功能开关（班主任/管理员），body 如 { shop: false } */
-export function updateClazzFeatures(id: number, features: Record<string, boolean>) {
-  return request.put<unknown, Record<string, boolean>>(`/clazz/${id}/features`, features)
+export function getClazzFeatureSettings(id: number) {
+  return request.get<unknown, ClassFeatureSettings>(`/clazz/${id}/feature-settings`)
+}
+
+export function updateClazzFeatureSettings(id: number, settings: ClassFeatureSettings) {
+  return request.put<unknown, ClassFeatureSettings>(`/clazz/${id}/feature-settings`, settings)
 }
 
 /** 移除班级成员（教师/管理员） */

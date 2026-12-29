@@ -146,6 +146,12 @@ onMounted(() => {
       </div>
     </header>
 
+    <el-alert
+      v-if="!historyTab && state?.classRestricted && (!match || outcome)"
+      type="info"
+      :closable="false"
+      title="当前班级未开启双人对战匹配"
+    />
     <el-alert v-if="failed" type="warning" :closable="false" title="暂时无法同步对战状态，正在重试。" />
 
     <div v-if="loading" class="panel lobby"><el-skeleton :rows="3" animated /></div>

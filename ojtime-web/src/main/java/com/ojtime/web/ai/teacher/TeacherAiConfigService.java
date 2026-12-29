@@ -263,6 +263,22 @@ public class TeacherAiConfigService {
      * 先把教师自己的配置按 sortOrder 依次放入，全部不可用时（若已被授权）再列站点共享的可用 provider。
      */
     public List<AiProvider> resolveProviders(Long userId) {
+        List<AiProvider> out = new ArrayList<>(resolveOwnProviders(userId));
+        if (!out.isEmpty()) {
+            return out;
+        }
+        if (userId != null && isGranted(userId)) {
+            for (AiProvider p : settingService.getAiProviders()) {
+                if (p != null && p.usable()) {
+                    out.add(p);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 按优先级解析个人模型，供班级答疑使用。 */
+    public List<AiProvider> resolveOwnProviders(Long userId) {
         List<AiProvider> out = new ArrayList<>();
         if (userId == null) {
             return out;
@@ -271,16 +287,6 @@ public class TeacherAiConfigService {
             AiProvider p = toCfg(it);
             if (p != null && p.usable()) {
                 out.add(p);
-            }
-        }
-        if (!out.isEmpty()) {
-            return out;
-        }
-        if (isGranted(userId)) {
-            for (AiProvider p : settingService.getAiProviders()) {
-                if (p != null && p.usable()) {
-                    out.add(p);
-                }
             }
         }
         return out;
