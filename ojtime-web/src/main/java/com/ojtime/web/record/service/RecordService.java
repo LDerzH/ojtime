@@ -328,7 +328,7 @@ public class RecordService {
     @Audit(action = "judge.rejudge.record", targetType = "record", idArg = 0)
     @Transactional
     public RecordDetailVO rejudge(Long id) {
-        PermissionService.require(PermKeys.JUDGE_REJUDGE, "仅管理员可重测");
+        PermissionService.requireAny(PermKeys.JUDGE_REJUDGE, PermKeys.RECORD_REJUDGE_CAMPUS);
         Record record = recordMapper.selectOne(new LambdaQueryWrapper<Record>()
                 .eq(Record::getId, id).last("FOR UPDATE"));
         if (record == null) {

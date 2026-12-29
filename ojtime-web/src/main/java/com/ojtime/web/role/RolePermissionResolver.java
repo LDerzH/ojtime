@@ -94,6 +94,10 @@ public class RolePermissionResolver {
                 if (grant != null) {
                     if (grant.solutionReview()) union.add(PermKeys.SOLUTION_REVIEW_CAMPUS);
                     if (grant.problemEdit()) union.add(PermKeys.PROBLEM_CONTRIBUTE_CAMPUS);
+                    if (grant.problemData()) union.add(PermKeys.PROBLEM_DATA_CAMPUS);
+                    if (grant.recordRejudge()) union.add(PermKeys.RECORD_REJUDGE_CAMPUS);
+                    if (grant.discussReview()) union.add(PermKeys.DISCUSS_REVIEW_CAMPUS);
+                    if (grant.contentReview()) union.add(PermKeys.CONTENT_REVIEW_CAMPUS);
                 }
             }
             // 权限 = 各角色授予并集（阶段48：档位回退已废；阶段50：排除权限 deny 机制已废除）。

@@ -110,7 +110,9 @@ public class SecurityConfig {
                         // 含自定义角色）—— 必须放在题面 permitAll 之前，否则会被 /** 吞掉；
                         // 与 ProblemController.getData()/getChecker() 内的 problem.view.staff 校验一致
                         .requestMatchers(HttpMethod.GET, "/api/problems/*/data", "/api/problems/*/data/file",
-                                "/api/problems/*/checker")
+                                "/api/problems/*/data/download", "/api/problems/*/data/file/download")
+                            .access(anyOfGate(PermKeys.PROBLEM_VIEW_STAFF, PermKeys.PROBLEM_DATA_CAMPUS))
+                        .requestMatchers(HttpMethod.GET, "/api/problems/*/checker")
                             .access(anyOfGate(PermKeys.PROBLEM_VIEW_STAFF))
                         // 静态验证页
                         .requestMatchers("/", "/index.html", "/admin.html", "/favicon.ico", "/error").permitAll()

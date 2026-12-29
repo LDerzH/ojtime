@@ -154,9 +154,12 @@ public class ReportService {
      * 不传 userId 时行为与旧接口完全一致。</p>
      */
     public List<ReportVO> adminList(String status, Long userId) {
-        CurrentUser actor = PermissionService.require(PermKeys.CONTENT_MODERATE, "仅教师或管理员可处理举报");
+        CurrentUser actor = PermissionService.requireAny(PermKeys.CONTENT_MODERATE, PermKeys.CONTENT_REVIEW_CAMPUS);
         Long campusId = campusScope.resolve(actor, null, PermKeys.CONTENT_MODERATE_SCHOOL);
         LambdaQueryWrapper<Report> qw = new LambdaQueryWrapper<>();
+        if (!PermissionService.has(actor, PermKeys.CONTENT_MODERATE)) {
+            qw.ne(Report::getTargetType, TYPE_PM);
+        }
         if (status != null && !status.isBlank()) {
             String s = status.trim().toLowerCase();
             if (!STATUS_PENDING.equals(s) && !STATUS_RESOLVED.equals(s) && !STATUS_IGNORED.equals(s) && !"warned".equals(s)) {
@@ -188,10 +191,13 @@ public class ReportService {
 
     /** 按举报单读取目标原文，避免在列表中传输全文。 */
     public TargetContent targetContent(Long id) {
-        CurrentUser actor = PermissionService.require(PermKeys.CONTENT_MODERATE, "无权查看举报原文");
+        CurrentUser actor = PermissionService.requireAny(PermKeys.CONTENT_MODERATE, PermKeys.CONTENT_REVIEW_CAMPUS);
         Report report = reportMapper.selectById(id);
         if (report == null) {
             throw new ResourceNotFoundException("举报不存在: id=" + id);
+        }
+        if (TYPE_PM.equals(report.getTargetType()) && !PermissionService.has(actor, PermKeys.CONTENT_MODERATE)) {
+            throw new AccessDeniedException("学生协作权限不可处理私信举报");
         }
         Long targetId = report.getTargetId();
         return switch (report.getTargetType()) {
@@ -219,7 +225,7 @@ public class ReportService {
     @Transactional
     @Audit(action = "report.handle", targetType = "report", idArg = 0)
     public ReportVO handle(Long id, ReportHandleRequest req) {
-        CurrentUser operator = PermissionService.require(PermKeys.CONTENT_MODERATE, "仅教师或管理员可处理举报");
+        CurrentUser operator = PermissionService.requireAny(PermKeys.CONTENT_MODERATE, PermKeys.CONTENT_REVIEW_CAMPUS);
         String action = req == null ? "" : java.util.Objects.toString(req.getAction(), "");
         String reason = req == null ? "" : java.util.Objects.toString(req.getReason(), "").strip();
         if (reason.isBlank() || reason.length() > 255) {
@@ -233,6 +239,9 @@ public class ReportService {
         };
         Report report = reportMapper.selectById(id);
         if (report == null) throw new ResourceNotFoundException("举报不存在: id=" + id);
+        if (TYPE_PM.equals(report.getTargetType()) && !PermissionService.has(operator, PermKeys.CONTENT_MODERATE)) {
+            throw new AccessDeniedException("学生协作权限不可处理私信举报");
+        }
         // 多校区改造 R6d：校区级处理人只能处理本校区学生的举报
         ReportVO pre = buildVOs(List.of(report)).getFirst();
         requireTargetCampus(operator, pre.getTargetAuthorId());

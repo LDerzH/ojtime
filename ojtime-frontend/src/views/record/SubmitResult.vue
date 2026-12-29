@@ -195,8 +195,8 @@ const POLL_INTERVAL = 2500
 let timer: number | undefined
 
 /** 加载记录，并据状态决定是否继续轮询 */
-/** 是否可重测（仅管理员 judge.rejudge） */
-const canRejudge = computed(() => userStore.can('judge.rejudge'))
+/** 是否可重测（judge.rejudge 或本校区学生重测协作 record.rejudge.campus） */
+const canRejudge = computed(() => userStore.can(['judge.rejudge', 'record.rejudge.campus']))
 
 const canCancel = computed(() => record.value?.canManageScore === true)
 const canceling = ref(false)

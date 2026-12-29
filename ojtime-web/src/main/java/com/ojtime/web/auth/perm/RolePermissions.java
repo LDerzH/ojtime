@@ -311,6 +311,10 @@ public final class RolePermissions {
         s.add(PermKeys.CONTEST_REJUDGE_CAMPUS);
         s.add(PermKeys.SOLUTION_REVIEW_CAMPUS);
         s.add(PermKeys.PROBLEM_CONTRIBUTE_CAMPUS);
+        s.add(PermKeys.PROBLEM_DATA_CAMPUS);
+        s.add(PermKeys.RECORD_REJUDGE_CAMPUS);
+        s.add(PermKeys.DISCUSS_REVIEW_CAMPUS);
+        s.add(PermKeys.CONTENT_REVIEW_CAMPUS);
         s.add(PermKeys.STUDENT_COMMUNITY_ASSIGN);
         s.add(PermKeys.AWARD_REVIEW);
         s.add(PermKeys.AWARD_REVIEW_SCHOOL);

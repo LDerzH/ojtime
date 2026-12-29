@@ -47,8 +47,11 @@ public class StudentCommunityController {
         User student = users.selectOne(new LambdaQueryWrapper<User>().eq(User::getId, id).last("FOR UPDATE"));
         requireStudent(actor, student);
         AuditContext.before(currentGrant(id));
-        if (grant.problemEdit() || grant.solutionReview()) {
-            userRoles.saveStudentCommunityGrant(id, student.getCampusId(), grant.solutionReview(), grant.problemEdit());
+        if (grant.anyEnabled()) {
+            userRoles.saveStudentCommunityGrant(id, student.getCampusId(),
+                    grant.solutionReview(), grant.problemEdit(),
+                    grant.problemData(), grant.recordRejudge(),
+                    grant.discussReview(), grant.contentReview());
         } else {
             userRoles.deleteStudentCommunityGrant(id, student.getCampusId());
         }
@@ -57,7 +60,7 @@ public class StudentCommunityController {
 
     private StudentCommunityGrant currentGrant(Long id) {
         StudentCommunityGrant grant = userRoles.studentCommunityGrant(id);
-        return grant == null ? new StudentCommunityGrant(false, false) : grant;
+        return grant == null ? StudentCommunityGrant.none() : grant;
     }
 
     private void requireStudent(CurrentUser actor, User student) {

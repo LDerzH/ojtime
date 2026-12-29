@@ -53,6 +53,7 @@ class ProblemCampusWriteGateTest {
     private static final long CAMPUS_B = 2L;
 
     private ProblemMapper problemMapper;
+    private ContestProblemMapper contestProblemMapper;
     private CampusScope campusScope;
     private ProblemService service;
     private Problem problem;
@@ -67,6 +68,7 @@ class ProblemCampusWriteGateTest {
     @BeforeEach
     void setUp() {
         problemMapper = mock(ProblemMapper.class);
+        contestProblemMapper = mock(ContestProblemMapper.class);
         campusScope = mock(CampusScope.class);
         service = new ProblemService(
                 problemMapper,
@@ -77,7 +79,7 @@ class ProblemCampusWriteGateTest {
                 mock(UserMapper.class),
                 mock(RealnameMasker.class),
                 mock(ProblemDataStorageService.class),
-                mock(ContestProblemMapper.class),
+                contestProblemMapper,
                 mock(ContestMapper.class),
                 mock(ContestParticipantMapper.class),
                 mock(ContestClazzMapper.class),
@@ -97,6 +99,12 @@ class ProblemCampusWriteGateTest {
         problem.setIsPublic(true);
         when(problemMapper.selectById(PROBLEM_ID)).thenReturn(problem);
         when(campusScope.campusIdOf(any(CurrentUser.class))).thenReturn(CAMPUS_A);
+        when(campusScope.withinCampus(any(CurrentUser.class), any(), any())).thenAnswer(inv -> {
+            CurrentUser cu = inv.getArgument(0);
+            Long target = inv.getArgument(1);
+            Long own = campusScope.campusIdOf(cu);
+            return own != null && own.equals(target);
+        });
     }
 
     @AfterEach
@@ -155,5 +163,51 @@ class ProblemCampusWriteGateTest {
 
         assertThrows(AccessDeniedException.class,
                 () -> service.requireWritable(PROBLEM_ID, PermKeys.PROBLEM_DATA));
+    }
+
+    @Test
+    void 学生数据协作_可写本校区公开题测试数据() {
+        login("stu_data", Set.of(PermKeys.PROBLEM_DATA_CAMPUS));
+
+        Problem got = service.requireWritable(PROBLEM_ID, PermKeys.PROBLEM_DATA);
+
+        assertEquals(PROBLEM_ID, got.getId());
+    }
+
+    @Test
+    void 学生数据协作_可写本人本校区草稿测试数据() {
+        problem.setIsPublic(false);
+        problem.setOwnerId(3L);
+        login("stu_data", Set.of(PermKeys.PROBLEM_DATA_CAMPUS));
+
+        Problem got = service.requireWritable(PROBLEM_ID, PermKeys.PROBLEM_DATA);
+
+        assertEquals(PROBLEM_ID, got.getId());
+    }
+
+    @Test
+    void 学生数据协作_跨校区被拒() {
+        login("stu_data", Set.of(PermKeys.PROBLEM_DATA_CAMPUS));
+        when(campusScope.campusIdOf(any(CurrentUser.class))).thenReturn(CAMPUS_B);
+
+        assertThrows(AccessDeniedException.class,
+                () -> service.requireWritable(PROBLEM_ID, PermKeys.PROBLEM_DATA));
+    }
+
+    @Test
+    void 学生数据协作_进行中比赛题被拒() {
+        login("stu_data", Set.of(PermKeys.PROBLEM_DATA_CAMPUS));
+        when(contestProblemMapper.exists(any())).thenReturn(true);
+
+        assertThrows(AccessDeniedException.class,
+                () -> service.requireWritable(PROBLEM_ID, PermKeys.PROBLEM_DATA));
+    }
+
+    @Test
+    void 学生数据协作_不可越权修改题面() {
+        login("stu_data", Set.of(PermKeys.PROBLEM_DATA_CAMPUS));
+
+        assertThrows(AccessDeniedException.class,
+                () -> service.requireWritable(PROBLEM_ID, PermKeys.PROBLEM_EDIT_OWN));
     }
 }

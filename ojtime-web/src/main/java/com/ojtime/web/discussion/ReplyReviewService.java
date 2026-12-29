@@ -60,7 +60,7 @@ public class ReplyReviewService {
      * @param status  pending / rejected / approved / all
      */
     public Map<String, Object> list(String status, long page, long size) {
-        CurrentUser rvCu = PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可查看审核队列");
+        CurrentUser rvCu = PermissionService.requireAny(PermKeys.DISCUSS_MODERATE, PermKeys.DISCUSS_REVIEW_CAMPUS);
         long p = Math.max(1, page);
         long s = Math.min(Math.max(1, size), 100);
 
@@ -174,7 +174,7 @@ public class ReplyReviewService {
     /** 通过：内容对外显示，并站内信告知作者。 */
     @Transactional
     public void approve(Long replyId) {
-        CurrentUser apCu = PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核内容");
+        CurrentUser apCu = PermissionService.requireAny(PermKeys.DISCUSS_MODERATE, PermKeys.DISCUSS_REVIEW_CAMPUS);
         DiscussionReply r = requireReply(replyId);
         if (!campusScope.coversAuthor(apCu, r.getAuthorId(), PermKeys.DISCUSS_MODERATE_SCHOOL)) {
             throw new AccessDeniedException("无权审核其他校区学生的内容");
@@ -199,7 +199,7 @@ public class ReplyReviewService {
      */
     @Transactional
     public void reject(Long replyId, String reason) {
-        CurrentUser rjCu = PermissionService.require(PermKeys.DISCUSS_MODERATE, "仅管理员可审核内容");
+        CurrentUser rjCu = PermissionService.requireAny(PermKeys.DISCUSS_MODERATE, PermKeys.DISCUSS_REVIEW_CAMPUS);
         String reviewReason = reason == null ? "" : reason.trim();
         if (reviewReason.isEmpty() || reviewReason.length() > 500) {
             throw new IllegalArgumentException("请填写 1 至 500 字的驳回原因");

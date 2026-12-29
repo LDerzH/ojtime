@@ -18,7 +18,7 @@ import { useUserStore } from '@/stores/user'
 import { limitOf } from '@/composables/useContentLimits'
 import { answerYamlToJson, answersJsonToYaml } from '@/utils/objective'
 import { DIFFICULTY_LEVELS } from '@/utils/format'
-import { canWriteProblem } from '@/utils/perm'
+import { canEditProblemData, canWriteProblem } from '@/utils/perm'
 
 const userStore = useUserStore()
 const delegatedEditor = computed(() => userStore.can('problem.contribute.campus')
@@ -62,9 +62,17 @@ const canWriteProblemRow = computed(() =>
   ),
 )
 
-/** 「测试数据」tab 是否可用：仅编辑已有题目，且需 problem.data 且可写本题 */
+/** 「测试数据」tab 是否可用：仅编辑已有题目，且可编辑该题测试数据 */
 const canEnterDataTab = computed(
-  () => editingId.value != null && userStore.can('problem.data') && canWriteProblemRow.value,
+  () =>
+    editingId.value != null &&
+    canEditProblemData(
+      userStore.permissions,
+      editingOwnerId.value,
+      userStore.userInfo?.id,
+      userStore.userInfo?.campusId,
+      editingCampusId.value,
+    ),
 )
 
 /** 「附件」tab 是否可用：仅编辑已有题目，且可写本题 */

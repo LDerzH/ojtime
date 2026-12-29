@@ -4,7 +4,14 @@ import { ElMessage } from 'element-plus'
 import request from '@/api/request'
 import type { AdminUserVO } from '@/types/api'
 
-type Grant = { solutionReview: boolean; problemEdit: boolean }
+type Grant = {
+  solutionReview: boolean
+  problemEdit: boolean
+  problemData: boolean
+  recordRejudge: boolean
+  discussReview: boolean
+  contentReview: boolean
+}
 const student = ref<AdminUserVO>()
 const grant = ref<Grant>()
 const visible = ref(false)
@@ -40,9 +47,15 @@ defineExpose({ open })
 <template>
   <el-dialog v-model="visible" title="分配社区协作权限" width="490px">
     <template v-if="student && grant">
-      <p>{{ student.realname || student.username }}</p>
-      <el-checkbox v-model="grant.solutionReview">审核本校区学生的待审题解</el-checkbox>
-      <el-checkbox v-model="grant.problemEdit">新建题目草稿、编辑本校区公开题目</el-checkbox>
+      <p class="grant-target">{{ student.realname || student.username }}</p>
+      <div class="grant-list">
+        <el-checkbox v-model="grant.solutionReview">审核本校区学生的待审题解</el-checkbox>
+        <el-checkbox v-model="grant.problemEdit">新建题目草稿、编辑本校区公开题目</el-checkbox>
+        <el-checkbox v-model="grant.problemData">上传及编辑本校区题目测试数据（含本人草稿，不含进行中比赛题）</el-checkbox>
+        <el-checkbox v-model="grant.recordRejudge">重测本校区学生的提交记录</el-checkbox>
+        <el-checkbox v-model="grant.discussReview">审核本校区学生的待审讨论回复</el-checkbox>
+        <el-checkbox v-model="grant.contentReview">处理本校区学生内容的举报（不含私信举报）</el-checkbox>
+      </div>
     </template>
     <template #footer>
       <el-button :disabled="saving" @click="visible = false">取消</el-button>
@@ -50,3 +63,22 @@ defineExpose({ open })
     </template>
   </el-dialog>
 </template>
+
+<style scoped>
+.grant-target {
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+
+.grant-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.grant-list :deep(.el-checkbox) {
+  height: auto;
+  margin-right: 0;
+  white-space: normal;
+}
+</style>

@@ -178,7 +178,7 @@ public class ProblemController {
      */
     @GetMapping("/{id}/data")
     public ApiResult<ProblemDataVO> getData(@PathVariable Long id) {
-        problemService.requireStaff();
+        problemService.requireDataReadable(id);
         return ApiResult.ok(problemDataService.getData(id));
     }
 
@@ -191,7 +191,7 @@ public class ProblemController {
     @GetMapping("/{id}/data/file")
     public ApiResult<ProblemDataFileVO> getDataFile(@PathVariable Long id,
                                                    @RequestParam("name") String name) {
-        problemService.requireStaff();
+        problemService.requireDataReadable(id);
         return ApiResult.ok(problemDataService.readFile(id, name));
     }
 
@@ -203,7 +203,7 @@ public class ProblemController {
     @GetMapping("/{id}/data/download")
     public void downloadData(@PathVariable Long id,
                              HttpServletResponse response) throws IOException {
-        problemService.requireStaff();
+        problemService.requireDataReadable(id);
         problemDataService.downloadZip(id, response);
     }
 
@@ -216,7 +216,7 @@ public class ProblemController {
     public void downloadDataFile(@PathVariable Long id,
                                  @RequestParam("name") String name,
                                  HttpServletResponse response) throws IOException {
-        problemService.requireStaff();
+        problemService.requireDataReadable(id);
         problemDataService.downloadFile(id, name, response);
     }
 

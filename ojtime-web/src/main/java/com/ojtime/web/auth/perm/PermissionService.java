@@ -137,7 +137,8 @@ public final class PermissionService {
         return cu != null && (RolePermissions.isStaff(cu.permissions())
                 || hasAny(cu, PermKeys.ANTI_AI_VIEW, PermKeys.ANTI_AI_MARK, PermKeys.ANTI_AI_REVOKE,
                         PermKeys.RECORD_SCORE_MANAGE, PermKeys.FORCE_NOTICE_SEND, PermKeys.FORCE_NOTICE_ALL,
-                        PermKeys.AWARD_REVIEW));
+                        PermKeys.AWARD_REVIEW,
+                        PermKeys.DISCUSS_REVIEW_CAMPUS, PermKeys.CONTENT_REVIEW_CAMPUS));
     }
 
     /** 校验当前用户拥有任意管理类权限点；未登录 401，缺权限 403。 */

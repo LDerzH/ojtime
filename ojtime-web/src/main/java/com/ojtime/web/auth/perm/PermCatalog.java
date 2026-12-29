@@ -78,6 +78,7 @@ public final class PermCatalog {
                 new PermItem(PermKeys.PROBLEM_EDIT_OWN, "编辑自己的题目"),
                 new PermItem(PermKeys.PROBLEM_EDIT_ANY, "编辑任意题目"),
                 new PermItem(PermKeys.PROBLEM_CONTRIBUTE_CAMPUS, "学生协作：新建草稿及编辑本校区题目"),
+                new PermItem(PermKeys.PROBLEM_DATA_CAMPUS, "学生协作：上传及编辑本校区题目测试数据"),
                 new PermItem(PermKeys.PROBLEM_DELETE, "删除题目"),
                 new PermItem(PermKeys.PROBLEM_DELETE_OWN, "删除自己的题目"),
                 new PermItem(PermKeys.PROBLEM_DATA, "测试数据管理"),
@@ -143,7 +144,9 @@ public final class PermCatalog {
                 new PermItem(PermKeys.DISCUSS_MODERATE, "讨论版主操作"),
                 new PermItem(PermKeys.SOLUTION_POST, "发布题解"),
                 new PermItem(PermKeys.SOLUTION_MODERATE, "题解管理（审核）"),
-                new PermItem(PermKeys.SOLUTION_REVIEW_CAMPUS, "学生协作：审核本校区待审题解")
+                new PermItem(PermKeys.SOLUTION_REVIEW_CAMPUS, "学生协作：审核本校区待审题解"),
+                new PermItem(PermKeys.DISCUSS_REVIEW_CAMPUS, "学生协作：审核本校区待审讨论回复"),
+                new PermItem(PermKeys.CONTENT_REVIEW_CAMPUS, "学生协作：处理本校区内容举报")
         )));
 
         groups.add(new PermGroup("提交 / 看板", List.of(
@@ -203,6 +206,7 @@ public final class PermCatalog {
                 new PermItem(PermKeys.SYSTEM_MONITOR, "运行监控面板"),
                 new PermItem(PermKeys.SENSITIVE_MANAGE, "敏感词管理"),
                 new PermItem(PermKeys.JUDGE_REJUDGE, "重判"),
+                new PermItem(PermKeys.RECORD_REJUDGE_CAMPUS, "学生协作：重测本校区学生提交"),
                 new PermItem(PermKeys.CONTEST_REJUDGE_CAMPUS, "本校区比赛 / 作业整场重测"),
                 new PermItem(PermKeys.ROLE_MANAGE, "角色管理")
         )));
