@@ -16,7 +16,8 @@ createdb oj_unrelated
 java -cp 'BOOT-INF/classes:BOOT-INF/lib/*' "$base/tests/DatabaseMigrationCheck.java" BOOT-INF/classes/db/migration/V1__initial_schema.sql
 createdb ojtime_ranking_groups
 createdb oj_review_round
-for sql in "$base/tests/schema.sql" BOOT-INF/classes/schema-clazz-group.sql BOOT-INF/classes/schema-clazz-group.sql; do
+for sql in "$base/tests/schema.sql" BOOT-INF/classes/db/migration/V22__clazz_ai_teacher.sql \
+  BOOT-INF/classes/schema-clazz-group.sql BOOT-INF/classes/schema-clazz-group.sql; do
   psql -X -v ON_ERROR_STOP=1 -d ojtime_ranking_groups -f "$sql" >/dev/null
 done
 agent="$repo/net/bytebuddy/byte-buddy-agent/1.14.19/byte-buddy-agent-1.14.19.jar"
