@@ -54,7 +54,7 @@ public class TeacherAssistantController {
         return cu;
     }
 
-    /** 我的自定义上下文（老师自己写的背景/偏好，提问时随系统提示带给 AI）。 */
+    /** 我的完整系统提示词，首次使用时返回站点默认内容。 */
     @GetMapping("/context")
     public ApiResult<?> getContext() {
         CurrentUser cu = requireStaff();
@@ -62,7 +62,7 @@ public class TeacherAssistantController {
                 "maxChars", TeacherAiContextService.MAX_CHARS));
     }
 
-    /** 保存我的自定义上下文（传空串即清空）。 */
+    /** 保存我的系统提示词（传空串恢复默认）。 */
     @PutMapping("/context")
     public ApiResult<?> saveContext(@RequestBody Map<String, Object> body) {
         CurrentUser cu = requireStaff();

@@ -50,15 +50,18 @@ const QUICK_PROMPTS = [
 const status = ref<TeacherAssistantStatus | null>(null)
 const statusLoading = ref(false)
 
-// 自定义上下文（老师自己写的背景/偏好，保存后每次提问都会带上）
 const ctxOpen = ref(false)
 const ctxText = ref('')
+const ctxMaxChars = ref<number>()
+const ctxLoaded = ref(false)
 const ctxSaving = ref(false)
 
 async function loadContext() {
   try {
     const r = await getAssistantContext()
-    ctxText.value = r?.content ?? ''
+    ctxText.value = r.content
+    ctxMaxChars.value = r.maxChars
+    ctxLoaded.value = true
   } catch {
     /* 拦截器已提示 */
   }
@@ -68,7 +71,7 @@ async function saveCtx() {
   ctxSaving.value = true
   try {
     const r = await saveAssistantContext(ctxText.value)
-    ctxText.value = r?.content ?? ctxText.value ?? ''
+    ctxText.value = r.content
     ElMessage.success('已保存，之后的提问都会带上这段上下文')
   } catch {
     /* 拦截器已提示 */
@@ -328,24 +331,24 @@ onBeforeUnmount(() => {
     <div class="ctx-bar">
       <el-button link type="primary" @click="ctxOpen = !ctxOpen">
         <el-icon><Setting /></el-icon>
-        自定义上下文（可选）{{ ctxText.trim() ? '· 已填写' : '' }}
+        自定义上下文
       </el-button>
       <span class="ctx-hint">
-        写给 AI 的固定背景与要求（班级情况、讲课风格、关注点…），保存后每次提问都会带上；只对你自己生效。
+        默认填入学情分析提示词。可按自己的班级情况和分析习惯修改，保存后仅对你的提问生效。
       </span>
     </div>
     <div v-if="ctxOpen" class="ctx-panel">
       <el-input
         v-model="ctxText"
         type="textarea"
-        :rows="4"
-        maxlength="2000"
+        :rows="12"
+        :maxlength="ctxMaxChars"
+        :disabled="!ctxLoaded || ctxSaving"
         show-word-limit
-        placeholder="例如：我教的是初一小班，学生刚学循环，请少用术语；讲评时先给能直接写板书的要点；最近在准备 CSP-J。"
       />
       <div class="ctx-actions">
-        <el-button type="primary" size="small" :loading="ctxSaving" @click="saveCtx">保存</el-button>
-        <span class="ctx-hint">清空后保存即取消；留空保存不影响提问。</span>
+        <el-button type="primary" size="small" :loading="ctxSaving" :disabled="!ctxLoaded" @click="saveCtx">保存</el-button>
+        <span class="ctx-hint">清空后保存可恢复默认内容。双花括号中的变量会在提问时自动填入。</span>
       </div>
     </div>
 

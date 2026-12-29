@@ -221,12 +221,12 @@ export async function teacherAssistantStream(
   if (!sawDone && !signal?.aborted) throw new Error('连接中断，回答可能不完整')
 }
 
-/** 读取我写的自定义上下文（老师自己写的背景/偏好，提问时会带给 AI）。 */
+/** 读取我的系统提示词，首次使用时返回默认内容。 */
 export function getAssistantContext() {
   return request.get<unknown, TeacherAssistantContext>('/teacher-ai/assistant/context')
 }
 
-/** 保存我的自定义上下文（传空串即清空）。 */
+/** 保存我的系统提示词（传空串恢复默认）。 */
 export function saveAssistantContext(content: string) {
   return request.put<unknown, TeacherAssistantContext>('/teacher-ai/assistant/context', { content })
 }
