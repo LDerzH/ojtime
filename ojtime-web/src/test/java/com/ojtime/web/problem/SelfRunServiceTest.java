@@ -6,7 +6,12 @@ import com.ojtime.judge.model.RunRequest;
 import com.ojtime.judge.model.RunResult;
 import com.ojtime.web.auth.CurrentUser;
 import com.ojtime.web.auth.UnauthorizedException;
+import com.ojtime.web.clazz.ClazzFeatureService;
 import com.ojtime.web.common.ResourceNotFoundException;
+import com.ojtime.web.contest.entity.Contest;
+import com.ojtime.web.contest.mapper.ContestMapper;
+import org.springframework.security.access.AccessDeniedException;
+import java.time.OffsetDateTime;
 import com.ojtime.web.common.TooManyRequestsException;
 import com.ojtime.web.problem.dto.RunCodeRequest;
 import com.ojtime.web.problem.dto.RunCodeResultVO;
@@ -47,6 +52,8 @@ class SelfRunServiceTest {
     private JudgeService judgeService;
     private ProblemMapper problemMapper;
     private SystemSettingService settingService;
+    private ContestMapper contestMapper;
+    private ClazzFeatureService clazzFeatureService;
     private SelfRunService service;
 
     @BeforeEach
@@ -62,7 +69,9 @@ class SelfRunServiceTest {
         when(settingService.isCppDefaultOptimize()).thenReturn(true);
         // 171：自测并发限额由系统设置动态读取，测试默认为 1 槽
         when(settingService.getSelfrunMaxConcurrent(anyInt())).thenReturn(1);
-        service = new SelfRunService(judgeService, problemMapper, settingService, null, 2);
+        contestMapper = mock(ContestMapper.class);
+        clazzFeatureService = mock(ClazzFeatureService.class);
+        service = new SelfRunService(judgeService, problemMapper, settingService, contestMapper, clazzFeatureService, 2);
         setUser(7L);
     }
 
@@ -206,6 +215,34 @@ class SelfRunServiceTest {
         verify(judgeService, never()).run(any(), anyInt());
     }
 
+    @Test
+    void 班级关闭在线IDE时非比赛自测应403() {
+        org.mockito.Mockito.doThrow(new AccessDeniedException("你所在班级已关闭在线 IDE，如需使用请联系老师"))
+                .when(clazzFeatureService).requireOnlineIdeEnabled();
+        assertThrows(AccessDeniedException.class, () -> service.run("1000", cppReq("code")));
+        verify(judgeService, never()).run(any(), anyInt());
+    }
+
+    @Test
+    void 进行中比赛自测不受在线IDE班级开关限制() {
+        Contest contest = new Contest();
+        contest.setId(42L);
+        contest.setDeleted(false);
+        contest.setBeginAt(OffsetDateTime.now().minusMinutes(10));
+        contest.setEndAt(OffsetDateTime.now().plusMinutes(30));
+        when(contestMapper.selectById(42L)).thenReturn(contest);
+        org.mockito.Mockito.doThrow(new AccessDeniedException("你所在班级已关闭在线 IDE，如需使用请联系老师"))
+                .when(clazzFeatureService).requireOnlineIdeEnabled();
+        when(judgeService.run(any(), anyInt()))
+                .thenReturn(new RunResult(RunStatus.OK, "ok\n", "", 1, 2, null, false));
+
+        RunCodeRequest req = cppReq("int main(){}");
+        req.setContestId(42L);
+        RunCodeResultVO vo = service.run("1000", req);
+        assertEquals("OK", vo.getStatus());
+        verify(clazzFeatureService, never()).requireOnlineIdeEnabled();
+    }
+
     // ---------------- 并发控制 ----------------
 
     @Test
@@ -221,7 +258,7 @@ class SelfRunServiceTest {
 
     @Test
     void box槽位耗尽应429() {
-        SelfRunService single = new SelfRunService(judgeService, problemMapper, settingService, null, 1);
+        SelfRunService single = new SelfRunService(judgeService, problemMapper, settingService, contestMapper, clazzFeatureService, 1);
         when(judgeService.run(any(), anyInt())).thenAnswer(inv -> {
             // 用户A 占住唯一槽位；切到用户B 请求 -> 无槽位可用 -> 429
             setUser(99L);
@@ -238,7 +275,7 @@ class SelfRunServiceTest {
     @Test
     void 槽位应在运行结束后归还() {
         // 单槽位：若能连续两次成功用到同一个槽位，说明第一次运行后槽位已归还
-        SelfRunService single = new SelfRunService(judgeService, problemMapper, settingService, null, 1);
+        SelfRunService single = new SelfRunService(judgeService, problemMapper, settingService, contestMapper, clazzFeatureService, 1);
         when(judgeService.run(any(), anyInt()))
                 .thenReturn(new RunResult(RunStatus.OK, "", "", 0, 0, null, false));
         single.run("1000", cppReq("code"));

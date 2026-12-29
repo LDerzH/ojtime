@@ -21,6 +21,7 @@ import DiscussionEditDialog from '@/components/discussion/DiscussionEditDialog.v
 import { useObjectiveAnswer } from '@/composables/useObjectiveAnswer'
 import { getRecord } from '@/api/record'
 import { useUserStore } from '@/stores/user'
+import { useFeaturesStore } from '@/stores/features'
 import { canWriteProblem } from '@/utils/perm'
 import { useAiWidgetStore } from '@/stores/aiWidget'
 import { useIdePrefStore } from '@/stores/idePref'
@@ -30,6 +31,7 @@ import { injectAntiAiHint } from '@/utils/antiAiHint'
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const featuresStore = useFeaturesStore()
 const aiWidget = useAiWidgetStore()
 const idePref = useIdePrefStore()
 
@@ -68,7 +70,12 @@ const contentWithHint = computed(() => injectAntiAiHint(problem.value?.content ?
 /** 仅编程题（非客观题 / 非提交答案题）可用 IDE */
 const isProgram = computed(() => !!problem.value && problem.value.type !== 'objective' && problem.value.type !== 'answer',
 )
+const onlineIdeEnabled = computed(() => featuresStore.isEnabled('onlineIde'))
+const canUseIde = computed(() => isProgram.value && userStore.isLoggedIn && onlineIdeEnabled.value)
 const ideOpen = ref(false)
+watch(canUseIde, (ok) => {
+  if (!ok) ideOpen.value = false
+})
 const SPLIT_KEY = 'ojtime.ide.splitRatio'
 function loadSplitRatio(): number {
   try {
@@ -130,6 +137,10 @@ const isIdeFullscreen = computed(() => ideLayout.value === 'fullscreen')
 
 /** 切换 IDE 面板显隐 */
 function toggleIde() {
+  if (!canUseIde.value) {
+    ideOpen.value = false
+    return
+  }
   ideOpen.value = !ideOpen.value
 }
 
@@ -138,7 +149,7 @@ function toggleIde() {
  * 这里负责展开 IDE 面板并把输入交给面板执行自测。
  */
 async function onRunSample(input: string) {
-  if (!isProgram.value) return
+  if (!canUseIde.value) return
   ideOpen.value = true
   await nextTick()
   ideRef.value?.runSample(input)
@@ -148,9 +159,7 @@ async function onRunSample(input: string) {
  * 仅对编程题把 run-sample 处理者交给 MarkdownView：
  * 非编程题传 undefined（等同未监听），题面代码块不会出现「自测」按钮。
  */
-const sampleHandler = computed(() =>
-  isProgram.value && userStore.isLoggedIn ? onRunSample : undefined,
-)
+const sampleHandler = computed(() => (canUseIde.value ? onRunSample : undefined))
 
 // ---- 客观题就地作答 ----
 const isObjective = computed(() => problem.value?.type === 'objective')
@@ -427,7 +436,7 @@ async function load() {
     const pid = route.params.pid
     if (typeof pid === 'string') {
       problem.value = await getProblemByPid(pid, contestId.value)
-      if (isProgram.value && idePref.defaultOpen && window.innerWidth >= 1024) {
+      if (canUseIde.value && idePref.defaultOpen && window.innerWidth >= 1024) {
         ideOpen.value = true
       }
       // 自动识别当前题目：把内部 id + 展示编号登记到 AI 面板 store
@@ -563,7 +572,7 @@ onUnmounted(() => {
         :contest-id="contestId"
         :can-message="canMessage"
         :can-edit-problem="canEditProblem"
-        :show-ide="isProgram && userStore.isLoggedIn"
+        :show-ide="canUseIde"
         :ide-open="ideOpen"
         @ask="openAsk"
         @edit="openEditProblem"
@@ -625,7 +634,7 @@ onUnmounted(() => {
         </aside>
 
         <div
-          v-if="ideOpen && isProgram && problem && !isIdeFullscreen"
+          v-if="ideOpen && canUseIde && problem && !isIdeFullscreen"
           class="detail-splitter"
           role="separator"
           aria-orientation="vertical"
@@ -635,7 +644,7 @@ onUnmounted(() => {
         />
 
         <!-- 右侧：内嵌 IDE 面板（宽屏两栏右列；窄屏为右侧抽屉覆盖层） -->
-        <aside v-if="ideOpen && isProgram && problem" class="detail-ide">
+        <aside v-if="ideOpen && canUseIde && problem" class="detail-ide">
           <ProblemIdePanel
             ref="ideRef"
             :problem="problem"

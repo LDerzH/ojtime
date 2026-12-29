@@ -128,6 +128,7 @@ const featureOptions = [
   { key: 'ai', label: 'AI 答疑' },
   { key: 'studioPractice', label: '练习区 Studio' },
   { key: 'duel', label: '双人对战' },
+  { key: 'onlineIde', label: '在线 IDE' },
 ] as const
 const classFeatures = ref<Record<string, boolean> | null>(null)
 const aiTeacherId = ref<number | null>(null)

@@ -21,6 +21,7 @@ const DEFAULTS: Record<string, boolean> = {
   studioPractice: true,
   duel: true,
   communityWrite: true,
+  onlineIde: true,
 }
 
 /** localStorage 缓存键 */
