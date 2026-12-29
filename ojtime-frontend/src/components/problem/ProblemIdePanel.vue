@@ -45,6 +45,8 @@ const props = defineProps<{
   contestId?: number
   /** 竞赛工作区模式：隐藏常规/宽屏/全屏布局切换与关闭按钮 */
   contestArena?: boolean
+  /** 比赛已开启竞赛模式时豁免学生备赛状态限制，允许直接使用 IDE 提交 */
+  bypassContestMode?: boolean
   /** 允许提交的语言列表（为空则不限制） */
   allowedLanguages?: string[]
   /** 是否禁止在编辑器中粘贴代码 */
@@ -63,8 +65,10 @@ const emit = defineEmits<{
 const settingsStore = useSettingsStore()
 const userStore = useUserStore()
 
-/** 是否处于备赛状态：备赛学生不能用在线 IDE 直接提交，必须走文件夹上传 */
-const isContestMode = computed(() => userStore.userInfo?.contestMode === true)
+/** 是否处于备赛状态：备赛学生不能用在线 IDE 直接提交（但竞赛模式比赛豁免） */
+const isContestMode = computed(
+  () => !props.contestArena && !props.bypassContestMode && userStore.userInfo?.contestMode === true,
+)
 
 /** 是否编程题（客观题 / 答案题不适用代码草稿） */
 const isProgrammingProblem = computed(

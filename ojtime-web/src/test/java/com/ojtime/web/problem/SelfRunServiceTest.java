@@ -243,6 +243,27 @@ class SelfRunServiceTest {
         verify(clazzFeatureService, never()).requireOnlineIdeEnabled();
     }
 
+    @Test
+    void 开启竞赛模式的比赛即使已结束也不受在线IDE班级开关限制() {
+        Contest contest = new Contest();
+        contest.setId(43L);
+        contest.setDeleted(false);
+        contest.setArenaEnabled(true);
+        contest.setBeginAt(OffsetDateTime.now().minusDays(2));
+        contest.setEndAt(OffsetDateTime.now().minusDays(1));
+        when(contestMapper.selectById(43L)).thenReturn(contest);
+        org.mockito.Mockito.doThrow(new AccessDeniedException("你所在班级已关闭在线 IDE，如需使用请联系老师"))
+                .when(clazzFeatureService).requireOnlineIdeEnabled();
+        when(judgeService.run(any(), anyInt()))
+                .thenReturn(new RunResult(RunStatus.OK, "ok\n", "", 1, 2, null, false));
+
+        RunCodeRequest req = cppReq("int main(){}");
+        req.setContestId(43L);
+        RunCodeResultVO vo = service.run("1000", req);
+        assertEquals("OK", vo.getStatus());
+        verify(clazzFeatureService, never()).requireOnlineIdeEnabled();
+    }
+
     // ---------------- 并发控制 ----------------
 
     @Test

@@ -163,13 +163,15 @@ public class SelfRunService {
         validate(req);
         // 校验题目存在且未删除（与提交同口径；自测不读题目数据，故不看可见性）
         resolveProblem(pid);
-        boolean inRunningContest = false;
+        boolean bypassOnlineIdeGate = false;
         if (req.getContestId() != null && contestMapper != null) {
             Contest contest = contestMapper.selectById(req.getContestId());
-            if (contest != null && !Boolean.TRUE.equals(contest.getDeleted())
-                    && "running".equals(ContestSupport.computeStatus(contest))) {
-                inRunningContest = true;
-                if (!PermissionService.viewStaff(cu, PermKeys.CONTEST_VIEW_STAFF)) {
+            if (contest != null && !Boolean.TRUE.equals(contest.getDeleted())) {
+                boolean running = "running".equals(ContestSupport.computeStatus(contest));
+                if (Boolean.TRUE.equals(contest.getArenaEnabled()) || running) {
+                    bypassOnlineIdeGate = true;
+                }
+                if (running && !PermissionService.viewStaff(cu, PermKeys.CONTEST_VIEW_STAFF)) {
                     String allowed = contest.getAllowedLanguages();
                     if (allowed != null && !allowed.isBlank()) {
                         String lang = req.getLanguage() == null ? "" : req.getLanguage().trim().toLowerCase(java.util.Locale.ROOT);
@@ -187,7 +189,7 @@ public class SelfRunService {
                 }
             }
         }
-        if (!inRunningContest && clazzFeatureService != null) {
+        if (!bypassOnlineIdeGate && clazzFeatureService != null) {
             clazzFeatureService.requireOnlineIdeEnabled();
         }
 

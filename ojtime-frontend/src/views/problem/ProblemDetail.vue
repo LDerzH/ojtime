@@ -71,7 +71,10 @@ const contentWithHint = computed(() => injectAntiAiHint(problem.value?.content ?
 const isProgram = computed(() => !!problem.value && problem.value.type !== 'objective' && problem.value.type !== 'answer',
 )
 const onlineIdeEnabled = computed(() => featuresStore.isEnabled('onlineIde'))
-const canUseIde = computed(() => isProgram.value && userStore.isLoggedIn && onlineIdeEnabled.value)
+const contestArenaEnabled = computed(() => contestGuardInfo.value?.arenaEnabled === true)
+const canUseIde = computed(
+  () => isProgram.value && userStore.isLoggedIn && (onlineIdeEnabled.value || contestArenaEnabled.value),
+)
 const ideOpen = ref(false)
 watch(canUseIde, (ok) => {
   if (!ok) ideOpen.value = false
@@ -345,7 +348,7 @@ const sideLocked = computed(() => {
  * OI 赛制且比赛未结束时，考中禁用 AI 提问（等于开外挂）。
  * 教师/管理员不受限。
  */
-const contestGuardInfo = ref<{ id: number; screenSwitchMonitor: boolean; status: string; screenSwitchLimit: number } | null>(null)
+const contestGuardInfo = ref<{ id: number; screenSwitchMonitor: boolean; status: string; screenSwitchLimit: number; arenaEnabled: boolean } | null>(null)
 
 watch(
   () => contestId.value,
@@ -362,6 +365,7 @@ watch(
         screenSwitchMonitor: c.screenSwitchMonitor === true,
         status: c.status,
         screenSwitchLimit: c.screenSwitchLimit ?? 3,
+        arenaEnabled: c.arenaEnabled === true,
       }
       const running = c.rule === 'OI' && c.status !== 'ended'
       aiWidget.setContestLock(running, '比赛进行中，AI 提问已禁用，请等待比赛结束')
@@ -649,6 +653,7 @@ onUnmounted(() => {
             ref="ideRef"
             :problem="problem"
             :contest-id="contestId"
+            :bypass-contest-mode="contestArenaEnabled"
             @close="ideOpen = false"
           />
         </aside>

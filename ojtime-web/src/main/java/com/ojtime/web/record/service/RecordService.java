@@ -172,21 +172,13 @@ public class RecordService {
         }
         ContentLimitService.check(LimitSettings.RECORD_CODE, req.getCode());
         User user = resolveCurrentUser();
-        // 备赛状态硬校验：备赛学生必须走比赛模式（文件夹上传）提交，
-        // 禁止通过普通提交接口（含在线 IDE）绕过。
-        if (Boolean.TRUE.equals(user.getContestMode()) && !Boolean.TRUE.equals(req.getContestMode())) {
-            throw new IllegalArgumentException("你处于备赛模式，请按比赛要求以「文件夹上传」方式提交");
-        }
-        MuteGuard.check(user.getId(), MuteScope.RECORD);
-        RateLimitGuard.check(user.getId(), RateScope.RECORD);
-
-        Record record = new Record();
-        record.setProblemId(problem.getId());
+        Contest submitContest = null;
+        Long resolvedContestId = null;
         // 归属比赛：校验参与与时间窗（若有 contestId）
         if (req.getContestId() != null) {
-            Contest submitContest = contestService.validateContestSubmit(req.getContestId(), problem.getId());
+            submitContest = contestService.validateContestSubmit(req.getContestId(), problem.getId());
             validateContestLanguage(submitContest, req.getLanguage(), AuthUtils.requireUser());
-            record.setContestId(req.getContestId());
+            resolvedContestId = req.getContestId();
         } else {
             // 未传 contestId：服务端自主识别该题挂载的「进行中比赛」。
             // 目的：1) 补全归属，让盲测生效（否则能看到 AC/WA）；
@@ -194,16 +186,33 @@ public class RecordService {
             Long runningCid = resolveRunningContestId(problem.getId(), user.getId());
             if (runningCid != null) {
                 boolean staff = PermissionService.has(AuthUtils.requireUser(), PermKeys.PROBLEM_VIEW_STAFF);
+                Contest runningContest = contestService.findByIdOrNull(runningCid);
                 if (staff) {
                     // 教师/管理员：允许提交，但不挂比赛（不污染比赛成绩）
-                } else if (contestService.isEligibleFor(contestService.findByIdOrNull(runningCid), user.getId())) {
-                    validateContestLanguage(contestService.findByIdOrNull(runningCid), req.getLanguage(), AuthUtils.requireUser());
-                    record.setContestId(runningCid);
+                } else if (contestService.isEligibleFor(runningContest, user.getId())) {
+                    validateContestLanguage(runningContest, req.getLanguage(), AuthUtils.requireUser());
+                    submitContest = runningContest;
+                    resolvedContestId = runningCid;
                 } else {
                     throw new AccessDeniedException(
                             "该题目正在比赛中，仅参赛选手可以提交");
                 }
             }
+        }
+        // 开启竞赛模式（arena_enabled=true）的比赛，允许直接使用竞赛 IDE 提交，不看学生备赛状态
+        boolean arenaBypass = submitContest != null && Boolean.TRUE.equals(submitContest.getArenaEnabled());
+        // 备赛状态硬校验：备赛学生必须走比赛模式（文件夹上传）提交，
+        // 禁止通过普通提交接口（含在线 IDE）绕过。
+        if (!arenaBypass && Boolean.TRUE.equals(user.getContestMode()) && !Boolean.TRUE.equals(req.getContestMode())) {
+            throw new IllegalArgumentException("你处于备赛模式，请按比赛要求以「文件夹上传」方式提交");
+        }
+        MuteGuard.check(user.getId(), MuteScope.RECORD);
+        RateLimitGuard.check(user.getId(), RateScope.RECORD);
+
+        Record record = new Record();
+        record.setProblemId(problem.getId());
+        if (resolvedContestId != null) {
+            record.setContestId(resolvedContestId);
         }
         problemData.requireReady(problem);
         record.setUserId(user.getId());

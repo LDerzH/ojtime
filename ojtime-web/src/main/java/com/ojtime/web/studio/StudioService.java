@@ -243,7 +243,7 @@ public class StudioService {
                           AND (c.begin_at IS NULL OR c.begin_at <= now())
                           AND p.pid = ? AND NOT p.deleted
                           AND p.type NOT IN ('objective', 'answer')
-                          AND (NOT u.contest_mode OR ?)
+                          AND (NOT u.contest_mode OR c.arena_enabled OR ?)
                     )
                     """, Boolean.class, user.id(), contestId, pid, allowContestMode));
         }
