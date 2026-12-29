@@ -1,5 +1,6 @@
 package com.ojtime.web.discussion;
 
+import com.ojtime.web.clazz.ClazzFeatureService;
 import com.ojtime.web.common.ApiResult;
 import com.ojtime.web.discussion.dto.DiscussionCreateRequest;
 import com.ojtime.web.discussion.dto.DiscussionDetailVO;
@@ -36,9 +37,11 @@ import java.util.List;
 public class DiscussionController {
 
     private final DiscussionService discussionService;
+    private final ClazzFeatureService clazzFeatures;
 
-    public DiscussionController(DiscussionService discussionService) {
+    public DiscussionController(DiscussionService discussionService, ClazzFeatureService clazzFeatures) {
         this.discussionService = discussionService;
+        this.clazzFeatures = clazzFeatures;
     }
 
     /** GET /api/discussions 公开分页列表（category / problemId / contestId / keyword / featured 过滤；sort 排序）。 */
@@ -66,6 +69,7 @@ public class DiscussionController {
     /** POST /api/discussions 发帖（discuss.post）。 */
     @PostMapping
     public ApiResult<DiscussionDetailVO> create(@RequestBody DiscussionCreateRequest req) {
+        clazzFeatures.requireCommunityWrite();
         return ApiResult.ok(discussionService.create(req));
     }
 
@@ -73,12 +77,14 @@ public class DiscussionController {
     @PutMapping("/{id}")
     public ApiResult<DiscussionDetailVO> update(@PathVariable Long id,
                                                 @RequestBody DiscussionUpdateRequest req) {
+        clazzFeatures.requireCommunityWrite();
         return ApiResult.ok(discussionService.update(id, req));
     }
 
     /** DELETE /api/discussions/{id} 删除帖子（作者 或 discuss.moderate；软删）。 */
     @DeleteMapping("/{id}")
     public ApiResult<Void> delete(@PathVariable Long id) {
+        clazzFeatures.requireCommunityWrite();
         discussionService.delete(id);
         return ApiResult.ok(null);
     }
@@ -87,12 +93,14 @@ public class DiscussionController {
     @PostMapping("/{id}/replies")
     public ApiResult<DiscussionReplyVO> createReply(@PathVariable Long id,
                                                     @RequestBody DiscussionReplyRequest req) {
+        clazzFeatures.requireCommunityWrite();
         return ApiResult.ok(discussionService.createReply(id, req));
     }
 
     /** DELETE /api/discussions/{id}/replies/{rid} 删除回复（回复作者 或 discuss.moderate；软删）。 */
     @DeleteMapping("/{id}/replies/{rid}")
     public ApiResult<Void> deleteReply(@PathVariable Long id, @PathVariable Long rid) {
+        clazzFeatures.requireCommunityWrite();
         discussionService.deleteReply(id, rid);
         return ApiResult.ok(null);
     }
@@ -101,6 +109,7 @@ public class DiscussionController {
     @PutMapping("/{id}/replies/{rid}")
     public ApiResult<DiscussionReplyVO> updateReply(@PathVariable Long id, @PathVariable Long rid,
                                                     @RequestBody DiscussionReplyRequest req) {
+        clazzFeatures.requireCommunityWrite();
         return ApiResult.ok(discussionService.updateReply(id, rid, req));
     }
 
@@ -130,6 +139,7 @@ public class DiscussionController {
     /** POST /api/discussions/{id}/versions/{versionNo}/rollback 回滚帖子（版主）。 */
     @PostMapping("/{id}/versions/{versionNo}/rollback")
     public ApiResult<DiscussionDetailVO> rollback(@PathVariable Long id, @PathVariable int versionNo) {
+        clazzFeatures.requireCommunityWrite();
         return ApiResult.ok(discussionService.rollback(id, versionNo));
     }
 
@@ -150,6 +160,7 @@ public class DiscussionController {
     @PostMapping("/{id}/replies/{rid}/versions/{versionNo}/rollback")
     public ApiResult<DiscussionReplyVO> replyRollback(@PathVariable Long id, @PathVariable Long rid,
                                                       @PathVariable int versionNo) {
+        clazzFeatures.requireCommunityWrite();
         return ApiResult.ok(discussionService.replyRollback(id, rid, versionNo));
     }
 }

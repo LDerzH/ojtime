@@ -1,7 +1,7 @@
 package com.ojtime.web.reaction;
 
-import com.ojtime.web.auth.AuthUtils;
 import com.ojtime.web.auth.CurrentUser;
+import com.ojtime.web.clazz.ClazzFeatureService;
 import com.ojtime.web.common.ApiResult;
 import com.ojtime.web.solution.SolutionService;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,16 +23,19 @@ public class ReactionController {
 
     private final ReactionService reactionService;
     private final SolutionService solutionService;
+    private final ClazzFeatureService clazzFeatures;
 
-    public ReactionController(ReactionService reactionService, SolutionService solutionService) {
+    public ReactionController(ReactionService reactionService, SolutionService solutionService,
+                              ClazzFeatureService clazzFeatures) {
         this.reactionService = reactionService;
         this.solutionService = solutionService;
+        this.clazzFeatures = clazzFeatures;
     }
 
     /** POST /api/reactions/{type}/{id}/toggle 点赞 / 取消（登录）。 */
     @PostMapping("/{type}/{id}/toggle")
     public ApiResult<Map<String, Object>> toggle(@PathVariable String type, @PathVariable Long id) {
-        CurrentUser cu = AuthUtils.requireUser();
+        CurrentUser cu = clazzFeatures.requireCommunityWrite();
         if (ReactionService.TYPE_SOLUTION.equals(type)) {
             solutionService.requireReactable(id);
         }

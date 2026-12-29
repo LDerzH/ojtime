@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCommunityReadOnly } from '@/composables/useCommunityReadOnly'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getProblemByPid, listTags, listProblemAttachments } from '@/api/problem'
@@ -32,8 +33,9 @@ const userStore = useUserStore()
 const aiWidget = useAiWidgetStore()
 const idePref = useIdePrefStore()
 
-const canPost = computed(() => userStore.can('discuss.post'))
-const canPostSolution = computed(() => userStore.can('solution.post'))
+const communityReadOnly = useCommunityReadOnly()
+const canPost = computed(() => !communityReadOnly.value && userStore.can('discuss.post'))
+const canPostSolution = computed(() => !communityReadOnly.value && userStore.can('solution.post'))
 /** 是否有权编辑本题（复刻后端 assertCanWrite：任意 / 本校区 / 自己出的题） */
 const canEditProblem = computed(() => {
   if (!userStore.isLoggedIn) return false

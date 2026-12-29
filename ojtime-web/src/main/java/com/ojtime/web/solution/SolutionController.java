@@ -1,5 +1,6 @@
 package com.ojtime.web.solution;
 
+import com.ojtime.web.clazz.ClazzFeatureService;
 import com.ojtime.web.common.ApiResult;
 import com.ojtime.web.solution.dto.SolutionCreateRequest;
 import com.ojtime.web.solution.dto.SolutionReplyRequest;
@@ -39,11 +40,13 @@ import java.util.List;
 public class SolutionController {
 
     private final SolutionService solutionService;
+    private final ClazzFeatureService clazzFeatures;
     private final SolutionReplyService solutionReplyService;
 
     public SolutionController(SolutionService solutionService,
-                              SolutionReplyService solutionReplyService) {
+                              SolutionReplyService solutionReplyService, ClazzFeatureService clazzFeatures) {
         this.solutionService = solutionService;
+        this.clazzFeatures = clazzFeatures;
         this.solutionReplyService = solutionReplyService;
     }
 
@@ -77,6 +80,7 @@ public class SolutionController {
     /** POST /api/solutions 发布题解（solution.post；problemId 必填）。学生提交 → 待审。 */
     @PostMapping
     public ApiResult<SolutionDetailVO> create(@RequestBody SolutionCreateRequest req) {
+        clazzFeatures.requireCommunityWrite();
         return ApiResult.ok(solutionService.create(req));
     }
 
@@ -84,12 +88,14 @@ public class SolutionController {
     @PutMapping("/{id}")
     public ApiResult<SolutionDetailVO> update(@PathVariable Long id,
                                               @RequestBody SolutionUpdateRequest req) {
+        clazzFeatures.requireCommunityWrite();
         return ApiResult.ok(solutionService.update(id, req));
     }
 
     /** DELETE /api/solutions/{id} 删除题解（作者 或 solution.moderate；软删）。 */
     @DeleteMapping("/{id}")
     public ApiResult<Void> delete(@PathVariable Long id) {
+        clazzFeatures.requireCommunityWrite();
         solutionService.delete(id);
         return ApiResult.ok(null);
     }
@@ -98,6 +104,7 @@ public class SolutionController {
     @PostMapping("/{id}/replies")
     public ApiResult<SolutionReplyVO> createReply(@PathVariable Long id,
                                                   @RequestBody SolutionReplyRequest req) {
+        clazzFeatures.requireCommunityWrite();
         return ApiResult.ok(solutionReplyService.createReply(id, req));
     }
 
@@ -105,12 +112,14 @@ public class SolutionController {
     @PutMapping("/{id}/replies/{rid}")
     public ApiResult<SolutionReplyVO> updateReply(@PathVariable Long id, @PathVariable Long rid,
                                                   @RequestBody SolutionReplyRequest req) {
+        clazzFeatures.requireCommunityWrite();
         return ApiResult.ok(solutionReplyService.updateReply(id, rid, req));
     }
 
     /** DELETE /api/solutions/{id}/replies/{rid} 删除回复（回复作者 或 solution.moderate；软删）。 */
     @DeleteMapping("/{id}/replies/{rid}")
     public ApiResult<Void> deleteReply(@PathVariable Long id, @PathVariable Long rid) {
+        clazzFeatures.requireCommunityWrite();
         solutionReplyService.deleteReply(id, rid);
         return ApiResult.ok(null);
     }
@@ -153,6 +162,7 @@ public class SolutionController {
     /** POST /api/solutions/{id}/versions/{versionNo}/rollback 回滚（版主）。 */
     @PostMapping("/{id}/versions/{versionNo}/rollback")
     public ApiResult<SolutionDetailVO> rollback(@PathVariable Long id, @PathVariable int versionNo) {
+        clazzFeatures.requireCommunityWrite();
         return ApiResult.ok(solutionService.rollback(id, versionNo));
     }
 }

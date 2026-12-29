@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCommunityReadOnly } from '@/composables/useCommunityReadOnly'
 import SolutionBodyEditor from '@/components/SolutionBodyEditor.vue'
 import { confirmSolutionFormat } from '@/utils/solutionFormat'
 import { computed, defineAsyncComponent, onMounted, reactive, ref, watchEffect } from 'vue'
@@ -48,10 +49,12 @@ const solContentMax = computed(() => limitOf('limit.solution.content'))
 const replyMax = computed(() => limitOf('limit.solution.content'))
 
 const canModerate = computed(() => userStore.can('solution.moderate'))
-const canPost = computed(() => userStore.can('solution.post'))
+const communityReadOnly = useCommunityReadOnly()
+const canPost = computed(() => !communityReadOnly.value && userStore.can('solution.post'))
 const isAuthor = computed(() => !!detail.value && detail.value.authorId === userStore.userInfo?.id)
 
 async function toggleLike() {
+  if (communityReadOnly.value) return
   if (!detail.value) return
   if (!userStore.isLoggedIn) { ElMessage.warning('请先登录后再点赞'); return }
   try {
@@ -191,7 +194,7 @@ function scrollToReply(parentId?: number | null) {
 }
 
 async function submitReply() {
-  if (!detail.value) return
+  if (!canPost.value || !detail.value) return
   if (!replyContent.value.trim()) {
     ElMessage.warning('请输入回复内容')
     return
@@ -220,13 +223,13 @@ async function submitReply() {
 
 /** 是否可编辑该回复（作者本人 或 题解版主） */
 function canEditReply(r: SolutionReplyVO) {
-  return canModerate.value || r.authorId === userStore.userInfo?.id
+  return !communityReadOnly.value && (canModerate.value || r.authorId === userStore.userInfo?.id)
 }
 
 const canDeleteReply = canEditReply
 
 async function removeReply(r: SolutionReplyVO) {
-  if (!detail.value) return
+  if (communityReadOnly.value || !detail.value) return
   try {
     await ElMessageBox.confirm('确定删除这条回复吗？', '删除确认', {
       confirmButtonText: '删除',
@@ -265,7 +268,7 @@ function closeReplyEdit() {
 }
 
 async function submitReplyEdit() {
-  if (!detail.value || !replyEditTarget.value) return
+  if (communityReadOnly.value || !detail.value || !replyEditTarget.value) return
   if (!replyEditContent.value.trim()) {
     ElMessage.warning('请输入回复内容')
     return
@@ -301,7 +304,7 @@ function openHistory() {
   versionSource.value = {
     title: `题解「${d.title}」历史版本`,
     currentContent: d.content,
-    canRollback: canModerate.value,
+    canRollback: canModerate.value && !communityReadOnly.value,
     list: () => listSolutionVersions(d.id),
     one: (v) => getSolutionVersion(d.id, v),
     rollback: (v) => rollbackSolution(d.id, v),
@@ -340,7 +343,7 @@ const editForm = reactive<{ problemId: number | null; title: string; content: st
 const editRules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }] }
 
 function openEdit() {
-  if (!detail.value) return
+  if (communityReadOnly.value || !detail.value) return
   editForm.problemId = detail.value.problemId
   editForm.title = detail.value.title
   editForm.content = detail.value.content
@@ -367,7 +370,7 @@ watch(
 )
 
 async function submitEdit() {
-  if (!detail.value || !editFormRef.value) return
+  if (communityReadOnly.value || !detail.value || !editFormRef.value) return
   try {
     await editFormRef.value.validate()
   } catch {
@@ -404,7 +407,7 @@ async function submitEdit() {
 }
 
 async function removeSolution() {
-  if (!detail.value) return
+  if (communityReadOnly.value || !detail.value) return
   try {
     await ElMessageBox.confirm('确定删除这篇题解吗？删除后不可恢复。', '删除确认', {
       confirmButtonText: '删除',
@@ -478,6 +481,7 @@ watchEffect(() => {
             :class="{ liked: detail.likedByMe }"
             type="button"
             title="点赞"
+            :disabled="communityReadOnly"
             @click="toggleLike"
           >
             <span class="like-ico">👍</span>
@@ -501,9 +505,9 @@ watchEffect(() => {
 
         <div class="sol-actions">
           <template v-if="isAuthor || canModerate">
-            <el-button v-if="isAuthor || canModerate" size="small" :icon="EditPen" @click="openEdit">编辑</el-button>
+            <el-button v-if="!communityReadOnly" size="small" :icon="EditPen" @click="openEdit">编辑</el-button>
             <el-button size="small" :icon="Clock" @click="openHistory">历史版本</el-button>
-            <el-button size="small" type="danger" plain :icon="Delete" @click="removeSolution">
+            <el-button v-if="!communityReadOnly" size="small" type="danger" plain :icon="Delete" @click="removeSolution">
               删除
             </el-button>
           </template>
@@ -616,12 +620,12 @@ watchEffect(() => {
         type="info"
         :closable="false"
         show-icon
-        title="登录后可参与回复"
+        :title="communityReadOnly ? '本班题解与讨论已设为只读' : '登录后可参与回复'"
       />
     </el-card>
 
     <!-- 编辑弹窗 -->
-    <el-dialog v-model="editVisible" title="编辑题解" width="960px" top="6vh" destroy-on-close>
+    <el-dialog v-if="!communityReadOnly" v-model="editVisible" title="编辑题解" width="960px" top="6vh" destroy-on-close>
       <el-form ref="editFormRef" :model="editForm" :rules="editRules" label-width="72px">
         <el-form-item label="题目" required>
           <el-select
@@ -653,6 +657,7 @@ watchEffect(() => {
 
     <!-- 引用回复弹窗（楼中楼：点某条回复的「回复」时弹出） -->
     <el-dialog
+      v-if="!communityReadOnly"
       v-model="replyDialogVisible"
       title="回复"
       width="640px"
@@ -686,6 +691,7 @@ watchEffect(() => {
 
     <!-- 编辑回复弹窗 -->
     <el-dialog
+      v-if="!communityReadOnly"
       v-model="replyEditVisible"
       title="编辑回复"
       width="640px"

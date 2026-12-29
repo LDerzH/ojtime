@@ -24,12 +24,14 @@ public class ClazzFeatureService {
     public static final String FEATURE_AI = "ai";
     public static final String FEATURE_STUDIO_PRACTICE = "studioPractice";
     public static final String FEATURE_DUEL = "duel";
+    public static final String FEATURE_COMMUNITY_WRITE = "communityWrite";
 
     private static final Map<String, Boolean> DEFAULTS = Map.of(
             FEATURE_SHOP, true,
             FEATURE_AI, false,
             FEATURE_STUDIO_PRACTICE, true,
-            FEATURE_DUEL, true);
+            FEATURE_DUEL, true,
+            FEATURE_COMMUNITY_WRITE, true);
 
     private final ClazzFeatureMapper clazzFeatureMapper;
     private final JdbcTemplate jdbc;
@@ -79,6 +81,14 @@ public class ClazzFeatureService {
         if (!shopEnabledFor(cu)) {
             throw new AccessDeniedException("你所在班级已关闭商城功能，如需使用请联系老师");
         }
+    }
+
+    public CurrentUser requireCommunityWrite() {
+        CurrentUser user = AuthUtils.requireUser();
+        if (!enabledFor(user, FEATURE_COMMUNITY_WRITE)) {
+            throw new AccessDeniedException("当前班级的题解与讨论为只读");
+        }
+        return user;
     }
 
     // ------------------------------------------------------------------

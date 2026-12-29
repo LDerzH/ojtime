@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCommunityReadOnly } from '@/composables/useCommunityReadOnly'
 import SolutionBodyEditor from '@/components/SolutionBodyEditor.vue'
 import { confirmSolutionFormat } from '@/utils/solutionFormat'
 import UserName from '@/components/UserName.vue'
@@ -26,7 +27,8 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const canPost = computed(() => userStore.can('solution.post'))
+const communityReadOnly = useCommunityReadOnly()
+const canPost = computed(() => !communityReadOnly.value && userStore.can('solution.post'))
 const canModerate = computed(() => userStore.can(['solution.moderate', 'solution.review.campus']))
 
 const loading = ref(false)
@@ -175,6 +177,7 @@ function goDetail(row: SolutionListItemVO) {
 }
 
 async function toggleLike(row: SolutionListItemVO) {
+  if (communityReadOnly.value) return
   if (!userStore.isLoggedIn) {
     ElMessage.warning('请先登录后再点赞')
     return
@@ -304,6 +307,7 @@ onMounted(async () => {
     <div class="page-head">
       <div class="head-row">
         <h1 class="page-title">题解</h1>
+        <el-tag v-if="communityReadOnly" size="small" type="info">本班只读</el-tag>
         <div class="head-actions">
           <el-badge
             v-if="canModerate"
@@ -474,6 +478,7 @@ onMounted(async () => {
               :class="{ liked: row.likedByMe }"
               type="button"
               title="点赞"
+              :disabled="communityReadOnly"
               @click.stop="toggleLike(row)"
             >
               <span class="like-ico">👍</span>

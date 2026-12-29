@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCommunityReadOnly } from '@/composables/useCommunityReadOnly'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ChatDotRound, EditPen, Search } from '@element-plus/icons-vue'
@@ -25,7 +26,8 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const canPost = computed(() => userStore.can('discuss.post'))
+const communityReadOnly = useCommunityReadOnly()
+const canPost = computed(() => !communityReadOnly.value && userStore.can('discuss.post'))
 
 // ---- 筛选状态（全部进 URL） ----
 // URL 短名：page, size, cat(分类), kw(关键字), pid(题目ID), cid(比赛ID)
@@ -88,6 +90,7 @@ function goDetail(row: DiscussionListItemVO) {
 }
 
 async function toggleLike(row: DiscussionListItemVO) {
+  if (communityReadOnly.value) return
   if (!userStore.isLoggedIn) { ElMessage.warning('请先登录后再点赞'); return }
   try {
     const r = await toggleReaction('discussion', row.id)
@@ -157,6 +160,7 @@ onMounted(async () => {
       <div class="oj-eyebrow">discuss.index</div>
       <div class="head-row">
         <h1 class="page-title">讨论</h1>
+        <el-tag v-if="communityReadOnly" size="small" type="info">本班只读</el-tag>
         <el-button v-if="canPost" type="primary" :icon="EditPen" @click="openCreate">
           发帖
         </el-button>
@@ -311,6 +315,7 @@ onMounted(async () => {
               :class="{ liked: row.likedByMe }"
               type="button"
               title="点赞"
+              :disabled="communityReadOnly"
               @click.stop="toggleLike(row)"
             >
               <span class="like-ico">👍</span>

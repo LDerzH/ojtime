@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCommunityReadOnly } from '@/composables/useCommunityReadOnly'
 import UserName from '@/components/UserName.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -40,7 +41,8 @@ const { goBack } = useGoBack(route.meta.kind === 'homework' ? '/homework' : '/co
 const router = useRouter()
 const userStore = useUserStore()
 
-const canPost = computed(() => userStore.can('discuss.post'))
+const communityReadOnly = useCommunityReadOnly()
+const canPost = computed(() => !communityReadOnly.value && userStore.can('discuss.post'))
 
 /** 教师/管理员（具备查看选手视图权限）始终可看题目与讨论 */
 const isStaff = computed(() => userStore.can('contest.view.staff'))

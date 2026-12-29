@@ -263,6 +263,7 @@ async function handleSaveFeatures() {
   savingFeatures.value = true
   try {
     const values = Object.fromEntries(featureOptions.map(({ key }) => [key, current[key]]))
+    values.communityWrite = current.communityWrite !== false
     const updated = await updateClazzFeatureSettings(id, { features: values, aiTeacherId: aiTeacherId.value })
     if (loadId === featureLoadId) {
       classFeatures.value = updated.features
@@ -682,6 +683,15 @@ onMounted(() => {
             :disabled="savingFeatures"
           />
         </div>
+        <div class="feature-row">
+          <span class="feature-label">题解与讨论只读</span>
+          <el-switch
+            :model-value="classFeatures.communityWrite === false"
+            aria-label="题解与讨论只读"
+            :disabled="savingFeatures"
+            @update:model-value="classFeatures && (classFeatures.communityWrite = !$event)"
+          />
+        </div>
         <div v-if="classFeatures.ai" class="feature-row">
           <label class="feature-label" for="clazz-ai-teacher">答疑教师</label>
           <el-select
@@ -694,7 +704,7 @@ onMounted(() => {
           </el-select>
         </div>
         <p class="feature-hint">
-          AI 答疑使用所选教师在「我的 AI 配置」里填写的模型。关闭双人对战后，学生仍可完成已开始的对局。
+          AI 答疑使用所选教师在「我的 AI 配置」里填写的模型。关闭双人对战后，学生仍可完成已开始的对局。开启只读后，学生可以浏览题解和讨论。
         </p>
         <el-button size="small" :loading="savingFeatures" @click="handleSaveFeatures">
           保存开关

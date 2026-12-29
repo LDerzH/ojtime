@@ -127,15 +127,19 @@ class DatabaseMigrationCheck {
             var mapper = session.getMapper(ClazzFeatureMapper.class);
             var features = new ClazzFeatureService(mapper, db);
             if (features.answerClass(student) != null
+                    || !features.enabledFor(student, false, ClazzFeatureService.FEATURE_COMMUNITY_WRITE)
                     || !features.enabledFor(student, false, ClazzFeatureService.FEATURE_STUDIO_PRACTICE)) {
                 throw new AssertionError("Class feature defaults changed");
             }
             mapper.upsert(clazz, ClazzFeatureService.FEATURE_AI, true);
             mapper.upsert(clazz, ClazzFeatureService.FEATURE_STUDIO_PRACTICE, false);
             mapper.upsert(clazz, ClazzFeatureService.FEATURE_DUEL, false);
+            mapper.upsert(clazz, ClazzFeatureService.FEATURE_COMMUNITY_WRITE, false);
             if (!Long.valueOf(teacher).equals(features.answerClass(student).getAiTeacherId())
                     || features.enabledFor(student, false, ClazzFeatureService.FEATURE_STUDIO_PRACTICE)
+                    || features.enabledFor(student, false, ClazzFeatureService.FEATURE_COMMUNITY_WRITE)
                     || features.enabledFor(student, false, ClazzFeatureService.FEATURE_DUEL)
+                    || !features.enabledFor(owner, true, ClazzFeatureService.FEATURE_COMMUNITY_WRITE)
                     || !features.enabledFor(owner, true, ClazzFeatureService.FEATURE_DUEL)) {
                 throw new AssertionError("Class feature enforcement or teacher selection failed");
             }
