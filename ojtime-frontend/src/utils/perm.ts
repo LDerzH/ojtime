@@ -118,6 +118,25 @@ export function canWriteProblem(
 }
 
 /**
+ * 测试数据可写判定：
+ * 1) 持有 `problem.data` 且可写本题（任意 / 本校区 / 自己的）；
+ * 2) 或持有学生数据协作 `problem.data.campus` 且题目与本人同校区。
+ */
+export function canEditProblemData(
+  perms: readonly string[] | undefined | null,
+  ownerId: number | null | undefined,
+  myId: number | undefined,
+  myCampusId: number | null | undefined,
+  problemCampusId: number | null | undefined,
+): boolean {
+  const list = perms ?? []
+  if (list.includes('problem.data') && canWriteProblem(list, ownerId, myId, myCampusId, problemCampusId)) {
+    return true
+  }
+  return campusAllowed(list, myCampusId, problemCampusId, 'problem.data.campus')
+}
+
+/**
  * 删除题目判定（复刻 `ProblemService.delete`）：
  * - 持有 `problem.delete` → 再按 owner 判定（有 `problem.edit.any` 可删任意，否则仅自己的）；
  * - 仅持有 `problem.delete.own` → 仅自己的。

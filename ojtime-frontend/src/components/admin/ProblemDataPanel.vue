@@ -16,7 +16,7 @@ import {
 import type { ProblemDataVO, SubtaskVO } from '@/types/api'
 import { useUserStore } from '@/stores/user'
 import { formatDateTime } from '@/utils/format'
-import { canWriteProblem } from '@/utils/perm'
+import { canEditProblemData } from '@/utils/perm'
 import ProblemDataFileDialog from '@/components/admin/ProblemDataFileDialog.vue'
 
 /** open() 的入参：题目 id + 判定「是否可编辑数据」所需信息 + 总分 */
@@ -224,17 +224,15 @@ async function doUploadData() {
   }
 }
 
-/** 是否可编辑测试数据：需 problem.data 且可写本题（任意 / 本校区 / 自己的） */
-const canEditData = computed(
-  () =>
-    userStore.can('problem.data') &&
-    canWriteProblem(
-      userStore.permissions,
-      dataOwnerId.value,
-      userStore.userInfo?.id,
-      userStore.userInfo?.campusId,
-      dataCampusId.value,
-    ),
+/** 是否可编辑测试数据：problem.data+可写本题，或学生数据协作 problem.data.campus（本校区） */
+const canEditData = computed(() =>
+  canEditProblemData(
+    userStore.permissions,
+    dataOwnerId.value,
+    userStore.userInfo?.id,
+    userStore.userInfo?.campusId,
+    dataCampusId.value,
+  ),
 )
 
 /** 当前是否交互题数据（交互题只有 .in，无 .out） */

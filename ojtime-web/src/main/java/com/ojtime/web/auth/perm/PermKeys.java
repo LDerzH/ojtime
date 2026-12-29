@@ -191,6 +191,10 @@ public final class PermKeys {
     public static final String SOLUTION_MODERATE = "solution.moderate";
     public static final String SOLUTION_REVIEW_CAMPUS = "solution.review.campus";
     public static final String PROBLEM_CONTRIBUTE_CAMPUS = "problem.contribute.campus";
+    public static final String PROBLEM_DATA_CAMPUS = "problem.data.campus";
+    public static final String RECORD_REJUDGE_CAMPUS = "record.rejudge.campus";
+    public static final String DISCUSS_REVIEW_CAMPUS = "discuss.review.campus";
+    public static final String CONTENT_REVIEW_CAMPUS = "content.review.campus";
     public static final String STUDENT_COMMUNITY_ASSIGN = "student.community.assign";
 
     // ---------------- 提交记录 ----------------

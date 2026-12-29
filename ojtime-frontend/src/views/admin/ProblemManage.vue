@@ -9,7 +9,7 @@ import ProblemRejudgeDialog from '@/components/admin/ProblemRejudgeDialog.vue'
 import type { BatchResultVO, ProblemListItemVO, ProblemTag } from '@/types/api'
 import { useUserStore } from '@/stores/user'
 import { formatDateTime, formatMemoryKb, formatTimeMs } from '@/utils/format'
-import { canDeleteProblem, canWriteProblem } from '@/utils/perm'
+import { canDeleteProblem, canEditProblemData, canWriteProblem } from '@/utils/perm'
 import BatchResultPanel from '@/components/admin/BatchResultPanel.vue'
 import ProblemEditDialog from '@/components/admin/ProblemEditDialog.vue'
 import ProblemDataDialog from '@/components/admin/ProblemDataDialog.vue'
@@ -47,11 +47,17 @@ function canEditRow(row: ProblemListItemVO): boolean {
   return canWriteRow(row)
 }
 
-/** 行「数据」：可查看员工信息（problem.view.staff），或可写该题且持有 problem.data. */
+/** 行「数据」：可查看员工信息（problem.view.staff），或可编辑该题测试数据. */
 function canOpenDataRow(row: ProblemListItemVO): boolean {
   return (
     userStore.can('problem.view.staff') ||
-    (userStore.can('problem.data') && canWriteRow(row))
+    canEditProblemData(
+      userStore.permissions,
+      row.ownerId,
+      userStore.userInfo?.id,
+      userStore.userInfo?.campusId,
+      row.campusId,
+    )
   )
 }
 

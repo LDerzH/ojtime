@@ -390,7 +390,7 @@ const routes: RouteRecordRaw[] = [
         path: 'admin/problems',
         name: 'admin-problems',
         component: () => import('@/views/admin/ProblemManage.vue'),
-        meta: { title: '题目管理', perm: ['problem.create', 'problem.contribute.campus'] },
+        meta: { title: '题目管理', perm: ['problem.create', 'problem.contribute.campus', 'problem.data.campus'] },
       },
       { path: 'admin/problem-360/:id', redirect: '/admin/problems' },
       {
@@ -541,7 +541,7 @@ const routes: RouteRecordRaw[] = [
         path: 'admin/reply-reviews',
         name: 'admin-reply-reviews',
         component: () => import('@/views/admin/ReplyReview.vue'),
-        meta: { title: '讨论回复复审', perm: 'discuss.moderate' },
+        meta: { title: '讨论回复复审', perm: ['discuss.moderate', 'discuss.review.campus'] },
       },
       {
         // 阶段212 私信复审：按年级送审的私信命中后拦截，AI 复审 + 人工确认
@@ -579,7 +579,7 @@ const routes: RouteRecordRaw[] = [
         path: 'admin/reports',
         name: 'admin-reports',
         component: () => import('@/views/admin/ReportManage.vue'),
-        meta: { title: '举报处理', perm: 'content.moderate' },
+        meta: { title: '举报处理', perm: ['content.moderate', 'content.review.campus'] },
       },
       {
         path: 'admin/goods',

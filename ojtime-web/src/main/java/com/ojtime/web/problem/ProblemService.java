@@ -154,7 +154,7 @@ public class ProblemService {
         CurrentUser cu = AuthUtils.currentUser();
         boolean privileged = PermissionService.viewStaff(cu, PermKeys.PROBLEM_VIEW_STAFF);
         if (!privileged) {
-            if (PermissionService.has(cu, PermKeys.PROBLEM_CONTRIBUTE_CAMPUS)) {
+            if (PermissionService.hasAny(cu, PermKeys.PROBLEM_CONTRIBUTE_CAMPUS, PermKeys.PROBLEM_DATA_CAMPUS)) {
                 Long ownCampus = campusScope.requireOwnCampusId(cu);
                 qw.and(w -> w.eq(Problem::getIsPublic, true).or(draft ->
                         draft.eq(Problem::getOwnerId, cu.id()).eq(Problem::getCampusId, ownCampus)));
@@ -586,16 +586,31 @@ public class ProblemService {
      */
     public Problem requireWritable(Long id, String permKey) {
         // 多校区 R7：编辑类闸门（problem.edit.own）放宽为 own / campus / any 任一；
-        // 其余（problem.data / problem.checker …）仍按各自权限点严格校验
-        CurrentUser cu = PermKeys.PROBLEM_EDIT_OWN.equals(permKey)
-                ? requireWriteIdentity()
-                : PermissionService.require(permKey, "仅教师或管理员可执行该操作");
+        // 测试数据闸门（problem.data）同时放行学生本校区数据协作（problem.data.campus）；
+        // 其余（problem.checker …）仍按各自权限点严格校验
+        CurrentUser cu;
+        if (PermKeys.PROBLEM_EDIT_OWN.equals(permKey)) {
+            cu = requireWriteIdentity();
+        } else if (PermKeys.PROBLEM_DATA.equals(permKey)) {
+            cu = PermissionService.requireAny(PermKeys.PROBLEM_DATA, PermKeys.PROBLEM_DATA_CAMPUS);
+        } else {
+            cu = PermissionService.require(permKey, "仅教师或管理员可执行该操作");
+        }
         Problem problem = problemMapper.selectById(id);
         if (problem == null || Boolean.TRUE.equals(problem.getDeleted())) {
             throw new ResourceNotFoundException("题目不存在: id=" + id);
         }
         assertCanWrite(problem, cu);
         return problem;
+    }
+
+    /** 校验当前用户可读某题测试数据：员工全站只读，或具备该题测试数据协作写权限。 */
+    public void requireDataReadable(Long id) {
+        CurrentUser cu = AuthUtils.requireUser();
+        if (PermissionService.has(cu, PermKeys.PROBLEM_VIEW_STAFF)) {
+            return;
+        }
+        requireWritable(id, PermKeys.PROBLEM_DATA);
     }
 
     /** 校验当前用户可查看题目员工信息（测试数据/checker 状态），否则 403。 */
@@ -635,7 +650,7 @@ public class ProblemService {
     }
 
     private boolean usesContributorAccess(CurrentUser actor) {
-        return PermissionService.has(actor, PermKeys.PROBLEM_CONTRIBUTE_CAMPUS)
+        return PermissionService.hasAny(actor, PermKeys.PROBLEM_CONTRIBUTE_CAMPUS, PermKeys.PROBLEM_DATA_CAMPUS)
                 && !PermissionService.hasAny(actor, PermKeys.PROBLEM_EDIT_ANY, PermKeys.PROBLEM_EDIT_CAMPUS)
                 && !PermissionService.has(actor, PermKeys.IDENTITY_TEACHER);
     }
