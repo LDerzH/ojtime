@@ -5,7 +5,6 @@
  */
 import { type App, computed, createApp, defineComponent, h, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import ElementPlus from 'element-plus'
 import { getContest, getMyContestSubmissions, reportContestScreenSwitch, sendContestHeartbeat } from '@/api/contest'
 import { getProblemByPid, listProblemAttachments } from '@/api/problem'
 import { TOKEN_KEY } from '@/api/request'
@@ -70,6 +69,7 @@ function destroyGuard() {
   }
 }
 
+// 宿主组件在构建时按需导入 Element Plus，避免将整套组件带入站点公共包。
 function adapterProps() {
   return {
     contestId: contestId.value,
@@ -121,7 +121,6 @@ function adapterProps() {
         content: opts.content,
         onRunSample: opts.onRunSample,
       })
-      app.use(ElementPlus)
       app.mount(el)
       return () => app.unmount()
     },
@@ -146,7 +145,6 @@ function adapterProps() {
         onSubmitted: opts.onSubmitted,
         onPasteBlocked: opts.onPasteBlocked,
       })
-      app.use(ElementPlus)
       app.use(router)
       const vm = app.mount(el) as InstanceType<typeof ProblemIdePanel>
       opts.registerRunSample((input: string) => vm?.runSample?.(input))
@@ -191,7 +189,6 @@ function adapterProps() {
           },
         })
         guardApp = createApp(GuardHost)
-        guardApp.use(ElementPlus)
         guardApp.mount(el)
         guardEl = el
       }
