@@ -255,6 +255,9 @@ public class PmConversationService {
             delegated.setFileId(req == null ? null : req.getFileId());
             return messageService.send(delegated);
         }
+        if (req != null && normalizeId(req.getProblemId()) != null) {
+            throw new IllegalArgumentException("题目提问只能私信发送给可选老师或校区负责人");
+        }
         return sendGroupMessage(cu, c, req);
     }
 
@@ -291,15 +294,6 @@ public class PmConversationService {
             }
         }
 
-        Long problemId = normalizeId(req == null ? null : req.getProblemId());
-        Problem problem = null;
-        if (problemId != null) {
-            problem = problemMapper.selectById(problemId);
-            if (problem == null || Boolean.TRUE.equals(problem.getDeleted())) {
-                throw new IllegalArgumentException("关联题目不存在：id=" + problemId);
-            }
-        }
-
         // 送审范围：发件人年级 / 群主（收件代理）年级，任一命中即送，fail-open
         User fromUserRow = userMapper.selectById(cu.id());
         User ownerRow = conv.getOwnerId() == null ? null : userMapper.selectById(conv.getOwnerId());
@@ -314,7 +308,6 @@ public class PmConversationService {
         m.setToId(conv.getOwnerId());
         m.setConversationId(convId);
         m.setContent(content);
-        m.setProblemId(problemId);
         if (pendingReview) {
             m.setReviewStatus("pending");
             m.setReviewLabel(verdict.label());
@@ -351,7 +344,7 @@ public class PmConversationService {
                     // fail-open
                 }
             });
-            MessageVO vo = toVO(saved, problem, cu.id());
+            MessageVO vo = toVO(saved, null, cu.id());
             vo.setPendingReview(true);
             return vo;
         }
@@ -362,7 +355,7 @@ public class PmConversationService {
         } catch (Exception ignore) {
             // 转发失败绝不影响发信
         }
-        return toVO(saved, problem, cu.id());
+        return toVO(saved, null, cu.id());
     }
 
     // ------------------------------------------------------------------

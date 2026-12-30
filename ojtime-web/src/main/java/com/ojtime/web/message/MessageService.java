@@ -199,6 +199,12 @@ public class MessageService {
             throw new IllegalArgumentException("收件人不存在: id=" + toId);
         }
 
+        Long problemId = normalizeId(req.getProblemId());
+        if (problemId != null && messageMapper.selectStaff(cu.id()).stream()
+                .noneMatch(candidate -> toId.equals(candidate.getId()))) {
+            throw new IllegalArgumentException("只能向本教学班的老师提问，未加入教学班时只能向本校区负责人提问");
+        }
+
         String content = req.getContent() == null ? "" : req.getContent().trim();
         Long fileId = normalizeId(req.getFileId());
         boolean hasFile = fileId != null;
@@ -227,7 +233,6 @@ public class MessageService {
             }
         }
 
-        Long problemId = normalizeId(req.getProblemId());
         Problem problem = null;
         if (problemId != null) {
             problem = problemMapper.selectById(problemId);
@@ -418,10 +423,10 @@ public class MessageService {
         return list;
     }
 
-    /** 教师 + 管理员列表（登录；「向老师提问」选人用）。 */
+    /** 当前用户可提问的老师或校区负责人（登录；「向老师提问」选人用）。 */
     public List<UserSearchVO> listStaff() {
         CurrentUser cu = AuthUtils.requireUser();
-        List<UserSearchVO> list = messageMapper.selectStaff();
+        List<UserSearchVO> list = messageMapper.selectStaff(cu.id());
         maskSearchRealname(list, cu);
         return list;
     }

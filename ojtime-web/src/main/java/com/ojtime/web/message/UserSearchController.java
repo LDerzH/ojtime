@@ -30,7 +30,7 @@ public class UserSearchController {
         return ApiResult.ok(messageService.searchUsers(keyword));
     }
 
-    /** GET /api/users/staff 教师 + 管理员列表（「向老师提问」选人）。 */
+    /** GET /api/users/staff 当前用户可提问的老师或校区负责人（「向老师提问」选人）。 */
     @GetMapping("/staff")
     public ApiResult<List<UserSearchVO>> staff() {
         return ApiResult.ok(messageService.listStaff());

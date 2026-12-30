@@ -52,15 +52,14 @@ async function open() {
   askVisible.value = true
   askTeacherId.value = null
   askForm.content = buildProblemPrefix()
-  if (staff.value.length === 0) {
-    askLoading.value = true
-    try {
-      staff.value = await listStaff()
-    } catch {
-      // 错误提示由 request 拦截器统一弹出
-    } finally {
-      askLoading.value = false
-    }
+  staff.value = []
+  askLoading.value = true
+  try {
+    staff.value = await listStaff()
+  } catch {
+    // 错误提示由 request 拦截器统一弹出
+  } finally {
+    askLoading.value = false
   }
 }
 
@@ -106,7 +105,7 @@ defineExpose({ open })
   <!-- 向老师提问 -->
   <el-dialog v-model="askVisible" title="向老师提问" width="520px">
     <div class="ask-tip">
-      将以私信方式向所选老师提问，并自动引用本题
+      仅可向本教学班的老师提问。未加入教学班时，仅可向本校区负责人提问。<br />私信将自动引用
       <b>{{ problem?.pid }} {{ problem?.title }}</b>
       。
     </div>
@@ -115,7 +114,8 @@ defineExpose({ open })
       class="ask-select"
       filterable
       :loading="askLoading"
-      placeholder="选择老师（教师 / 管理员）"
+      :disabled="askLoading || !staff.length"
+      :placeholder="askLoading ? '正在加载…' : staff.length ? '选择提问对象' : '暂无可提问的老师，请联系教务'"
     >
       <el-option
         v-for="u in staff"
@@ -135,7 +135,7 @@ defineExpose({ open })
     />
     <template #footer>
       <el-button @click="handleCancel">取消</el-button>
-      <el-button type="primary" :loading="sending" @click="confirmAsk">发送提问</el-button>
+      <el-button type="primary" :loading="sending" :disabled="!askTeacherId || askLoading" @click="confirmAsk">发送提问</el-button>
     </template>
   </el-dialog>
 </template>

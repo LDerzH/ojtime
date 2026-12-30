@@ -80,29 +80,30 @@ public interface MessageMapper extends BaseMapper<Message> {
             """)
     List<UserSearchVO> searchUsers(@Param("kw") String kw);
 
-    /**
-     * 员工（教师及以上）列表（status=0），用于「向老师提问」选人；最多 50 条。
-     *
-     * <p><b>阶段48</b>：档位 {@code users.permission} 已废除，改为按<b>角色权限点</b>判定：
-     * 只要该用户拥有<b>任意非全员可达</b>的权限点（即角色权限集不为「学生 4 点」的子集）
-     * 即为员工；站点所有者（is_owner）恒计入。与学生 4 点（discuss.post / solution.post /
-     * message.send / ai.use，见 {@code RolePermissions.STUDENT}）保持一致。</p>
-     */
+    /** 与班级名册的教师身份一致。仅无有效教学班时，按本校区负责人角色查找。 */
     @Select("""
-            SELECT DISTINCT u.id, u.username, u.realname
+            WITH my_classes AS (
+                SELECT c.id FROM clazz_member m JOIN clazz c ON c.id = m.clazz_id
+                WHERE m.user_id = #{senderId} AND c.deleted = false
+            )
+            SELECT u.id, u.username, u.realname
             FROM users u
-            LEFT JOIN user_role ur ON ur.user_id = u.id
-            LEFT JOIN role r ON r.id = ur.role_id
-            WHERE u.status = 0
-              AND u.is_system = false
-              AND (u.is_owner = true
-                   OR (r.id IS NOT NULL
-                       AND (jsonb_exists(COALESCE(NULLIF(r.permissions, ''), '[]')::jsonb, 'identity.teacher')
-                            OR jsonb_exists(COALESCE(NULLIF(r.permissions, ''), '[]')::jsonb, 'identity.admin'))))
+            WHERE u.status = 0 AND u.is_system = false AND u.id <> #{senderId}
+              AND (
+                (EXISTS (SELECT 1 FROM my_classes c JOIN clazz_member m ON m.clazz_id = c.id
+                         WHERE m.user_id = u.id)
+                 AND EXISTS (SELECT 1 FROM user_role ur JOIN role r ON r.id = ur.role_id
+                             WHERE ur.user_id = u.id AND jsonb_exists_any(r.permissions::jsonb,
+                                 array['identity.teacher','identity.admin'])))
+                OR
+                (NOT EXISTS (SELECT 1 FROM my_classes)
+                 AND u.campus_id = (SELECT campus_id FROM users WHERE id = #{senderId})
+                 AND EXISTS (SELECT 1 FROM user_role ur JOIN role r ON r.id = ur.role_id
+                             WHERE ur.user_id = u.id AND r.name = '校区负责人包'))
+              )
             ORDER BY u.id
-            LIMIT 50
             """)
-    List<UserSearchVO> selectStaff();
+    List<UserSearchVO> selectStaff(@Param("senderId") Long senderId);
 
     // ------------------------------------------------------------------
     // 管理端（阶段99）：全部会话 / 任意两人对话 / 回收站

@@ -108,7 +108,7 @@ export function searchUsers(keyword: string) {
   return request.get<unknown, UserSearchVO[]>('/users/search', { params: { keyword } })
 }
 
-/** 教师 + 管理员列表（「向老师提问」选人） */
+/** 当前用户可提问的老师或校区负责人（「向老师提问」选人） */
 export function listStaff() {
   return request.get<unknown, UserSearchVO[]>('/users/staff')
 }

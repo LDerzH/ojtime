@@ -42,7 +42,7 @@ export const featureModules: FeatureModule[] = [
       { name: '云端文本审核（预留）', desc: '阿里云内容安全 2.0 TextModeration，第二层兜底；只对指定场景调用（默认公开讨论），命中只记日志不删除；每日调用上限护栏', roles: '管理员', frontend: '管理后台 → 敏感词管理 → 策略', backend: 'AliyunTextAuditClient / CloudAuditGuard', related: 'cloud.audit.* 配置项' },
       { name: '个人主页', desc: '查看用户资料与提交记录', roles: '已登录用户', frontend: '/user/:id', backend: 'GET /api/users/:id/profile, GET /api/users/:id/records', related: 'users, record' },
       { name: '用户搜索', desc: '搜索用户（用于私信等）', roles: '已登录用户', backend: 'GET /api/users/search', related: 'users' },
-      { name: '教职工列表', desc: '查看教师/管理员列表', roles: '已登录用户', backend: 'GET /api/users/staff', related: 'users' },
+      { name: '提问对象', desc: '查看可提问的老师或校区负责人', roles: '已登录用户', backend: 'GET /api/users/staff', related: 'users' },
     ],
   },
   {
