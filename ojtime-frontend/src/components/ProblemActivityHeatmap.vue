@@ -129,11 +129,17 @@ watch(scroll, element => {
 
 .activity-week {
   display: grid;
-  grid-template-rows: 16px repeat(7, clamp(13px, 4.5cqw, 32px));
+  grid-template-rows: 16px repeat(7, 24px);
   gap: 3px;
   align-items: center;
   color: var(--el-text-color-secondary);
   font-size: 11px;
+}
+
+@supports (width: 1cqw) {
+  .activity-week {
+    grid-template-rows: 16px repeat(7, clamp(13px, 4.5cqw, 32px));
+  }
 }
 
 .activity-month {
