@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListPager from '@/components/ListPager.vue'
 import UserName from '@/components/UserName.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -36,7 +37,8 @@ const giftForm = reactive({
   message: '',
 })
 
-const { state: txState } = useListQuery({
+const { state: txState, pageSizes, fitPage } = useListQuery({
+  pageSizes: [10, 20, 50],
   defaults: { page: 1, size: 20 },
 })
 
@@ -48,16 +50,19 @@ async function loadMe() {
   }
 }
 
+let loadSequence = 0
 async function loadTransactions() {
+  const request = ++loadSequence
   loadingTx.value = true
   try {
     const data = await listCoinTransactions({ page: txState.page, size: txState.size })
+    if (request !== loadSequence || !fitPage(data.total)) return
     transactions.value = data.items
     totalTx.value = data.total
   } catch {
     // 错误提示由 request 拦截器统一弹出
   } finally {
-    loadingTx.value = false
+    if (request === loadSequence) loadingTx.value = false
   }
 }
 
@@ -256,6 +261,7 @@ async function doAdjust() {
         <span class="card-title">交易流水</span>
       </template>
 
+      <ListPager top v-model:page="txState.page" v-model:size="txState.size" :sizes="pageSizes" :total="totalTx" />
       <el-table v-loading="loadingTx" :data="transactions" stripe>
         <!-- @vue-generic {CoinTransactionVO} -->
         <el-table-column label="类型" width="130">
@@ -291,17 +297,7 @@ async function doAdjust() {
         <p class="empty-title">暂无流水，快去 AC 一道题或签到吧</p>
       </div>
 
-      <div class="pager">
-        <el-pagination
-          v-model:current-page="txState.page"
-          v-model:page-size="txState.size"
-          :total="totalTx"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next, jumper"
-          @current-change="loadTransactions"
-          @size-change="loadTransactions"
-        />
-      </div>
+      <ListPager v-model:page="txState.page" v-model:size="txState.size" :sizes="pageSizes" :total="totalTx" />
     </el-card>
 
     <!-- 哇点管理（全员总览 + 单人记录 + 增减） -->

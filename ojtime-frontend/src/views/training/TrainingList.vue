@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListPager from '@/components/ListPager.vue'
 import UserName from '@/components/UserName.vue'
 import { onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -25,12 +26,15 @@ const loading = ref(false)
 const items = ref<TrainingListItemVO[]>([])
 const total = ref(0)
 
-const { state, reset: resetQuery } = useListQuery({
+const { state, reset: resetQuery, pageSizes, fitPage } = useListQuery({
+  pageSizes: [10, 20, 50],
   defaults: { page: 1, size: 20, kw: '' },
   debounceKeys: ['kw'],
 })
 
+let loadSequence = 0
 async function load() {
+  const request = ++loadSequence
   loading.value = true
   try {
     const data = await listTraining({
@@ -38,12 +42,13 @@ async function load() {
       size: state.size,
       keyword: state.kw || undefined,
     })
+    if (request !== loadSequence || !fitPage(data.total)) return
     items.value = data.items
     total.value = data.total
   } catch {
     // 错误提示由 request 拦截器统一弹出
   } finally {
-    loading.value = false
+    if (request === loadSequence) loading.value = false
   }
 }
 
@@ -143,6 +148,7 @@ onMounted(load)
         <el-button :icon="Refresh" @click="handleReset">重置</el-button>
       </div>
 
+      <ListPager top v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
       <el-table v-loading="loading" :data="items" stripe @row-click="goDetail">
         <el-table-column label="标题" min-width="240">
           <template #default="{ row }">
@@ -185,17 +191,7 @@ onMounted(load)
         </el-table-column>
       </el-table>
 
-      <div class="pager">
-        <el-pagination
-          v-model:current-page="state.page"
-          v-model:page-size="state.size"
-          :total="total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next, jumper"
-          @current-change="load"
-          @size-change="handleSearch"
-        />
-      </div>
+      <ListPager v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
     </el-card>
 
     <!-- 就地创建题单（复用题单管理页弹窗） -->
@@ -251,11 +247,6 @@ onMounted(load)
   color: var(--oj-text);
 }
 
-.pager {
-  margin-top: 16px;
-  display: flex;
-  justify-content: flex-end;
-}
 
 :deep(.el-table__row) {
   cursor: pointer;

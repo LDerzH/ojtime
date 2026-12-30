@@ -67,10 +67,12 @@ class ClazzCommunityReadOnlyTest {
         assertThrows(AccessDeniedException.class, () -> reaction.toggle("discussion", 1L));
         verifyNoInteractions(discussions, solutions, replies, reactions);
 
-        discussion.get(1L, 1, 20);
+        discussion.get(1L, 1, 20, false);
+        discussion.get(1L, 2, 20, true);
         when(solutions.get(1L)).thenReturn(new SolutionDetailVO());
         solution.get(1L);
-        verify(discussions).get(1L, 1, 20);
+        verify(discussions).get(1L, 1, 20, false);
+        verify(discussions).get(1L, 2, 20, true);
         verify(replies).listForSolution(1L);
     }
 

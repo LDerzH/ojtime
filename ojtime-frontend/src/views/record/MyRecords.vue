@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListPager from '@/components/ListPager.vue'
 import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -41,7 +42,8 @@ const loadFailed = ref(false)
 const denied = ref(false)
 
 // 列表状态全部进 URL
-const { state, reset: resetQuery } = useListQuery({
+const { state, reset: resetQuery, pageSizes, fitPage } = useListQuery({
+  pageSizes: [10, 20, 50, 100],
   defaults: {
     page: 1,
     size: 20,
@@ -232,6 +234,7 @@ async function load() {
   try {
     const data = await listRecords(buildParams())
     if (requestId !== loadId) return
+    if (!fitPage(data.total)) return
     items.value = data.items
     total.value = data.total
     resolveLabelsFromItems(data.items)
@@ -475,6 +478,7 @@ onMounted(() => {
       </div>
 
       <template v-else>
+        <ListPager top v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
         <el-table v-if="items.length" v-loading="loading" :data="items" stripe @row-click="goDetail">
           <el-table-column label="提交人" width="140" show-overflow-tooltip>
             <template #default="{ row }">
@@ -516,17 +520,7 @@ onMounted(() => {
           </template>
         </el-empty>
 
-        <div v-if="items.length" class="pager">
-          <el-pagination
-            v-model:current-page="state.page"
-            v-model:page-size="state.size"
-            :total="total"
-            :page-sizes="[10, 20, 50, 100]"
-            layout="total, sizes, prev, pager, next, jumper"
-            @current-change="load"
-            @size-change="load"
-          />
-        </div>
+        <ListPager v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
       </template>
     </el-card>
   </div>
@@ -644,11 +638,6 @@ onMounted(() => {
   border-radius: 3px;
 }
 
-.pager {
-  margin-top: 16px;
-  display: flex;
-  justify-content: flex-end;
-}
 
 :deep(.el-table__row) {
   cursor: pointer;
@@ -695,9 +684,6 @@ onMounted(() => {
   }
   .page-title {
     font-size: 24px;
-  }
-  .pager {
-    justify-content: center;
   }
 }
 </style>

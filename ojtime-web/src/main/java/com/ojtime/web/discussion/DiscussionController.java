@@ -62,8 +62,9 @@ public class DiscussionController {
     @GetMapping("/{id}")
     public ApiResult<DiscussionDetailVO> get(@PathVariable Long id,
                                              @RequestParam(defaultValue = "1") long page,
-                                             @RequestParam(defaultValue = "20") long size) {
-        return ApiResult.ok(discussionService.get(id, page, size));
+                                             @RequestParam(defaultValue = "20") long size,
+                                             @RequestParam(defaultValue = "false") boolean desc) {
+        return ApiResult.ok(discussionService.get(id, page, size, desc));
     }
 
     /** POST /api/discussions 发帖（discuss.post）。 */

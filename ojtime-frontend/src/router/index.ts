@@ -788,6 +788,31 @@ const routes: RouteRecordRaw[] = [
 /** sessionStorage 里保存「各页面返回时要还原的滚动位置」的 key 前缀 */
 const RESTORE_KEY = 'oj:restore-scroll:'
 
+// 页面刷新不触发路由守卫。只保留本标签页最近一次离开的列表位置。
+const reloadKey = RESTORE_KEY + 'reload'
+window.addEventListener('pagehide', () => {
+  const el = document.querySelector<HTMLElement>('.layout-main')
+  try {
+    if (el?.querySelector('.list-pager-top')) {
+      sessionStorage.setItem(reloadKey, JSON.stringify({ path: location.pathname, top: el.scrollTop }))
+    } else {
+      sessionStorage.removeItem(reloadKey)
+    }
+  } catch { /* 浏览器禁用存储时仍可按 URL 恢复页码 */ }
+})
+
+function takeReloadPosition() {
+  try {
+    const saved = sessionStorage.getItem(reloadKey)
+    sessionStorage.removeItem(reloadKey)
+    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+    if (saved && navigation?.type === 'reload') {
+      const { path, top } = JSON.parse(saved)
+      if (path === location.pathname && Number.isFinite(top)) return Number(top)
+    }
+  } catch { /* 无可用记录 */ }
+}
+
 const router = createRouter({
   history: createWebHistory(),
   routes,
@@ -803,42 +828,45 @@ const router = createRouter({
    * - 组件内没有 KeepAlive，返回时列表会重建，高度需要等数据回来
    */
   scrollBehavior(to, from, savedPosition) {
-    // 同一页面仅 query 变化（翻页/改筛选）：保持当前滚动位置不动
-    if (to.path === from.path) return false
+    const reloadTop = !from.matched.length ? takeReloadPosition() : undefined
+    if (to.path === from.path && reloadTop == null) return false
+    if (!savedPosition && reloadTop == null) return { left: 0, top: 0 }
 
-    // 新导航（不是返回/前进）：滚到顶部
-    if (!savedPosition) {
-      // 但同时要清掉目标页可能残留的旧滚动记录，避免下次误还原
-      return { left: 0, top: 0 }
+    let target = reloadTop ?? savedPosition?.top ?? 0
+    if (reloadTop == null) {
+      try {
+        const saved = sessionStorage.getItem(RESTORE_KEY + to.path)
+        if (saved != null && Number.isFinite(Number(saved))) target = Number(saved)
+      } catch { /* 使用浏览器提供的位置 */ }
     }
 
-    // 返回/前进：优先用保存的滚动位置（比 savedPosition 更可靠）
-    const key = RESTORE_KEY + to.path
-    const saved = sessionStorage.getItem(key)
-    const target = saved != null && !Number.isNaN(Number(saved)) ? Number(saved) : savedPosition.top
-
-    // 等页面数据渲染、高度稳定后再滚；重试直到容器能滚到目标位置
+    // 列表数据可能晚于页面框架加载。用户已经开始滚动时，不再强制跳回原位。
     return new Promise((resolve) => {
-      let tries = 0
-      const attempt = () => {
-        const el = document.querySelector<HTMLElement>('.layout-main')
-        if (!el) {
-          if (tries++ < 30) setTimeout(attempt, 50)
-          else resolve(false)
-          return
-        }
-        const max = el.scrollHeight - el.clientHeight
-        if (max < target - 1) {
-          if (tries++ < 30) {
-            setTimeout(attempt, 50)
-          } else {
-            el.scrollTop = Math.max(0, max)
-            resolve(false)
-          }
-          return
-        }
-        el.scrollTop = target
+      const deadline = performance.now() + (reloadTop != null ? 8000 : 1500)
+      const events = new AbortController()
+      function finish() {
+        events.abort()
         resolve(false)
+      }
+      for (const event of ['wheel', 'touchmove']) {
+        window.addEventListener(event, finish, { passive: true, signal: events.signal })
+      }
+      const attempt = () => {
+        if (events.signal.aborted || router.currentRoute.value.fullPath !== to.fullPath) {
+          finish()
+          return
+        }
+        const el = document.querySelector<HTMLElement>('.layout-main')
+        const ready = el && (reloadTop == null || el.querySelector('.list-pager-top'))
+        if (ready && el.scrollHeight - el.clientHeight >= target - 1) {
+          el.scrollTop = target
+          finish()
+        } else if (performance.now() < deadline) {
+          setTimeout(attempt, 50)
+        } else {
+          if (el) el.scrollTop = target
+          finish()
+        }
       }
       requestAnimationFrame(attempt)
     })

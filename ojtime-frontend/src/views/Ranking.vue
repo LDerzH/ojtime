@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import ListPager from '@/components/ListPager.vue'
+import { useListQuery } from '@/composables/useListQuery'
 import CompactRankingRows from '@/components/ranking/CompactRankingRows.vue'
 import { useCompactLayout } from '@/composables/useCompactLayout'
 import { rankDisplayName } from '@/utils/format'
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref, toRefs, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import { getRanking } from '@/api/ranking'
 import { getOjRating } from '@/api/rating'
@@ -24,20 +26,23 @@ const tabs: { key: RankingType; label: string; valueLabel: string; unit: string 
   { key: 'active', label: '活跃榜', valueLabel: '近 7 天 AC', unit: '题' },
 ]
 
-const activeType = ref<RankingType>('oj')
+const route = useRoute()
 const rows = ref<RankingEntryVO[]>([])
 const loading = ref(false)
 
 /** 分页：后端按 offset 返回（名次从 offset+1 连续编号） */
 const PAGE_SIZE = 50
-const page = ref(1)
 const hasMore = ref(false)
 
 /** 班级筛选：0 = 全部（全站榜），>0 = 该班内部榜（班内重新排名） */
 const ALL_CLAZZ = 0
 const clazzOptions = ref<ClazzListItemVO[]>([])
 const clazzLoading = ref(false)
-const activeClazzId = ref<number>(ALL_CLAZZ)
+const { state } = useListQuery({
+  defaults: { page: 1, type: 'oj' as RankingType, clazzId: ALL_CLAZZ },
+})
+const { page, type: activeType, clazzId: activeClazzId } = toRefs(state)
+watch(() => route.query, load)
 
 /** 总页数：已翻到的页数 + （后面还有数据时再留一页） */
 const totalPages = computed(() => page.value + (hasMore.value ? 1 : 0))
@@ -61,7 +66,9 @@ const scopeLabel = computed(() => {
  * 拉取当前页。
  * 多取 1 条用于判断「还有下一页」（后端接口返回数组，没有 total）。
  */
+let loadSequence = 0
 async function load() {
+  const request = ++loadSequence
   loading.value = true
   try {
     // 只在选定班级时带上 clazzId（不传 = 全站，与旧行为一致）
@@ -69,7 +76,7 @@ async function load() {
     const offset = (page.value - 1) * PAGE_SIZE
     const limit = PAGE_SIZE + 1
     let list: RankingEntryVO[]
-    if (activeType.value === 'oj') {
+    if (currentTab().key === 'oj') {
       // 积分榜用独立接口（单值 OJ 积分）
       list = await getOjRating({ limit, offset, clazzId })
     } else {
@@ -80,19 +87,14 @@ async function load() {
         clazzId,
       })
     }
+    if (request !== loadSequence) return
     hasMore.value = list.length > PAGE_SIZE
     rows.value = hasMore.value ? list.slice(0, PAGE_SIZE) : list
   } catch {
     // 错误提示由 request 拦截器统一弹出
   } finally {
-    loading.value = false
+    if (request === loadSequence) loading.value = false
   }
-}
-
-/** 翻页（1-based）；超出范围时回滚 */
-function onPageChange(p: number) {
-  page.value = Math.max(1, p)
-  void load()
 }
 
 /** 班级下拉选项（当前用户可见的班级；失败则静默降级为仅「全部」） */
@@ -111,19 +113,6 @@ async function loadClazzOptions() {
   } finally {
     clazzLoading.value = false
   }
-}
-
-function onTabChange() {
-  rows.value = []
-  page.value = 1
-  load()
-}
-
-/** 切换班级：清空旧数据并重新拉取（名次由后端班内重排） */
-function onClazzChange() {
-  rows.value = []
-  page.value = 1
-  load()
 }
 
 // ---- 点用户查看徽章 ----
@@ -167,7 +156,7 @@ onMounted(() => {
     </div>
 
     <el-card shadow="never" class="table-card">
-      <el-tabs v-model="activeType" @tab-change="onTabChange">
+      <el-tabs v-model="activeType">
         <el-tab-pane v-for="t in tabs" :key="t.key" :label="t.label" :name="t.key" />
       </el-tabs>
 
@@ -178,7 +167,6 @@ onMounted(() => {
           size="small"
           class="clazz-select"
           :loading="clazzLoading"
-          @change="onClazzChange"
         >
           <el-option label="全部（全站榜）" :value="ALL_CLAZZ" />
           <el-option
@@ -188,9 +176,10 @@ onMounted(() => {
             :value="c.id"
           />
         </el-select>
-        <el-button :icon="Refresh" size="small" @click="onPageChange(page)">刷新</el-button>
+        <el-button :icon="Refresh" size="small" @click="load">刷新</el-button>
       </div>
 
+      <ListPager top v-model:page="page" :size="PAGE_SIZE" :total="totalPages * PAGE_SIZE" approximate />
       <CompactRankingRows v-if="compact" v-loading="loading" :rows="rows" rank-label="排名" show-account>
         <template #result="{ row }">
           <strong :style="activeType === 'oj' ? { color: ratingTierColor(row.tier) } : {}">{{ row.value }}</strong>
@@ -260,19 +249,7 @@ onMounted(() => {
         </p>
       </div>
 
-      <!-- 翻页：每页 50 名；最后一页不满时不出下一页 -->
-      <div v-if="totalPages > 1" class="rank-pager">
-        <el-pagination
-          :current-page="page"
-          :page-size="PAGE_SIZE"
-          :total="totalPages * PAGE_SIZE"
-          :layout="compact ? 'prev, pager, next' : 'prev, pager, next, jumper'"
-          :pager-count="compact ? 5 : 7" :size="compact ? 'small' : 'default'"
-          background
-          hide-on-single-page
-          @current-change="onPageChange"
-        />
-      </div>
+      <ListPager v-model:page="page" :size="PAGE_SIZE" :total="totalPages * PAGE_SIZE" approximate />
     </el-card>
 
     <!-- 用户徽章弹层 -->
@@ -309,11 +286,6 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.rank-pager {
-  display: flex;
-  justify-content: center;
-  padding: 16px 0 4px;
-}
 
 .page-head {
   margin-bottom: 20px;
@@ -482,6 +454,5 @@ onMounted(() => {
   .scope-hint { flex-basis: 100%; overflow-wrap: anywhere; }
   .clazz-select { flex: 1; min-width: 0; }
   .compact-badges { margin: 4px 0 0 3.2em; font-size: 12px; padding: 3px 0; }
-  .rank-pager :deep(.el-pagination) { flex-wrap: wrap; justify-content: center; }
 }
 </style>

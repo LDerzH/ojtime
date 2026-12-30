@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListPager from '@/components/ListPager.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Search, Refresh, Setting, Plus } from '@element-plus/icons-vue'
@@ -44,7 +45,8 @@ async function loadBanners() {
 }
 
 // URL 短名：page, size, status(状态), kw(关键字)
-const { state, reset: resetQuery } = useListQuery({
+const { state, reset: resetQuery, pageSizes, fitPage } = useListQuery({
+  pageSizes: [10, 20, 50],
   defaults: {
     page: 1,
     size: 20,
@@ -73,7 +75,9 @@ function contestStatusText(status: string): string {
   return status
 }
 
+let loadSequence = 0
 async function load() {
+  const request = ++loadSequence
   loading.value = true
   try {
     const data = await listContests({
@@ -83,12 +87,13 @@ async function load() {
       kind: pageKind.value,
       keyword: state.kw || undefined,
     })
+    if (request !== loadSequence || !fitPage(data.total)) return
     items.value = data.items
     total.value = data.total
   } catch {
     // 错误提示由 request 拦截器统一弹出
   } finally {
-    loading.value = false
+    if (request === loadSequence) loading.value = false
   }
 }
 
@@ -182,6 +187,7 @@ onMounted(() => {
         <el-button :icon="Refresh" @click="handleReset">重置</el-button>
       </div>
 
+      <ListPager top v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
       <el-table v-loading="loading" :data="items" stripe @row-click="goDetail">
         <el-table-column label="标题" min-width="240">
           <template #default="{ row }">
@@ -210,17 +216,7 @@ onMounted(() => {
         <el-table-column prop="participantCount" label="人数" width="80" align="right" class-name="oj-num" />
       </el-table>
 
-      <div class="pager">
-        <el-pagination
-          v-model:current-page="state.page"
-          v-model:page-size="state.size"
-          :total="total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next, jumper"
-          @current-change="load"
-          @size-change="handleSearch"
-        />
-      </div>
+      <ListPager v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
     </el-card>
 
     <!-- 就地创建比赛（复用比赛管理页弹窗） -->
@@ -299,11 +295,6 @@ onMounted(() => {
   width: 140px;
 }
 
-.pager {
-  margin-top: 16px;
-  display: flex;
-  justify-content: flex-end;
-}
 
 :deep(.el-table__row) {
   cursor: pointer;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListPager from '@/components/ListPager.vue'
 import { useCommunityReadOnly } from '@/composables/useCommunityReadOnly'
 import SolutionBodyEditor from '@/components/SolutionBodyEditor.vue'
 import { confirmSolutionFormat } from '@/utils/solutionFormat'
@@ -36,7 +37,8 @@ const items = ref<SolutionListItemVO[]>([])
 const total = ref(0)
 
 // URL 短名：page, size, kw(关键字), pid(题目ID), diff(难度), uid(作者ID)
-const { state } = useListQuery({
+const { state, pageSizes, fitPage } = useListQuery({
+  pageSizes: [10, 20, 50],
   defaults: {
     page: 1,
     size: 20,
@@ -142,6 +144,7 @@ async function load() {
       status: mine.value && state.reviewStatus ? state.reviewStatus : undefined,
     })
     if (request !== loadRequest) return
+    if (!fitPage(data.total)) return
     items.value = data.items
     total.value = data.total
     // 作者筛选标题的展示名以「后端按可见性规则下发的 authorName」为准
@@ -426,6 +429,7 @@ onMounted(async () => {
         </template>
       </el-alert>
 
+      <ListPager top v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
       <div v-loading="loading" class="list">
         <div v-for="row in items" :key="row.id" class="sol-row" @click="goDetail(row)">
           <div class="row-main">
@@ -497,17 +501,7 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div class="pager">
-        <el-pagination
-          v-model:current-page="state.page"
-          v-model:page-size="state.size"
-          :total="total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next, jumper"
-          @current-change="load"
-          @size-change="load"
-        />
-      </div>
+      <ListPager v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
     </el-card>
 
     <!-- 发布题解弹窗 -->
@@ -774,11 +768,6 @@ onMounted(async () => {
   color: var(--oj-text-secondary);
 }
 
-.pager {
-  margin-top: 16px;
-  display: flex;
-  justify-content: flex-end;
-}
 
 .dialog-problem {
   width: 100%;

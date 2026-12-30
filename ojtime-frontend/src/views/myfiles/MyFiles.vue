@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListPager from '@/components/ListPager.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -49,7 +50,8 @@ const usedBytes = ref(0)
 const quotaBytes = ref(0)
 
 const route = useRoute()
-const { state } = useListQuery({
+const { state, pageSizes, fitPage } = useListQuery({
+  pageSizes: [10, 20, 50],
   defaults: { page: 1, size: 20 },
 })
 
@@ -59,10 +61,13 @@ const quotaPercent = computed(() => {
 })
 const quotaStatus = computed(() => (quotaPercent.value >= 90 ? 'exception' : undefined))
 
+let loadSequence = 0
 async function load() {
+  const request = ++loadSequence
   loading.value = true
   try {
     const data = await listMyFiles({ page: state.page, size: state.size })
+    if (request !== loadSequence || !fitPage(data.total)) return
     items.value = data.items
     total.value = data.total
     usedBytes.value = data.usedBytes
@@ -70,7 +75,7 @@ async function load() {
   } catch {
     // 提示由拦截器统一弹出
   } finally {
-    loading.value = false
+    if (request === loadSequence) loading.value = false
   }
 }
 
@@ -328,6 +333,7 @@ onMounted(load)
         </template>
       </el-upload>
 
+      <ListPager top v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
       <el-table v-loading="loading" :data="items" stripe class="file-table">
         <el-table-column label="文件名" min-width="240">
           <template #default="{ row }">
@@ -370,17 +376,7 @@ onMounted(load)
         </el-table-column>
       </el-table>
 
-      <div class="pager">
-        <el-pagination
-          v-model:current-page="state.page"
-          v-model:page-size="state.size"
-          :total="total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
-          @current-change="load"
-          @size-change="load"
-        />
-      </div>
+      <ListPager v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
     </el-card>
 
     <!-- 在线预览弹窗（138） -->
@@ -542,11 +538,6 @@ onMounted(load)
   font-size: 12.5px;
 }
 
-.pager {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 14px;
-}
 
 .share-file {
   margin-bottom: 12px;

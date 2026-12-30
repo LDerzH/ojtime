@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListPager from '@/components/ListPager.vue'
 import UserName from '@/components/UserName.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -33,7 +34,8 @@ const filterCount = computed(() => state.diff.length + state.tag.length + Number
 
 // 列表状态：全部进 URL query
 // URL 字段短名：page, size, kw(关键字), diff(难度数组), tag(标签数组), tm(标签匹配OR/AND), sort(排序), hs(隐藏状态)
-const { state, reset: resetQuery } = useListQuery({
+const { state, reset: resetQuery, pageSizes, fitPage } = useListQuery({
+  pageSizes: [10, 20, 50, 100],
   defaults: {
     page: 1,
     size: 20,
@@ -131,6 +133,7 @@ async function load(force = false) {
       isPublic: canViewStaff.value && state.hs === 'hidden' ? false : canViewStaff.value && state.hs === 'visible' ? true : undefined,
     })
     if (request !== requestNumber) return
+    if (!fitPage(data.total)) return
     items.value = data.items
     total.value = data.total
   } catch {
@@ -373,6 +376,7 @@ onMounted(() => {
         </div>
       </div>
 
+      <ListPager top v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
       <CompactProblemList v-if="compact" :staff="canViewStaff" :items="items" :total="total" :loading="loading" />
       <el-table v-else
         v-loading="loading"
@@ -438,18 +442,7 @@ onMounted(() => {
         </el-table-column>
       </el-table>
 
-      <div class="pager">
-        <el-pagination
-          v-model:current-page="state.page"
-          v-model:page-size="state.size"
-          :total="total"
-          :page-sizes="[10, 20, 50, 100]"
-          :layout="compact ? 'prev, pager, next, sizes' : 'total, sizes, prev, pager, next, jumper'"
-          :pager-count="compact ? 5 : 7"
-          :size="compact ? 'small' : 'default'"
-          @size-change="handleSearch"
-        />
-      </div>
+      <ListPager v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
     </el-card>
 
     <!-- 就地创建题目（复用题目管理页弹窗） -->
@@ -616,11 +609,6 @@ onMounted(() => {
   color: var(--oj-text-muted);
 }
 
-.pager {
-  margin-top: 16px;
-  display: flex;
-  justify-content: flex-end;
-}
 
 :deep(.el-table__row) {
   cursor: pointer;
@@ -645,8 +633,4 @@ onMounted(() => {
 .compact .filter-actions { grid-column: 1 / -1; margin: 0; }
 .compact .filter-actions .el-button { flex: 1; margin: 0; }
 .compact .folded .filter-select, .compact .folded .filter-actions { display: none; }
-.compact .pager { justify-content: center; }
-.compact .pager :deep(.el-pagination) { flex-wrap: wrap; justify-content: center; gap: 6px 0; max-width: 100%; }
-.compact .pager :deep(.el-pagination__sizes) { margin: 0 5px; }
-.compact .pager :deep(.el-pager li) { margin: 0; }
 </style>

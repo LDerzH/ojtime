@@ -22,6 +22,9 @@ for sql in "$base/tests/schema.sql" BOOT-INF/classes/db/migration/V22__clazz_ai_
 done
 agent="$repo/net/bytebuddy/byte-buddy-agent/1.14.19/byte-buddy-agent-1.14.19.jar"
 deps="$repo/org/mockito/mockito-core/5.11.0/*:$repo/net/bytebuddy/byte-buddy/1.14.19/*:$agent:$repo/org/objenesis/objenesis/3.3/*"
+createdb ojtime_discussion
+javac -proc:none -cp "BOOT-INF/classes:BOOT-INF/lib/*:$deps" -d . "$base/tests/DiscussionPaginationCheck.java"
+java -javaagent:"$agent" -cp ".:BOOT-INF/classes:BOOT-INF/lib/*:$deps" com.ojtime.web.discussion.DiscussionPaginationCheck
 java -javaagent:"$agent" -cp "BOOT-INF/classes:BOOT-INF/lib/*:$deps" "$base/tests/AttendanceSeatLayoutCheck.java"
 java -javaagent:"$agent" -cp "BOOT-INF/classes:BOOT-INF/lib/*:$deps" "$base/tests/GroupSmoke.java"
 java -cp 'BOOT-INF/classes:BOOT-INF/lib/*' "$base/tests/JudgeRoundCheck.java" BOOT-INF/classes/schema-judge-attempt.sql

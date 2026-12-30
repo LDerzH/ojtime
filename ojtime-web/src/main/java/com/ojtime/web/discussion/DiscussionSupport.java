@@ -144,6 +144,10 @@ public class DiscussionSupport {
      * 回复按「根回复」分页：每页 {@code size} 条顶级回复 + 其所有子回复（楼中楼不拆分）。
      */
     DiscussionDetailVO buildDetail(Discussion d, long page, long size) {
+        return buildDetail(d, page, size, false);
+    }
+
+    DiscussionDetailVO buildDetail(Discussion d, long page, long size, boolean desc) {
         Long id = d.getId();
         long pageNum = Math.max(1, page);
         long pageSize = Math.min(Math.max(1, size), 100);
@@ -165,11 +169,11 @@ public class DiscussionSupport {
                 .eq(DiscussionReply::getDiscussionId, id)
                 .eq(DiscussionReply::getDeleted, false)
                 .isNull(DiscussionReply::getParentId)
-                .orderByAsc(DiscussionReply::getCreatedAt)
-                .orderByAsc(DiscussionReply::getId);
+                .orderBy(true, !desc, DiscussionReply::getCreatedAt)
+                .orderBy(true, !desc, DiscussionReply::getId);
         applyReviewVisibility(pageQw, viewerId, canSeeHidden);
         Page<DiscussionReply> rootPage = discussionReplyMapper.selectPage(
-                new Page<>(pageNum, pageSize), pageQw);
+                new Page<>(pageNum, pageSize, false), pageQw);
         List<DiscussionReply> rootReplies = rootPage.getRecords();
 
         // 空页（页码超出范围）直接返回空回复列表
@@ -206,6 +210,14 @@ public class DiscussionSupport {
                         .in(DiscussionReply::getId, currentPageIds)
                         .orderByAsc(DiscussionReply::getCreatedAt)
                         .orderByAsc(DiscussionReply::getId));
+        if (desc) {
+            // 根楼层沿用数据库分页顺序，楼中楼仍按发言先后排列。
+            List<DiscussionReply> ordered = new ArrayList<>(rootReplies);
+            for (DiscussionReply reply : replies) {
+                if (reply.getParentId() != null) ordered.add(reply);
+            }
+            replies = ordered;
+        }
         }
 
         Set<Long> uids = new LinkedHashSet<>();

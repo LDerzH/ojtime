@@ -205,14 +205,14 @@ public class DiscussionService {
 
     /** 公开详情：未软删可见；浏览量原子 +1 后返回帖子 + 回复列表（按根回复分页）。 */
     @Transactional
-    public DiscussionDetailVO get(Long id, long page, long size) {
+    public DiscussionDetailVO get(Long id, long page, long size, boolean desc) {
         support.requireVisible(id);
         if (pageViewService.touch("discussion", id)) {
             discussionMapper.update(null, new LambdaUpdateWrapper<Discussion>()
                     .eq(Discussion::getId, id)
                     .setSql("views = views + 1"));
         }
-        return support.buildDetail(discussionMapper.selectById(id), page, size);
+        return support.buildDetail(discussionMapper.selectById(id), page, size, desc);
     }
 
     // ------------------------------------------------------------------

@@ -1,4 +1,4 @@
-import { nextTick, reactive, watch } from 'vue'
+import { nextTick, onScopeDispose, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 /**
@@ -101,6 +101,8 @@ function deserializeValue(raw: string | string[] | undefined, defaultVal: unknow
 export interface UseListQueryOptions<T extends Record<string, unknown>> {
   /** 默认值集合（键名 = URL 短名） */
   defaults: T
+  pageSizes?: number[]
+  replacePage?: boolean
   /** 防抖写入 URL 的键（如关键字输入） */
   debounceKeys?: string[]
   /** 防抖毫秒数，默认 300 */
@@ -119,6 +121,8 @@ export interface UseListQueryOptions<T extends Record<string, unknown>> {
 
 export interface UseListQueryReturn<T extends Record<string, unknown>> {
   state: T
+  pageSizes: number[]
+  fitPage: (total: number) => boolean
   reset: () => void
   syncUrl: (mode?: 'push' | 'replace') => void
 }
@@ -130,6 +134,17 @@ export function useListQuery<T extends Record<string, unknown>>(
 
   const route = useRoute()
   const router = useRouter()
+  const pageSizes = options.pageSizes ?? [10, 20, 50]
+  const path = route.path
+
+  function readField(key: string) {
+    const raw = route.query[key]
+    const fallback = defaults[key]
+    const value = deserializeValue(raw as string | string[] | undefined, fallback)
+    if (key === 'page' && (!Number.isSafeInteger(value) || Number(value) < 1 || Number(value) > 1_000_000)) return fallback
+    if (key === 'size' && options.pageSizes && !pageSizes.includes(Number(value))) return fallback
+    return value
+  }
 
   /** 旧参数名迁移结果（新短名 → 原始字符串），以及需要在 URL 上清掉的旧键 */
   const migrated: Record<string, string> = {}
@@ -153,8 +168,7 @@ export function useListQuery<T extends Record<string, unknown>>(
     const state: Record<string, unknown> = { ...defaults }
     for (const key of Object.keys(defaults)) {
       const def = defaults[key as keyof T]
-      const raw = route.query[key]
-      let val = deserializeValue(raw as string | string[] | undefined, def)
+      let val = readField(key)
       // 旧参数名兼容：仅当新短名为空/默认时用旧值（不覆盖 URL 里的新写法）
       if (migrated[key] !== undefined && isDefault(val, def)) {
         val = deserializeValue(migrated[key], def)
@@ -209,7 +223,7 @@ export function useListQuery<T extends Record<string, unknown>>(
 
   /** 写 URL（保留 URL 上不属于本列表的其它参数，如 ppid/ptitle） */
   function syncUrl(mode: 'push' | 'replace' = 'replace') {
-    if (queryMatchesRoute()) return
+    if (route.path !== path || queryMatchesRoute()) return
     const query: Record<string, string> = {}
     for (const [k, v] of Object.entries(route.query)) {
       if (k in defaults) continue // 本列表字段统一由 buildQuery 重建
@@ -221,7 +235,7 @@ export function useListQuery<T extends Record<string, unknown>>(
       }
     }
     Object.assign(query, buildQuery())
-    const nav = { path: route.path, query }
+    const nav = { path, query, hash: route.hash }
     if (mode === 'push') {
       void router.push(nav)
     } else {
@@ -230,6 +244,11 @@ export function useListQuery<T extends Record<string, unknown>>(
   }
 
   const debounceTimers: Record<string, ReturnType<typeof setTimeout>> = {}
+
+  function cancelDebounce() {
+    for (const timer of Object.values(debounceTimers)) clearTimeout(timer)
+  }
+  onScopeDispose(cancelDebounce)
 
   function triggerSync(key: string) {
     if (debounceKeys.includes(key)) {
@@ -280,8 +299,14 @@ export function useListQuery<T extends Record<string, unknown>>(
       const allPagination = changedKeys.every(isPaginationKey)
 
       if (allPagination) {
-        syncUrl('push')
+        syncUrl(options.replacePage ? 'replace' : 'push')
       } else {
+        // 筛选后从第一页开始，保持关键字输入的防抖策略。
+        if ('page' in defaults && state.page !== 1) {
+          syncingFromRoute = true
+          ;(state as Record<string, unknown>).page = 1
+          nextTick(() => { syncingFromRoute = false })
+        }
         // 有筛选项变化：取第一个非分页字段的防抖策略
         const firstFilterKey = changedKeys.find((k) => !isPaginationKey(k))!
         triggerSync(firstFilterKey)
@@ -293,28 +318,27 @@ export function useListQuery<T extends Record<string, unknown>>(
   watch(
     () => route.query,
     () => {
+      if (route.path !== path) return
+      cancelDebounce()
       syncingFromRoute = true
       try {
         for (const key of Object.keys(defaults)) {
-          const raw = route.query[key]
-          ;(state as Record<string, unknown>)[key] = deserializeValue(
-            raw as string | string[] | undefined,
-            defaults[key as keyof T],
-          )
+          ;(state as Record<string, unknown>)[key] = readField(key)
         }
       } finally {
         // nextTick 后解除标记：确保 state 变化触发的 watch 回调都已执行完并被抑制
         // 配合 queryMatchesRoute 双重保险，避免回退产生多余历史条目
-        setTimeout(() => {
-          syncingFromRoute = false
-        }, 0)
+        nextTick(() => { syncingFromRoute = false })
       }
     },
     { deep: true },
   )
 
   // 初始化：若 URL 用的是旧参数名，替换成新短名（保留其它参数，不新增历史）
-  if (legacyKeysToDrop.some((k) => route.query[k] != null)) {
+  const invalidPage = ['page', 'size'].some(key =>
+    key in defaults && route.query[key] != null && route.query[key] !== String(readField(key)),
+  )
+  if (invalidPage || legacyKeysToDrop.some((k) => route.query[k] != null)) {
     nextTick(() => syncUrl('replace'))
   }
 
@@ -330,8 +354,21 @@ export function useListQuery<T extends Record<string, unknown>>(
     })
   }
 
+  // 删除末页最后一项或访问旧链接时，改到有效页并由路由监听器重新加载。
+  function fitPage(total: number) {
+    const last = Math.max(1, Math.ceil(total / Number(state.size)))
+    if (Number(state.page) <= last) return true
+    syncingFromRoute = true
+    ;(state as Record<string, unknown>).page = last
+    nextTick(() => { syncingFromRoute = false })
+    syncUrl('replace')
+    return false
+  }
+
   return {
     state,
+    pageSizes,
+    fitPage,
     reset,
     syncUrl,
   }

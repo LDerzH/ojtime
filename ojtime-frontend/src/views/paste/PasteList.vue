@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListPager from '@/components/ListPager.vue'
 import { onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -24,20 +25,24 @@ const loading = ref(false)
 const items = ref<PasteListItemVO[]>([])
 const total = ref(0)
 
-const { state } = useListQuery({
+const { state, pageSizes, fitPage } = useListQuery({
+  pageSizes: [10, 20, 50],
   defaults: { page: 1, size: 20 },
 })
 
+let loadSequence = 0
 async function load() {
+  const request = ++loadSequence
   loading.value = true
   try {
     const data = await listPastes({ page: state.page, size: state.size })
+    if (request !== loadSequence || !fitPage(data.total)) return
     items.value = data.items
     total.value = data.total
   } catch {
     // 提示由拦截器统一弹出
   } finally {
-    loading.value = false
+    if (request === loadSequence) loading.value = false
   }
 }
 
@@ -98,6 +103,7 @@ onMounted(load)
         <el-button :icon="Refresh" @click="load">刷新</el-button>
       </div>
 
+      <ListPager top v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
       <el-table v-loading="loading" :data="items" stripe class="paste-table">
         <el-table-column label="标题" min-width="220">
           <template #default="{ row }">
@@ -142,17 +148,7 @@ onMounted(load)
         </template>
       </el-table>
 
-      <div class="pager">
-        <el-pagination
-          v-model:current-page="state.page"
-          v-model:page-size="state.size"
-          :total="total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
-          @current-change="load"
-          @size-change="load"
-        />
-      </div>
+      <ListPager v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
     </el-card>
   </div>
 </template>
@@ -218,11 +214,6 @@ onMounted(load)
   color: var(--oj-text-secondary);
 }
 
-.pager {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 16px;
-}
 
 @media (max-width: 600px) {
   .card-head {

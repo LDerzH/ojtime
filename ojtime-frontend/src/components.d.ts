@@ -116,6 +116,7 @@ declare module 'vue' {
     LadderSettingsSection: typeof import('./components/admin/LadderSettingsSection.vue')['default']
     LeaveCenterDialog: typeof import('./components/LeaveCenterDialog.vue')['default']
     LimitSettingsSection: typeof import('./components/admin/LimitSettingsSection.vue')['default']
+    ListPager: typeof import('./components/ListPager.vue')['default']
     MailSettingsCard: typeof import('./components/admin/MailSettingsCard.vue')['default']
     MarkdownEditor: typeof import('./components/MarkdownEditor.vue')['default']
     MarkdownView: typeof import('./components/MarkdownView.vue')['default']

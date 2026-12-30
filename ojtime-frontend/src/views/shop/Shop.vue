@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { useListQuery } from '@/composables/useListQuery'
+import ListPager from '@/components/ListPager.vue'
+import { onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Goods, MagicStick, Refresh, Setting } from '@element-plus/icons-vue'
 import { exchangeGoods, listGoods, listMyCoupons, listOrders, cancelOrder, submitCustomStyle } from '@/api/shop'
@@ -39,7 +42,12 @@ async function loadCoupons() {
 
 const orders = ref<OrderVO[]>([])
 const totalOrders = ref(0)
-const orderQuery = reactive({ page: 1, size: 10 })
+const route = useRoute()
+const { state: orderQuery, pageSizes, fitPage } = useListQuery({
+  pageSizes: [10, 20, 50],
+  defaults: { page: 1, size: 10 },
+})
+watch(() => route.query, loadOrders)
 
 async function loadGoods() {
   loading.value = true
@@ -60,9 +68,12 @@ async function loadBalance() {
   }
 }
 
+let loadSequence = 0
 async function loadOrders() {
+  const request = ++loadSequence
   try {
     const data = await listOrders({ page: orderQuery.page, size: orderQuery.size })
+    if (request !== loadSequence || !fitPage(data.total)) return
     orders.value = data.items
     totalOrders.value = data.total
   } catch {
@@ -337,6 +348,7 @@ onMounted(() => {
       <template #header>
         <span class="card-title">我的兑换记录</span>
       </template>
+      <ListPager top v-model:page="orderQuery.page" v-model:size="orderQuery.size" :sizes="pageSizes" :total="totalOrders" />
       <el-table :data="orders" stripe>
         <el-table-column label="商品" min-width="180">
           <template #default="{ row }">{{ row.goodsName }}</template>
@@ -418,17 +430,7 @@ onMounted(() => {
         <p class="empty-title">暂无兑换记录</p>
       </div>
 
-      <div class="pager">
-        <el-pagination
-          v-model:current-page="orderQuery.page"
-          v-model:page-size="orderQuery.size"
-          :total="totalOrders"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next, jumper"
-          @current-change="loadOrders"
-          @size-change="loadOrders"
-        />
-      </div>
+      <ListPager v-model:page="orderQuery.page" v-model:size="orderQuery.size" :sizes="pageSizes" :total="totalOrders" />
     </el-card>
 
     <!-- 专属定制徽章：填写 / 修改自定义内容 -->
@@ -725,11 +727,6 @@ onMounted(() => {
   color: var(--oj-text-secondary);
 }
 
-.pager {
-  margin-top: 16px;
-  display: flex;
-  justify-content: flex-end;
-}
 
 /* ---- 定制徽章相关（阶段60） ---- */
 .custom-mini {

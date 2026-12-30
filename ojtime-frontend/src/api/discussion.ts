@@ -71,7 +71,7 @@ export function listDiscussions(params: DiscussionListParams = {}) {
 }
 
 /** 帖子详情（公开；浏览量 +1，含回复分页列表） */
-export function getDiscussion(id: number, params?: { page?: number; size?: number }) {
+export function getDiscussion(id: number, params?: { page?: number; size?: number; desc?: boolean }) {
   return request.get<unknown, DiscussionDetailVO>(`/discussions/${id}`, { params })
 }
 

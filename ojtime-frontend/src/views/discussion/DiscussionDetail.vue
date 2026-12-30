@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { useListQuery } from '@/composables/useListQuery'
+import ListPager from '@/components/ListPager.vue'
 import { useCommunityReadOnly } from '@/composables/useCommunityReadOnly'
-import { computed, defineAsyncComponent, onMounted, reactive, ref, watchEffect } from 'vue'
+import { computed, defineAsyncComponent, onMounted, reactive, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, ChatDotRound, Clock, Delete, EditPen, Lock, Star, Top, Warning } from '@element-plus/icons-vue'
@@ -45,8 +47,12 @@ const userStore = useUserStore()
 
 const loading = ref(false)
 const detail = ref<DiscussionDetailVO | null>(null)
-const replyPage = ref(1)
-const replySize = 20
+const loadedDescending = ref(false)
+const { state, pageSizes, fitPage } = useListQuery({
+  pageSizes: [10, 20, 50],
+  defaults: { page: 1, size: 20, desc: false },
+  replacePage: true, // 帖内翻页后，“返回”仍能回到原来的列表页
+})
 const communityReadOnly = useCommunityReadOnly()
 const canPost = computed(() => !communityReadOnly.value && userStore.can('discuss.post'))
 const canModerate = computed(() => userStore.can('discuss.moderate'))
@@ -130,10 +136,12 @@ const replyRows = computed<ReplyRow[]>(() => {
     }
   }
 
-  const pageOffset = (replyPage.value - 1) * replySize
+  const pageOffset = ((detail.value?.page ?? state.page) - 1) * (detail.value?.size ?? state.size)
   const rows: ReplyRow[] = []
   roots.forEach((root, i) => {
-    const floor = String(pageOffset + i + 1)
+    const floor = String(loadedDescending.value
+      ? (detail.value?.total ?? roots.length) - pageOffset - i
+      : pageOffset + i + 1)
     rows.push({ reply: root, floor, depth: 0, rootId: root.id })
     const kids = childBuckets.get(root.id) ?? []
     const ph = placeholders.get(root.id) ?? []
@@ -209,7 +217,9 @@ const editContestLabel = computed(() => {
   return d.contestTitle || undefined
 })
 
-async function load(page = 1) {
+let loadSequence = 0
+async function load() {
+  const request = ++loadSequence
   const id = Number(route.params.id)
   if (!Number.isInteger(id) || id <= 0) {
     router.replace('/discussions')
@@ -217,12 +227,15 @@ async function load(page = 1) {
   }
   loading.value = true
   try {
-    detail.value = await getDiscussion(id, { page, size: replySize })
-    replyPage.value = detail.value.page ?? page
+    const { page, size, desc } = state
+    const data = await getDiscussion(id, { page, size, desc })
+    if (request !== loadSequence || !fitPage(data.total ?? 0)) return
+    loadedDescending.value = desc
+    detail.value = data
   } catch {
     // 错误提示由 request 拦截器统一弹出
   } finally {
-    loading.value = false
+    if (request === loadSequence) loading.value = false
   }
 }
 
@@ -276,7 +289,7 @@ async function submitEdit() {
   }
   editSubmitting.value = true
   try {
-    detail.value = await updateDiscussion(detail.value.id, {
+    await updateDiscussion(detail.value.id, {
       title: editForm.title.trim(),
       content: editForm.content,
       category: editForm.category,
@@ -284,6 +297,7 @@ async function submitEdit() {
       problemId: editForm.problemId ?? 0,
       contestId: editForm.contestId ?? 0,
     })
+    await load()
     ElMessage.success('已保存')
     editVisible.value = false
   } catch {
@@ -318,7 +332,8 @@ async function removePost() {
 async function moderate(patch: { pinned?: boolean; featured?: boolean; locked?: boolean }) {
   if (!detail.value) return
   try {
-    detail.value = await moderateDiscussion(detail.value.id, patch)
+    await moderateDiscussion(detail.value.id, patch)
+    await load()
     ElMessage.success('操作成功')
   } catch {
     // 错误提示由 request 拦截器统一弹出
@@ -427,7 +442,7 @@ async function removeReply(r: DiscussionReplyVO) {
   try {
     await deleteDiscussionReply(detail.value.id, r.id)
     ElMessage.success('已删除')
-    await load(replyPage.value)
+    await load()
   } catch {
     // 错误提示由 request 拦截器统一弹出
   }
@@ -471,7 +486,7 @@ async function submitReplyEdit() {
     replyEditVisible.value = false
     replyEditTarget.value = null
     replyEditContent.value = ''
-    await load(replyPage.value)
+    await load()
   } catch {
     // 错误提示由 request 拦截器统一弹出
   } finally {
@@ -481,15 +496,6 @@ async function submitReplyEdit() {
 
 function isLoggedIn() {
   return userStore.isLoggedIn
-}
-
-/** 翻页：加载新页并滚动到回复列表顶部 */
-async function onReplyPageChange(page: number) {
-  await load(page)
-  const el = document.querySelector('.reply-card')
-  if (el) {
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
 }
 
 // ---- 历史版本 ----
@@ -569,6 +575,7 @@ async function submitReport() {
   }
 }
 
+watch(() => route.query, load)
 onMounted(load)
 
 // 动态页面标题
@@ -684,8 +691,13 @@ watchEffect(() => {
       <div class="reply-head">
         <span class="reply-count">回复</span>
         <span class="oj-num reply-num">{{ detail.total ?? detail.replies.length }}</span>
+        <el-radio-group v-model="state.desc" class="reply-order" size="small" aria-label="楼层顺序">
+          <el-radio-button :value="false">正序</el-radio-button>
+          <el-radio-button :value="true">倒序</el-radio-button>
+        </el-radio-group>
       </div>
 
+      <ListPager top v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="detail.total ?? 0" />
       <div v-if="detail.replies.length === 0" class="reply-empty">还没有回复，来抢沙发～</div>
 
       <div
@@ -797,16 +809,7 @@ watchEffect(() => {
         </div>
       </div>
 
-      <div v-if="detail.total && detail.total > replySize" class="reply-pager">
-        <el-pagination
-          v-model:current-page="replyPage"
-          :page-size="replySize"
-          :total="detail.total"
-          layout="prev, pager, next, jumper"
-          small
-          @current-change="onReplyPageChange"
-        />
-      </div>
+      <ListPager v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="detail.total ?? 0" />
     </el-card>
 
     <!-- 回复框 -->
@@ -1110,6 +1113,8 @@ watchEffect(() => {
   margin-bottom: 8px;
 }
 
+.reply-order { margin-left: auto; }
+
 .reply-num {
   color: var(--oj-accent);
 }
@@ -1121,13 +1126,6 @@ watchEffect(() => {
   font-size: 14px;
 }
 
-.reply-pager {
-  display: flex;
-  justify-content: center;
-  padding-top: 16px;
-  border-top: 1px solid var(--oj-border);
-  margin-top: 4px;
-}
 
 .reply-item {
   display: flex;

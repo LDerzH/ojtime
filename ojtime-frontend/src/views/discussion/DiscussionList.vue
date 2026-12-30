@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListPager from '@/components/ListPager.vue'
 import { useCommunityReadOnly } from '@/composables/useCommunityReadOnly'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -40,7 +41,8 @@ const SORT_OPTIONS: ReadonlyArray<{ value: SortKey; label: string }> = [
   { value: 'most_views', label: '最多浏览' },
   { value: 'most_likes', label: '最多赞' },
 ]
-const { state } = useListQuery({
+const { state, pageSizes, fitPage } = useListQuery({
+  pageSizes: [10, 20, 50],
   defaults: {
     page: 1,
     size: 20,
@@ -63,7 +65,9 @@ const loading = ref(false)
 const items = ref<DiscussionListItemVO[]>([])
 const total = ref(0)
 
+let loadSequence = 0
 async function load() {
+  const request = ++loadSequence
   loading.value = true
   try {
     const data = await listDiscussions({
@@ -76,12 +80,13 @@ async function load() {
       featured: state.feat ? true : undefined,
       sort: state.sort,
     })
+    if (request !== loadSequence || !fitPage(data.total)) return
     items.value = data.items
     total.value = data.total
   } catch {
     // 错误提示由 request 拦截器统一弹出
   } finally {
-    loading.value = false
+    if (request === loadSequence) loading.value = false
   }
 }
 
@@ -261,6 +266,7 @@ onMounted(async () => {
         </template>
       </el-alert>
 
+      <ListPager top v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
       <div v-loading="loading" class="list">
         <div
           v-for="row in items"
@@ -346,17 +352,7 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div class="pager">
-        <el-pagination
-          v-model:current-page="state.page"
-          v-model:page-size="state.size"
-          :total="total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next, jumper"
-          @current-change="load"
-          @size-change="load"
-        />
-      </div>
+      <ListPager v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
     </el-card>
 
     <!-- 发帖弹窗 -->
@@ -605,11 +601,6 @@ onMounted(async () => {
   color: var(--oj-text-secondary);
 }
 
-.pager {
-  margin-top: 16px;
-  display: flex;
-  justify-content: flex-end;
-}
 
 @media (max-width: 768px) {
   .search-box {

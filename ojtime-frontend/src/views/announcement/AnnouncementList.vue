@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListPager from '@/components/ListPager.vue'
 import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Setting } from '@element-plus/icons-vue'
@@ -20,20 +21,24 @@ const loading = ref(false)
 const items = ref<AnnouncementVO[]>([])
 const total = ref(0)
 
-const { state } = useListQuery({
+const { state, pageSizes, fitPage } = useListQuery({
+  pageSizes: [10, 20, 50],
   defaults: { page: 1, size: 20 },
 })
 
+let loadSequence = 0
 async function load() {
+  const request = ++loadSequence
   loading.value = true
   try {
     const data = await listAnnouncements({ page: state.page, size: state.size })
+    if (request !== loadSequence || !fitPage(data.total)) return
     items.value = data.items
     total.value = data.total
   } catch {
     // 错误提示由 request 拦截器统一弹出
   } finally {
-    loading.value = false
+    if (request === loadSequence) loading.value = false
   }
 }
 
@@ -64,6 +69,7 @@ onMounted(load)
     </div>
 
     <el-card shadow="never">
+      <ListPager top v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
       <el-table
         v-loading="loading"
         :data="items"
@@ -103,17 +109,7 @@ onMounted(load)
         <p class="empty-title">暂无公告</p>
       </div>
 
-      <div class="pager">
-        <el-pagination
-          v-model:current-page="state.page"
-          v-model:page-size="state.size"
-          :total="total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next, jumper"
-          @current-change="load"
-          @size-change="load"
-        />
-      </div>
+      <ListPager v-model:page="state.page" v-model:size="state.size" :sizes="pageSizes" :total="total" />
     </el-card>
   </div>
 </template>
@@ -186,11 +182,6 @@ onMounted(load)
   color: var(--oj-text-secondary);
 }
 
-.pager {
-  margin-top: 16px;
-  display: flex;
-  justify-content: flex-end;
-}
 
 :deep(.el-table__row) {
   cursor: pointer;

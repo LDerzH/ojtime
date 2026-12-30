@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListPager from '@/components/ListPager.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
@@ -20,21 +21,26 @@ const route = useRoute()
 const loading = ref(false)
 const ladder = ref<LadderVO | null>(null)
 
-const { state } = useListQuery({
+const { state, fitPage } = useListQuery({
+  pageSizes: [50],
   defaults: { page: 1, size: 50 },
 })
 
 const me = ref<LadderMeVO | null>(null)
 const meLoading = ref(false)
 
+let loadSequence = 0
 async function load() {
+  const request = ++loadSequence
   loading.value = true
   try {
-    ladder.value = await getLadder({ page: state.page, size: state.size })
+    const data = await getLadder({ page: state.page, size: state.size })
+    if (request !== loadSequence || !fitPage(data.total)) return
+    ladder.value = data
   } catch {
     // 错误提示由 request 拦截器统一弹出
   } finally {
-    loading.value = false
+    if (request === loadSequence) loading.value = false
   }
 }
 
@@ -48,11 +54,6 @@ async function loadMe() {
   } finally {
     meLoading.value = false
   }
-}
-
-function onPageChange(p: number) {
-  state.page = p
-  load()
 }
 
 const progress = computed(() => {
@@ -142,6 +143,7 @@ onMounted(() => {
         <el-button :icon="Refresh" size="small" @click="load">刷新</el-button>
       </div>
 
+      <ListPager top v-model:page="state.page" :size="state.size" :total="ladder?.total ?? 0" />
       <el-table v-loading="loading" :data="ladder?.rows || []" stripe border size="small">
         <el-table-column label="名次" width="80" align="center">
           <template #default="{ row }">
@@ -171,15 +173,7 @@ onMounted(() => {
         </el-table-column>
       </el-table>
 
-      <el-pagination
-        v-if="ladder && ladder.total > state.size"
-        class="pager"
-        layout="prev, pager, next, total"
-        :total="ladder.total"
-        :page-size="state.size"
-        :current-page="state.page"
-        @current-change="onPageChange"
-      />
+      <ListPager v-model:page="state.page" :size="state.size" :total="ladder?.total ?? 0" />
     </el-card>
 
     <!-- 说明 -->
@@ -343,10 +337,6 @@ onMounted(() => {
 
 
 
-.pager {
-  margin-top: 14px;
-  justify-content: flex-end;
-}
 
 .note-card {
   margin-bottom: 8px;
