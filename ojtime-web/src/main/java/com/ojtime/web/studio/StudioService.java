@@ -48,7 +48,7 @@ public class StudioService {
     private static final Logger log = LoggerFactory.getLogger(StudioService.class);
     private static final Duration TICKET_TTL = Duration.ofMinutes(2);
     private static final Duration SESSION_TTL = Duration.ofMinutes(14);
-    private static final Set<String> ACTIONS = Set.of("next", "step", "finish", "continue", "pause", "stop", "breakpoints", "watches");
+    private static final Set<String> ACTIONS = Set.of("next", "step", "finish", "continue", "pause", "stop", "breakpoints", "watches", "assign");
     private static final Map<String, String> SDK_ASSETS = Map.of(
             "contest-sdk.js", "text/javascript; charset=utf-8",
             "contest-sdk.css", "text/css; charset=utf-8"

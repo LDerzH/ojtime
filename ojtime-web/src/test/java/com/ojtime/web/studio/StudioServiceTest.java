@@ -88,6 +88,7 @@ class StudioServiceTest {
         assertFalse(svc.workerStatus().workerReachable());
         assertTrue(svc.isValidAction("breakpoints"));
         assertTrue(svc.isValidAction("watches"));
+        assertTrue(svc.isValidAction("assign"));
     }
 
     @Test
