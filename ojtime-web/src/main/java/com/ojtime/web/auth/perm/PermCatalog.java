@@ -152,6 +152,7 @@ public final class PermCatalog {
         groups.add(new PermGroup("提交 / 看板", List.of(
                 new PermItem(PermKeys.RECORD_VIEW_STAFF, "查看他人 / 全量提交"),
                 new PermItem(PermKeys.RECORD_SCORE_MANAGE, "作废或恢复成绩"),
+                new PermItem(PermKeys.RECORD_SCORE_MANAGE_CAMPUS, "本校区作废或恢复成绩"),
                 new PermItem(PermKeys.ANTI_AI_VIEW, "查看 AI 作弊记录"),
                 new PermItem(PermKeys.ANTI_AI_MARK, "手动标记 AI 作弊"),
                 new PermItem(PermKeys.ANTI_AI_REVOKE, "撤销 AI 作弊标记和处罚"),

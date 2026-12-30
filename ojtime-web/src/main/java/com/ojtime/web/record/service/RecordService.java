@@ -274,7 +274,7 @@ public class RecordService {
     @Audit(action = "record.cancel", targetType = "record", idArg = 0)
     @Transactional
     public RecordDetailVO cancelScore(Long id, boolean canceled) {
-        CurrentUser cu = PermissionService.require(PermKeys.RECORD_SCORE_MANAGE, "无权作废或恢复成绩");
+        CurrentUser cu = PermissionService.requireAny(PermKeys.RECORD_SCORE_MANAGE, PermKeys.RECORD_SCORE_MANAGE_CAMPUS);
         Record record = recordMapper.selectOne(new LambdaQueryWrapper<Record>()
                 .eq(Record::getId, id).last("FOR UPDATE"));
         if (record == null) {
@@ -377,10 +377,16 @@ public class RecordService {
     }
 
     private boolean canManageScore(CurrentUser user, Record record) {
-        if (!PermissionService.has(user, PermKeys.RECORD_SCORE_MANAGE)
-                || !PermissionService.has(user, PermKeys.RECORD_VIEW_STAFF)) return false;
-        if (campusScope.canCross(user, PermKeys.RECORD_VIEW_SCHOOL)) return true;
+        boolean general = PermissionService.has(user, PermKeys.RECORD_SCORE_MANAGE);
+        boolean campusOnly = PermissionService.has(user, PermKeys.RECORD_SCORE_MANAGE_CAMPUS);
+        if (!general && !campusOnly) return false;
+        if (!PermissionService.has(user, PermKeys.RECORD_VIEW_STAFF)) return false;
+        if (general && campusScope.canCross(user, PermKeys.RECORD_VIEW_SCHOOL)) return true;
         if (!staffCanView(user, record)) return false;
+        if (campusOnly) {
+            Long ownCampus = campusScope.campusIdOf(user);
+            return ownCampus != null && ownCampus.equals(campusScope.campusIdOf(record.getUserId()));
+        }
         if (user.hasPermission(PermKeys.IDENTITY_ADMIN)) return true;
         if (record.getContestId() == null) return false;
         Contest contest = contestService.findByIdOrNull(record.getContestId());

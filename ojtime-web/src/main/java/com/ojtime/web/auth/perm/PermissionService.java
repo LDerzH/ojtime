@@ -136,7 +136,8 @@ public final class PermissionService {
     public static boolean hasAnyManagement(CurrentUser cu) {
         return cu != null && (RolePermissions.isStaff(cu.permissions())
                 || hasAny(cu, PermKeys.ANTI_AI_VIEW, PermKeys.ANTI_AI_MARK, PermKeys.ANTI_AI_REVOKE,
-                        PermKeys.RECORD_SCORE_MANAGE, PermKeys.FORCE_NOTICE_SEND, PermKeys.FORCE_NOTICE_ALL,
+                        PermKeys.RECORD_SCORE_MANAGE, PermKeys.RECORD_SCORE_MANAGE_CAMPUS,
+                        PermKeys.FORCE_NOTICE_SEND, PermKeys.FORCE_NOTICE_ALL,
                         PermKeys.AWARD_REVIEW,
                         PermKeys.DISCUSS_REVIEW_CAMPUS, PermKeys.CONTENT_REVIEW_CAMPUS));
     }
